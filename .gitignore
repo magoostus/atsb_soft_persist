@@ -1,0 +1,45 @@
+# build outputs
+build/
+target/
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv*/
+# local configuration: never committed
+local.env
+*.local
+# portable data folder of ATSB Flasher: private firmware packages and the official update
+ATSB-Data/
+*.official-update
+# compiled, captured or vendor files never belong here
+*.bit
+*.bin
+*.s32image
+*.ncd
+*.dll
+*.exe
+*.pcap
+*.pcapng
+*.lic
+.DS_Store
+*.s32image
+*.zip
+*.pkg
+*.dmg
+*.log
+# keys and accounts: the key that signs updates is kept outside of the repository
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+id_rsa*
+id_ed25519*
+*update-key*
+*xorkey*
+.env
+.env.*
+secrets.*
+.claude/

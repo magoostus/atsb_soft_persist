@@ -1,0 +1,15 @@
+{
+  "id": "behringer-s16",
+  "manufacturer": "Behringer",
+  "model": "S16",
+  "enabled": false,
+  "backend": null,
+  "usb_vid": null,
+  "product_pattern": null,
+  "revisions": [],
+  "controller_versions": [],
+  "limitations": [
+    "Planned: no firmware, and ATSB Flasher cannot write an S16.",
+    "Two revisions with different FPGAs. USB identifiers are known from the official update only; pins and preamps are unknown."
+  ]
+}

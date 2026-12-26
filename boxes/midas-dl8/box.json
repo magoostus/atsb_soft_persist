@@ -1,0 +1,15 @@
+{
+  "id": "midas-dl8",
+  "manufacturer": "Midas",
+  "model": "DL8",
+  "enabled": false,
+  "backend": null,
+  "usb_vid": null,
+  "product_pattern": null,
+  "revisions": [],
+  "controller_versions": [],
+  "limitations": [
+    "Planned: no firmware, and ATSB Flasher cannot write a DL8.",
+    "Lattice FPGA only. The USB identifier is known from the official update only; pins and preamps are unknown."
+  ]
+}
