@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWi
 from ..core.errors import ManagerError
 from ..operations.base import Job, Outcome, failure
 from ..operations.choices import Choice
-from ..operations.firmware import UNPROVEN
+from ..operations.firmware import UNPROVEN, WAY_BACK
 from . import theme
 from .front_view import FrontView
 from .info_button import Info, InfoButton
@@ -126,7 +126,7 @@ class OperationPage(QWidget):
                            tuple(dict.fromkeys((*self.choice.limits, *(c.detail for c in plan.checks if c.status == "warning")))))
         self.front.show_box(self.s.registry.fronts.get(self.choice.device), self._box.marketing_name, frozenset(("power",)))
         for i, a in enumerate(plan.acknowledgements):
-            self._add_line(self._statement(a.text, "warning" if a.id == UNPROVEN else ""), first=not i)
+            self._add_line(self._statement(a.text, "warning" if a.id in (UNPROVEN, WAY_BACK) else ""), first=not i)
         if op.updates_controller:
             self._add_line(self._statement(f"{UPDATES_CONTROLLER} to {self.choice.controller}", "warning"), first=False)
         self.area.show()

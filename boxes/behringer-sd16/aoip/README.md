@@ -1,7 +1,7 @@
 # ATSB for AoIP: firmware for the Behringer SD16
 
 > [!CAUTION]
-> **Still in development and being optimized. Not for live use. Two networks (redundancy) are in the sources, version 0.3.2. Test images of 0.3.0 and of 0.3.1 ran on one SD16 on 2026-12-26, for some hours. 0.3.2 has not been on one yet. Both are inside ATSB Flasher at the level Test; 0.2.0 has one network only.**
+> **Still in development and being optimized. Not for live use. Two networks (redundancy) are in the sources, version 0.3.2. 0.3.1 runs on one SD16 since 2026-12-26 and played a night of music there: level Proven, for its outputs. So is 0.3.2 since 2026-12-27, on one network so far; 0.2.0 has one network only.**
 >
 > 1. **Only an SD16 revision A.** Never write an image of it to another box: not to an SD8, which has [an image of its own](../../behringer-sd8/aoip/README.md), not to an S32 or DL32, not to an SD16 revision B. Their wiring is another one, and a wrong
 >    image can damage a box or put out 48 V.
@@ -57,11 +57,11 @@ Let the box lead then, or connect the computer with a real network port: over a 
 |---|---|
 | 0.1.0 | on one SD16: found and patched, audio to the outputs without a click. Inputs, gain, 48 V and following another leader: not tried |
 | 0.2.0, the released image | on one SD16 since 2026-12-25, the first hours: clock leader at 96 kHz, all 12 outputs play, with short gaps in bursts in the first hour (2,268 counted; cause by the word of the owner: high load on the computer that sent the audio), 16 inputs sent, multicast both ways. Not tried: sound at the inputs, gain, 48 V, the OUT switch on 9-16 and 17-24, another leader, a long run: [state](docs/state.md) |
-| 0.3.2, the sources here | 0.3.1, and an end to flows that end each other when a sender refuses to change one. Simulated and tested with software, not on a box yet |
+| 0.3.2, the sources here | 0.3.1, and an end to flows that end each other when a sender refuses to change one. Played on one SD16 on 2026-12-27; the fault itself was only simulated |
 | 0.3.1 | as 0.3.0, and the delay of each receive flow for the Latency tab of Dante Controller, and what the first run of 0.3.0 showed. On one SD16 since 2026-12-26: 12 outputs from both networks at 96 kHz, either cable pulled without a counted gap and without a click heard; an output on A alone gets the second network back by itself. The sender was our own software, not a genuine redundant device. What is open: [state](docs/state.md#version-031-the-latency-tab-and-what-030-showed-on-the-box) |
 | 0.3.0 | two networks. On one SD16 on 2026-12-26, for the first time. Before that simulated, gateware and program together, with either cable pulled at 48 and 96 kHz without a sample lost. The way to the first try: [test of two networks](docs/redundancy-test.md) |
 
-The images of 0.2.0 and 0.3.1 are not in the repository but inside the released [ATSB Flasher](https://github.com/riegergogi2001/atsb/releases). Their manifests: [0.2.0.json](0.2.0.json), [0.3.1.json](0.3.1.json).
+The image of 0.3.2 is not in the repository but inside the released [ATSB Flasher](https://github.com/riegergogi2001/atsb/releases). Its manifest: [0.3.2.json](0.3.2.json).
 
 ## Read next
 

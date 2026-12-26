@@ -133,11 +133,11 @@ def test_a_known_fault_stands_beside_the_button(services, open_window, monkeypat
     assert gui.seen() == "Older. Rare loud click, fixed in 1.4.0  Unplug all XLRs, keep USB", "one does not hide the other"
 
 
-def test_the_faults_of_the_repository_are_in_the_manifests():
+def test_no_firmware_of_the_repository_has_a_known_fault():
+    """A version with a fault that a newer one does not have is taken out: only the newest and the newest proven one of each firmware stay."""
     from atsb.packages.registry import Registry
     from atsb.platform.paths import SOURCE
-    faults = {p.version: p.data["fault"] for p in Registry(SOURCE).firmware if "fault" in p.data and p.root.name == "soundgrid"}
-    assert faults == dict.fromkeys(("1.2.0", "1.3.0"), {"text": "Rare loud click", "fixed_in": "1.4.0"})
+    assert not [p.id for p in Registry(SOURCE).firmware if "fault" in p.data]
 
 
 @pytest.mark.parametrize("fault", [{}, {"text": "x"}, {"text": "", "fixed_in": "1"}, {"text": "x" * 25, "fixed_in": "1"}, {"text": "x", "fixed_in": "soon"},

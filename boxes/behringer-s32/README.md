@@ -17,8 +17,8 @@ Firmware: **S32Flex+**, sources in [s32flex-plus](s32flex-plus/README.md), all a
 | In ATSB Flasher | Version | Starts |
 |---|---|---|
 | SoundGrid and AoIP | 0.3.2 | SoundGrid; with MUTE ALL held at power-on, AoIP (compatible with Dante) |
-| SoundGrid | 0.2.0 | always SoundGrid |
-| AoIP | 0.3.2 | always AoIP |
+| ATSB for SoundGrid | 0.2.0 | always SoundGrid |
+| ATSB for AoIP | 0.3.2 | always AoIP |
 
 **ATSB Flasher** recognises an S32 in its update mode and can write its original firmware and these three,
 each as [one image file](docs/usb-image.md): **simulated only, it has never written a real S32.**

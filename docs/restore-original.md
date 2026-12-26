@@ -71,7 +71,8 @@ with simulated boxes: [validation](../flasher/docs/validation.md). Revision B is
 ### SD8
 
 The official 3.1 audio/network part was written back several times and the controller part once, on one revision A SD8, from
-macOS, and once with the Manager from Windows 11 (**Verified**).
+macOS, and once with the Manager from Windows 11 (**Verified**). Nobody has reported yet that it came back after an ATSB firmware, so
+ATSB Flasher warns before every firmware for the SD8.
 
 ### SD16
 

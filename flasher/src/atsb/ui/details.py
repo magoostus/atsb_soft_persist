@@ -121,7 +121,7 @@ class DetailsPage(QWidget):
             *([("FPGA", ("mono", f"{r.fpga}, IDCODE {r.fpga_idcode:#010x}"))] if r and r.fpga and r.fpga_idcode else []),
             ("Controller firmware", ("mono", d.controller_version or "Not reported")),
             ("Firmware", describe_record(self.s.state.device(d.key, d.definition and d.definition.id))),
-            ("Programming", f"{d.definition.backend}, confirmed block by block" if d.definition else "None"),
+            ("Programming", f"{r.backend}, confirmed block by block" if r else "None"),
             ("Support", "Supported" if d.supported else ("blocked", d.problem))])
 
     def check_files(self) -> None:

@@ -68,6 +68,9 @@ def resources(tmp_path_factory):
                  f"boxes/originals/{UPDATE}.json", SD8_MANIFEST):
         (res / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT.parent / name, res / name)
+    box = json.loads((res / "boxes/behringer-sd8/box.json").read_text("utf-8"))
+    box["revisions"][0]["original"]["after_atsb"] = True        # nothing to warn of. Without it: test_levels.py
+    write_json(res / "boxes/behringer-sd8/box.json", box)
     template = json.loads((ROOT.parent / "docs/box-template/box.json").read_text("utf-8"))
     for name in KNOWN_ONLY:
         maker, model = name.split("-")

@@ -1,5 +1,14 @@
 # Changelog of ATSB Flasher
 
+## 0.13.1, 2026-12-27
+
+- **A Proven firmware also warns when the way back is not known**: on a box where nobody has reported yet that the original firmware came back after an ATSB firmware, it is no longer written with one click. The page of checks says it first. This is the case on the SD8, not on
+  the SD16. Command line: `--accept-way-back`.
+- **AoIP 0.3.1 and 0.3.2 on the SD16 are Proven**: a night of music with 0.3.1, patches changed while music played with 0.3.2. Sound at the inputs, gain and 48 V have not been reported yet. On the SD8 they stay Test versions.
+- **Only the newest firmware of each kind is inside**, and beside it the newest proven one: SoundGrid 1.4.0 and 1.5.0 and AoIP 0.3.2 for the SD16, SoundGrid 1.5.0, AoIP 0.3.2 and OpenStagebox 1.1.1 for the SD8. Older ones were taken out.
+- The way back takes the image of the connected type, when one official file holds two, and that file is selected only once for both.
+- A box can have a USB protocol for each revision. No new box yet.
+
 ## 0.13.0, 2026-12-26
 
 - **New: the Behringer S32 with the Lattice FPGA, simulated only.** The program recognises it in update mode and writes the original firmware from the official S32 update 3.1, level Test. **It has never written a real S32.** The type with the

@@ -29,7 +29,7 @@ BOX = {
     "id": "lantern-lb4", "manufacturer": "Lantern", "model": "LB4", "enabled": True, "backend": "lantern-bulk",
     "usb_vid": "0x0F0F", "product_pattern": "Lantern LB4", "controller_versions": None,
     "revisions": [{"id": "1", "name": "Mark 1", "supported": True, "usb_pid": "0x0042",
-                   "original": {"update": "lantern-lb-7", "level": "proven", "validation": "Invented."}}],
+                   "original": {"update": "lantern-lb-7", "level": "proven", "validation": "Invented.", "after_atsb": True}}],
     "update_mode": ["Hold MENU.", "Switch it on.", "Connect USB when the display says LOAD."],
     "after_write": ["Press MENU to leave the update mode."], "recovery": "MENU always brings the update mode back.",
     "limitations": ["Invented for a test."]}

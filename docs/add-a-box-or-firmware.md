@@ -131,8 +131,8 @@ identifiers and its FPGA with the SD8.
 | `enabled` | `false` until the box is validated |
 | `backend`, `usb_vid`, `product_pattern` | programming interface and exact match; `null` when unknown. In an enabled box, `null` as pattern means that its USB identifiers alone tell the model, as for the S32. The pattern has the groups `major` and `minor` if the product name contains the version of the original controller firmware |
 | `controller_versions` | original controller versions known to work; `null` when the box does not tell its version |
-| `revisions[]` | per revision: `id`, `name`, `supported`, `usb_pid`; optional `fpga`, `fpga_idcode`, `max_pages` (largest proven image), `note` |
-| `revisions[].original` | only if the way back was tried: `update` (file in `boxes/originals/`), `level`, `validation`; optional `caution`, `note`, `startup_checks`, and `after_atsb`: `true` only if somebody has put it back on a real unit after a firmware of ours, else the program warns before every Test version |
+| `revisions[]` | per revision: `id`, `name`, `supported`, `usb_pid`; optional `backend` (if it is not that of the box), `fpga`, `fpga_idcode`, `max_pages` (largest proven image), `note` |
+| `revisions[].original` | only if the way back was tried: `update` (file in `boxes/originals/`), `level`, `validation`; optional `caution`, `note`, `startup_checks`, and `after_atsb`: `true` only if somebody has put it back on a real unit after a firmware of ours, else the program warns before every firmware, also a proven one |
 | `firmware_choices` | optional: firmwares with a row of their own even without a package, `[{"name", "purpose"}]`, main one first |
 | `update_mode` | the steps into the USB update mode, at most four |
 | `after_write` | what to do or to know when everything is written |

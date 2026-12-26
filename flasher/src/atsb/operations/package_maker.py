@@ -34,7 +34,7 @@ def make_package(services, bit: Path, *, name: str, version: str, device: str, r
     manifest = {
         "kind": "firmware", "id": f"{_slug(f'{name}-{device}')}-{version}", "name": name, "version": version, "purpose": purpose,
         "device": device, "revisions": [revision], **({"controller_versions": [controller]} if controller else {}),
-        "backend": definition.backend if definition else "", "minimum_manager_version": __version__,
+        "backend": (definition and definition.backend_of([revision])) or "", "minimum_manager_version": __version__,
         "build": {"name": bit.name, "commit": "local", "date": date.today().isoformat()},
         "redistribution": "Local package: not part of a release.",
         "validation": validation or "Not stated.", "limitations": [note] if note else [], "note": note}
@@ -92,7 +92,7 @@ def _store(services, manifest: dict, data: bytes, replace=False) -> Package:
     if services.registry.reserved_name(name):
         raise _invalid(f"A package cannot have the name “{name}”.")
     payload_sha256 = check_image(services, manifest, data)
-    backend = next(services.backends[d.backend] for d in services.registry.devices if d.id == manifest["device"])
+    backend = services.backends[manifest["backend"]]            # looked at by check_image
     # What this computer found out replaces what a manifest from elsewhere claims.
     d = {k: v for k, v in manifest.items() if k != "level"} | {
         "format": backend.image_format, "path": f"{manifest['id']}{backend.image_suffix}", "size": len(data),
@@ -109,7 +109,7 @@ def check_image(services, manifest: dict, data: bytes) -> str:
     """The checks of a write for every revision that the manifest names, before the image is kept. Returns the SHA-256 of what would be
     sent. Raise ManagerError if it could never be written."""
     definition, revisions = _targets(services, manifest)
-    backend = services.backends[definition.backend]
+    backend = services.backends[definition.backend_of(manifest["revisions"])]
     try:
         payload = backend.payload(data)
     except ValueError as e:
@@ -135,8 +135,10 @@ def _targets(services, manifest: dict) -> tuple[DeviceDefinition, tuple[Hardware
     if wrong := set(manifest.get("controller_versions", ())) - set(accepted or ()):
         raise _invalid(f"Controller {', '.join(sorted(wrong))} is not supported on this device: "
                        f"{', '.join(accepted or ()) or 'it does not report its version'}.")
-    if manifest["backend"] != definition.backend:
-        raise _invalid(f"The package is made for the USB protocol {manifest['backend']}, the stagebox has {definition.backend}.")
+    if (backend := definition.backend_of(manifest["revisions"])) is None:
+        raise _invalid("The package names revisions with different USB protocols. Each needs a package of its own.")
+    if manifest["backend"] != backend:
+        raise _invalid(f"The package is made for the USB protocol {manifest['backend']}, the stagebox has {backend}.")
     return definition, revisions
 
 

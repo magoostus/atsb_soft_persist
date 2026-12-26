@@ -12,6 +12,7 @@ jobs:
       - run: make check && python3 scripts/check_publication.py --history
   flasher:
     strategy:
+      fail-fast: false                      # the answer of the one system says nothing about the other
       matrix: {os: [windows-latest, macos-latest]}
     runs-on: ${{ matrix.os }}
     steps:

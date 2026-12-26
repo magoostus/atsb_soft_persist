@@ -3,7 +3,7 @@
 ATSB Flasher installs firmware on supported digital stageboxes over USB and restores the original firmware. It is part
 of ATSB, All The Stage Boxes. Supported today: the Behringer SD16 and SD8, hardware revision A. New, and simulated only: the [Behringer S32](#behringer-s32).
 
-> This is version 0.13.0, in development. See [validation](validation.md) for what has been tested on real hardware. Test your own system thoroughly
+> This is version 0.13.1, in development. See [validation](validation.md) for what has been tested on real hardware. Test your own system thoroughly
 > before relying on it.
 
 ATSB is an independent project for noncommercial use. It is not affiliated with Behringer, Music Tribe or Waves Audio.
@@ -77,8 +77,8 @@ bottom right shows the action for the selected version:
 
 | Button | When | What it does |
 |---|---|---|
-| **Write** … (amber) | the firmware is **Proven**: exactly this file was written to a real unit of this model, revision and controller version, and ran there | one click writes it |
-| **Check** …**…** | it is a **Test**: not proven, or from an unverified source, such as a custom build | opens a page with what to watch out for and the write button, which works after a second |
+| **Write** … (amber) | the firmware is **Proven**: exactly this file was written to a real unit of this model, revision and controller version, and ran there; and the original firmware was put back on such a box after an ATSB firmware | one click writes it |
+| **Check** …**…** | it is a **Test**: not proven, or from an unverified source, such as a custom build. Or it is Proven, but nobody has reported yet that the original firmware came back on this box, as on the SD8 | opens a page with what to watch out for and the write button, which works after a second |
 | **Select file…** | its file is not on this computer | selects the file. Nothing is written |
 
 Proven is not a statement of suitability for live events. The (i) of the row shows the details.
@@ -91,7 +91,7 @@ To write a proven firmware or the original one:
 1. **Unplug all XLRs.** The page reminds you, and says beside the button what else to know before the click: a known fault of this version,
    that it is older than the last one, or that the controller is updated too.
 2. Connect the stagebox in update mode, see above. Before that the button is grey.
-3. Choose the firmware and click the amber button. One click writes it: there is no second question.
+3. Choose the firmware and click the amber button. One click writes it: there is no second question. If the button says **Check** …, read the page first.
 4. **Do not switch off** until **written** is shown, then follow the instructions. The remaining time is shown after two seconds. Disconnect USB before power cycling: with USB
    connected the stagebox starts in update mode.
 
@@ -255,4 +255,4 @@ Nothing is written before the disclaimer is accepted: in the window, or with `--
 `terms` shows the text and its version.
 
 Every write shows its statements and asks for a confirmation. `--yes` answers for the two of every write, the XLRs and the power. A firmware
-that is not proven also needs `--accept-unproven`, an older version `--accept-downgrade`. `--check-only` never changes anything.
+that is not proven also needs `--accept-unproven`, a proven one on a box whose way back nobody has tried `--accept-way-back`, an older version `--accept-downgrade`. `--check-only` never changes anything.

@@ -3,8 +3,8 @@
 | Box | Level | Firmware | Tested | Original firmware |
 |---|---|---|---|---|
 | **[Behringer SD16](behringer-sd16/README.md), revision A** (Xilinx FPGA) | Proven | [ATSB for SoundGrid](behringer-sd16/soundgrid/README.md) 1.4.0; the sources here are 1.5.0, level Test | in development. On one unit: 1.2.0 for an hour at 96 kHz without an error, 1.3.0 [tested on a real unit](behringer-sd16/soundgrid/docs/validation.md), 1.4.0 the same, with the change of the port in both directions. Known issue up to 1.3.0: [a rare loud click](behringer-sd16/soundgrid/docs/limits.md#audio) | written back after a SoundGrid firmware by its owner, works |
-| | Test | [ATSB for AoIP](behringer-sd16/aoip/README.md) 0.3.1; the sources here are 0.3.2 | in development. On one unit since 2026-12-26: both networks at 96 kHz, cables pulled in turns. Not tried: a genuine redundant device or clock leader, sound at the inputs, gain, 48 V, a long run | see above |
-| **[Behringer SD8](behringer-sd8/README.md), revision A** (Xilinx FPGA) | Proven | [OpenStagebox](https://github.com/normanalie/OpenStagebox) 1.1.1, image from the OpenStagebox project | on one unit | written back several times |
+| | Proven | [ATSB for AoIP](behringer-sd16/aoip/README.md) 0.3.2 | in development. On one unit since 2026-12-26: both networks at 96 kHz, cables pulled in turns, a night of music with 0.3.1; 0.3.2 on one network, for a short time. Not tried: a genuine redundant device or clock leader, sound at the inputs, gain, 48 V, a long run with the gaps counted | see above |
+| **[Behringer SD8](behringer-sd8/README.md), revision A** (Xilinx FPGA) | Proven | [OpenStagebox](https://github.com/normanalie/OpenStagebox) 1.1.1, image from the OpenStagebox project | on one unit | written back several times, but nobody has reported yet that the original firmware came back after an ATSB firmware |
 | | Test | [ATSB for SoundGrid](behringer-sd8/soundgrid/README.md) 1.5.0, the sources of the SD16 | simulated only: [test list](behringer-sd8/docs/test-list.md) | see above |
 | | Test | [ATSB for AoIP](behringer-sd8/aoip/README.md) 0.3.2, the sources of the SD16 | simulated only: the same test list | see above |
 | Behringer SD8 and SD16, revision B (Lattice FPGA) | Not supported | none | recognised and refused. No unit was seen | refused |
@@ -15,7 +15,7 @@
 
 | Level | Means | In ATSB Flasher |
 |---|---|---|
-| **Proven** | exactly this firmware was written to a real unit of this model, revision and controller version, and ran there | written with one click |
+| **Proven** | exactly this firmware was written to a real unit of this model, revision and controller version, and ran there | written with one click; with **Check** and a warning first where nobody has put the original back after an ATSB firmware |
 | **Simulated**, in the program "Test" | not proven on a real unit: only simulated, only a first short run, or a file that nobody vouches for | **Check** opens a page with what to watch out for; one more press writes it |
 | **Not supported** | ATSB knows its name, and has no firmware for it | nothing is written |
 

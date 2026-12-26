@@ -19,7 +19,7 @@ _BOX_OPTIONAL = {"firmware_choices": list, "update_mode": list, "after_write": l
                  "connect_line": str, "done_line": str,
                  "live_status": bool}
 _REVISION = {"id": str, "name": str, "supported": bool, "usb_pid": str}
-_REVISION_OPTIONAL = {"fpga": str, "fpga_idcode": str, "max_pages": int, "original": dict, "note": str}
+_REVISION_OPTIONAL = {"backend": str, "fpga": str, "fpga_idcode": str, "max_pages": int, "original": dict, "note": str}
 _ORIGINAL = {"update": str, "level": str, "validation": str}
 _ORIGINAL_OPTIONAL = {"caution": str, "note": str, "startup_checks": list, "after_atsb": bool}
 _CHOICE = {"name": str, "purpose": str}

@@ -2,9 +2,11 @@
 
 Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
 
-## 0.3.2, test release, 2026-12-26
+## 0.3.2, 2026-12-26
 
-Simulated and tested with software, not on a box yet. The gateware is that of 0.3.1.
+Played on one real SD16 on 2026-12-27, at 96 kHz on one network: outputs patched and changed while music played, no gap in 85 s.
+
+The rest is simulated and tested with software. The gateware is that of 0.3.1.
 
 - **A sender that refuses to change a running flow** (request 0x0102; Inferno-FPGA does) plays on after another patch. Two flows of it could end each other again and again: 260 ms of
   sound, 470 of silence. An output whose flow had to end for it now gets a flow that need not be changed (`fw/rx_flow.c`, `test-rx-two`).

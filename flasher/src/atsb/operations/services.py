@@ -31,10 +31,10 @@ class Services:
         self.registry = registry or Registry(resource_root(), LocalPackages(paths.local_firmware))
         self.original = OriginalFiles(paths.original_firmware, self.registry.originals)
         if backends is None:
-            used = {d.backend for d in self.registry.devices}         # a protocol of no box is not even opened
+            used = {r.backend for d in self.registry.devices for r in d.revisions} | {d.backend for d in self.registry.devices}         # a protocol of no box is not even opened
             backends = [b(self.usb_ids(b.id)) for b in usb_protocols.BACKENDS if b.id in used]
         self.backends = {b.id: b for b in backends}
-        if missing := [d.id for d in self.registry.devices if d.backend and d.backend not in self.backends]:
+        if missing := [d.id for d in self.registry.devices if {d.backend, *(r.backend for r in d.revisions)} - {None} - self.backends.keys()]:
             raise ManagerError("RESOURCE_CORRUPTED", f"no backend for {', '.join(missing)}")
         self.state = State(paths.state)
         # The name that OpenStagebox Manager uses, on purpose: of the two programs, only one writes at a time.
@@ -48,8 +48,8 @@ class Services:
         self.selected_key: str | None = None      # unit chosen by the user when several are connected
 
     def usb_ids(self, backend_id: str) -> frozenset[tuple[int, int]]:
-        """The (vendor, product) pairs of the boxes that are programmed with this backend."""
-        return frozenset((d.usb_vid, r.usb_pid) for d in self.registry.devices if d.backend == backend_id for r in d.revisions)
+        """The (vendor, product) pairs of the boxes and revisions that are programmed with this backend."""
+        return frozenset((d.usb_vid, r.usb_pid) for d in self.registry.devices for r in d.revisions if r.backend == backend_id)
 
     @property
     def terms_accepted(self) -> bool:
@@ -116,7 +116,8 @@ class Services:
         return chosen[0]
 
     def backend(self, device: DetectedDevice):
-        return self.backends[device.definition.backend]
+        """The programming interface of this unit: a matter of its revision."""
+        return self.backends[device.revision.backend]
 
     def payload(self, package: Package) -> bytes:
         """What is sent of a package, from its verified file. Raise ManagerError if it is damaged or no image."""

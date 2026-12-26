@@ -41,9 +41,11 @@ class Registry:
             self.originals = {p.stem: self._update(p) for p in sorted(root.glob("boxes/originals/*.json"))}
             self.firmware = [self._manifest(p) for p in sorted(root.glob("boxes/*/*/*.json"))]
             self._owners = Owners()
-            backends = {d.id: d.backend for d in self.devices}
+            boxes = {d.id: d for d in self.devices}
             for p in self.firmware:
-                if p.backend != backends.get(p.device):
+                box = boxes.get(p.device)
+                # A revision that the box does not have is refused later, by name.
+                if not box or {r.backend for r in box.revisions if r.id in p.revisions} not in (set(), {p.backend}):
                     raise ManifestError(f"{p.id}: unknown box, or another backend than that of {p.device}")
                 if owner := self._owners.other(p):
                     raise ManifestError(f"{p.id}: this image is already pinned for {owner}")
@@ -75,7 +77,7 @@ class Registry:
         """Why a package of a signed feed is not taken, empty if it may be. An update brings firmware for the boxes that the program
         knows, by the rules of its own manifests, which always win: over the same id or image, whose level only they say, and over the same version with other content."""
         box = next((d for d in self.devices if d.id == package.device), None)
-        if not box or package.backend != box.backend or not {r.id for r in box.supported_revisions}.issuperset(package.revisions) or \
+        if not box or package.backend != box.backend_of(package.revisions) or not {r.id for r in box.supported_revisions}.issuperset(package.revisions) or \
                 not package.revisions:
             return "a box, revision or protocol that this program does not know"
         if any(p.id == package.id or same_content(p.data, package.data) for p in self.firmware):
@@ -192,7 +194,7 @@ class Registry:
     @staticmethod
     def _fits(package: Package, device: DetectedDevice) -> bool:
         controllers = package.data.get("controller_versions")
-        return (package.backend == device.definition.backend
+        return (package.backend == device.revision.backend
                 and version_key(package.minimum_manager_version) <= version_key(__version__)
                 and (controllers is None or device.controller_version in controllers))
 

@@ -37,6 +37,12 @@ class HardwareRevision:
     max_pages: int | None = None         # largest image proven on this revision, in the unit of its backend
     original: OriginalFirmware | None = None
     note: str = ""
+    backend: str | None = None           # its programming interface: that of the box, unless box.json names another one for it
+
+    @property
+    def way_back_known(self) -> bool:
+        """Somebody has put the original firmware back on a real unit of this revision after a firmware of ours."""
+        return bool(self.original and self.original.after_atsb)
 
 
 @dataclass(frozen=True)
@@ -45,7 +51,7 @@ class DeviceDefinition:
     manufacturer: str
     model: str
     enabled: bool
-    backend: str | None
+    backend: str | None                  # of every revision that names no other one
     usb_vid: int | None
     # Regex on the USB product string: groups major, minor if it names a version. None in an enabled box: its string is not known, and
     # the USB identifiers alone tell the model.
@@ -77,6 +83,12 @@ class DeviceDefinition:
     def revision_for_pid(self, pid: int) -> HardwareRevision | None:
         return next((r for r in self.revisions if r.usb_pid == pid), None)
 
+    def backend_of(self, revisions) -> str | None:
+        """The one programming interface of the revisions with these ids. None if there is none, or if they have different ones: one image
+        cannot be for both then."""
+        found = {r.backend for r in self.revisions if r.id in revisions}
+        return found.pop() if len(found) == 1 else None
+
     @classmethod
     def from_dict(cls, d: dict) -> "DeviceDefinition":
         """`d` has passed schema.validate_box."""
@@ -89,7 +101,7 @@ class DeviceDefinition:
         versions = d["controller_versions"]
         return cls(**{k: tuple(v) if k in lists else v for k, v in d.items()} | {
             "usb_vid": number(d["usb_vid"]), "controller_versions": None if versions is None else tuple(versions),
-            "revisions": tuple(HardwareRevision(**r | {
+            "revisions": tuple(HardwareRevision(**{"backend": d["backend"]} | r | {
                 "usb_pid": number(r["usb_pid"]), "fpga_idcode": number(r.get("fpga_idcode")),
                 "original": original(r.get("original"))}) for r in d["revisions"])})
 

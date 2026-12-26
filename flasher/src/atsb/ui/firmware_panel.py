@@ -14,7 +14,6 @@ from PySide6.QtWidgets import QFileDialog, QVBoxLayout, QWidget
 from ..core.errors import ManagerError
 from ..operations.choices import Choice, add_file, first_version, for_revision, versions_for
 from ..operations.firmware import DOWNGRADE, POWER, SAFE_AUDIO, is_unfinished
-from ..packages.levels import PROVEN
 from . import theme, write_lines
 from .firmware_table import FirmwareRow, FirmwareTable
 from .one_click import CONTROLLER_UPDATE, OneClick, State
@@ -234,9 +233,8 @@ class FirmwarePanel(QWidget):
     def _name_button(self, c: Choice) -> str:
         """Name the button after what it does with the chosen firmware. Amber only if the click itself writes. Without a box, or with
         another one, there is nothing to press: only a write that broke off may be asked for again before the box is back."""
-        proven = c.level(self.s.registry, self._definition, self.device) == PROVEN
         kind = AGAIN if self._retry_offered and c == self.click.choice else UPDATE if self._outdated(c) else CHOOSE if not c.ready else \
-            WRITE if proven else CHECK
+            WRITE if c.one_click(self.s.registry, self._definition, self.device) else CHECK
         words = {WRITE: (f"Write {c.version}", f"Write {c.label}"), AGAIN: ("Write again", f"Write {c.label} again"),
                  CHECK: (f"Check {c.version}…", f"Check {c.label}…"), CHOOSE: ("Select file…", f"Select file for {c.name}…"),
                  UPDATE: ("Update first…", f"Update ATSB Flasher before {c.label}…")}[kind]
@@ -279,7 +277,7 @@ class FirmwarePanel(QWidget):
         now = self._now(choice, firmwares)
         if now and now.ready and now != choice:         # a damaged or missing file is refused by the operation, by name
             return self.click.end_unwritten("The firmware file was changed.", choice)
-        if kind == CHECK or choice.level(self.s.registry, self._definition, self.device) != PROVEN:
+        if kind == CHECK or not choice.one_click(self.s.registry, self._definition, self.device):
             return self.review.emit(choice)
         # To take an older version from the list is the decision itself, whatever turns out to be in the stagebox.
         picked = self._picked.get(choice.name) == choice.version
@@ -289,7 +287,7 @@ class FirmwarePanel(QWidget):
 
     def _choose_file(self, choice: Choice) -> None:
         kinds = f"Official update ({' '.join(f'*{x}' for x in choice.wanted.files)})" if choice.wanted else \
-            f"Firmware package (*.json *{self.s.backends[self._definition.backend].image_suffix})"
+            f"Firmware package (*.json *{self.s.backends[(self.device.revision if self.device else self._definition).backend].image_suffix})"
         file, _ = QFileDialog.getOpenFileName(self, f"Select {choice.wanted.title}" if choice.wanted else f"Select the file for {choice.name}", "", kinds)
         if not file:
             return

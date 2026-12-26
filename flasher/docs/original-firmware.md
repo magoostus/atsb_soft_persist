@@ -46,12 +46,12 @@ Connect your console to AES50 port A. On an SD8 or SD16 the light of port A turn
 - **It broke off in the middle.** Do not use the box: an S32 may even start with a part of the firmware. Switch it off, connect USB, switch it on and write again.
 - **It does not start.** Is USB still connected? With USB it always waits for a firmware. Unplug it, then switch off and on.
 - **It is not found.** Switch it off for a few seconds, then USB first and power second. Try another cable, and no hub.
-- **Still not found?** Try the program of Behringer on a Windows computer: it is inside the same `.zip`.
+- **Still not found, or it does not work?** Use the updater of Behringer on a Windows computer: it is inside the same `.zip`, and it is the safest way.
 
 ## Has this been tried?
 
 | Box | Way back |
 |---|---|
-| SD8, rev A | works, done several times |
-| SD16, rev A | works, done by its owner |
+| SD8, rev A | writing the original works, done several times; nobody has reported yet that the original firmware came back after an ATSB firmware |
+| SD16, rev A | works, done by its owner, also after an ATSB firmware |
 | S32, rev B | only simulated. Write the original once **before** the first ATSB firmware. It shows that ATSB Flasher can write your box and that the box works after it, not yet the return from an ATSB firmware |

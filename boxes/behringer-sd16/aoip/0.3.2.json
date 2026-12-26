@@ -5,13 +5,13 @@
   "version": "0.3.2",
   "short": "AoIP",
   "purpose": "Dante compatible",
-  "note": "Not on a real SD16 yet",
+  "note": "Plays on a real SD16. Inputs with sound, gain and 48 V not reported yet",
   "facts": {
     "Sample rate": "96 kHz tested",
     "Redundancy": "yes, ports A and B",
     "Live use": "not recommended yet"
   },
-  "level": "simulated",
+  "level": "proven",
   "device": "behringer-sd16",
   "revisions": [
     "A"
@@ -39,9 +39,8 @@
   "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0",
   "source": "The folder of this file, commit 34819db.",
   "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence, the Apache 2.0 licence and the notice for Inferno-FPGA.",
-  "validation": "0.3.2 is 0.3.1 with one change in the program, for senders that refuse to change a running stream; the gateware is the same. Built with every check of the build passed, 290 pages, 0.502 ns to spare at 100 MHz. The tests of the program pass, 1,950 random scenes of the receive side on three boxes, and program and gateware together. Not written to an SD16 yet; 0.3.1 ran on one with both networks at 96 kHz.",
+  "validation": "0.3.2 is 0.3.1 with one change in the program, for senders that refuse to change a running stream; the gateware is the same. Built with every check of the build passed, 290 pages, 0.502 ns to spare at 100 MHz. The tests of the program pass, 1,950 random scenes of the receive side on three boxes, and program and gateware together. 0.3.1 ran on an SD16 with both networks at 96 kHz. On a real unit since 2026-12-27: written to one revision A SD16 with ATSB Flasher 0.13.0, 291 blocks, over the original firmware 3.1. At 96 kHz on port A, clock leader, with ATSB VSC on a Mac as the other side: its owner patched and changed 6 to 11 outputs while music played at -5 dBFS; in 85 s of looking at its page no gap, no lost and no damaged packet, 92 of 96 samples in reserve at the least. Its 16 inputs were taken by the Mac, without a signal on them. Not tried there: a sender that refuses to change a stream, for which 0.3.2 was made; the second network; sound at the inputs, gain, 48 V; a genuine Dante device; a long run.",
   "limitations": [
-    "Not on a real SD16 yet. 0.3.1 is the way back.",
     "Redundancy was tested with our own software only, not with a genuine redundant device.",
     "Inputs with sound, gain and 48 V were not tried on a real unit.",
     "It may not lock to a clock leader whose timing is unsteady, such as a computer behind a USB network adapter; the outputs then stay silent.",

@@ -31,12 +31,11 @@ ATSB is developed by Rieger Gergő as a hobby project for private and other nonc
 |---|---|---|---|
 | Behringer SD8, revision A | [ATSB for SoundGrid 1.5.0](boxes/behringer-sd8/soundgrid/README.md), for Waves LV1 | **Test** | simulated only, up to 96 kHz. [Testers wanted](boxes/behringer-sd8/docs/test-list.md) |
 | | [ATSB for AoIP 0.3.2](boxes/behringer-sd8/aoip/README.md), compatible with Dante | **Test** | in development, simulated only, two networks. The same test list |
-| | [SoundGrid 1.1.1](boxes/behringer-sd8/README.md), for Waves LV1 | **Proven** | tested on a real SD8 at 44.1 and 48 kHz |
+| | [SoundGrid 1.1.1](boxes/behringer-sd8/README.md), for Waves LV1 | **Proven** | tested on a real SD8 at 44.1 and 48 kHz. The original was written back on it several times, but nobody has reported yet that the original firmware came back after an ATSB firmware on an SD8 |
 | Behringer SD16, revision A | [ATSB for SoundGrid 1.4.0](boxes/behringer-sd16/soundgrid/README.md), for Waves LV1 | **Proven** | tested on a real SD16 with LV1 at 96 kHz, including switchover between ports A and B: [details](#sd16-operating-modes). Fixes a rare loud click of earlier versions, which was observed in simulation only. Not recommended for large systems |
 | | [ATSB for SoundGrid 1.5.0](boxes/behringer-sd16/soundgrid/CHANGELOG.md) | **Test** | simulated, not on a real SD16 yet. New: a recorder beside LV1 at 96 kHz |
-| | [ATSB for AoIP 0.3.1](boxes/behringer-sd16/aoip/README.md), compatible with Dante | **Test** | in development. Runs on a real SD16 at 96 kHz on two networks: [details](#sd16-operating-modes) |
-| | [ATSB for AoIP 0.3.2](boxes/behringer-sd16/aoip/CHANGELOG.md) | **Test** | simulated, not on a real SD16 yet. New: plays on when a sender refuses to change a running stream |
-| Behringer S32, revision B (Lattice) | [SoundGrid and AoIP in one box](boxes/behringer-s32/README.md) 0.3.2, or [SoundGrid 0.2.0](boxes/behringer-s32/README.md) or [AoIP 0.3.2](boxes/behringer-s32/README.md) alone | **Test** | simulated only, **never written to a real S32 by ATSB Flasher**. Compatible with Waves LV1 and with Dante; with both in the box, MUTE ALL held at power-on starts Dante. An older version ran on one real S32 at 48 and 96 kHz |
+| | [ATSB for AoIP 0.3.2](boxes/behringer-sd16/aoip/README.md), compatible with Dante | **Proven** | plays on a real SD16 at 96 kHz, also while patches are changed; 0.3.1 before it on two networks and for a night of music: [details](#sd16-operating-modes). Sound at the inputs, gain and 48 V not reported yet. Still in development |
+| Behringer S32, revision B (Lattice) | [SoundGrid and AoIP in one box](boxes/behringer-s32/README.md) 0.3.2, or [ATSB for SoundGrid 0.2.0](boxes/behringer-s32/README.md) or [ATSB for AoIP 0.3.2](boxes/behringer-s32/README.md) alone | **Test** | simulated only, **never written to a real S32 by ATSB Flasher**. Compatible with Waves LV1 and with Dante; with both in the box, MUTE ALL held at power-on starts Dante. An older version ran on one real S32 at 48 and 96 kHz |
 | Behringer S32, revision A (Xilinx) | none | Not supported | recognised, not writable |
 | Behringer SD8 and SD16, revision B | none | Not supported | recognised, not writable |
 | Midas DL32 | none | Not supported | planned next. [What is known of it](boxes/midas-dl32/README.md) |
@@ -89,11 +88,12 @@ What the box itself adds, in milliseconds. **Calculated, not measured on a real 
 | | 96 kHz | 0.09 | 1.67 | 0.06 | **1.8** |
 | SD8, SD16: ATSB for AoIP (Dante compatible) | 48 kHz | 0.25 | 1.04 | 0.22 | **1.5** |
 | | 96 kHz | 0.09 | 1.02 | 0.06 | **1.2** |
-| S32: AoIP (Dante compatible) | 48 kHz | 0.25 | 1.04 | 0.58 | **1.9** |
+| S32: ATSB for SoundGrid | 48 kHz | 0.25 | up to 2.25 | 0.58 | **up to 3.1** |
+| | 96 kHz | 0.09 | up to 1.13 | 0.29 | **up to 1.5** |
+| S32: ATSB for AoIP (Dante compatible) | 48 kHz | 0.25 | 1.04 | 0.58 | **1.9** |
 | | 96 kHz | 0.09 | 1.02 | 0.29 | **1.4** |
-| S32: SoundGrid | 48 / 96 kHz | 0.25 / 0.09 | what LV1 asks for | 0.58 / 0.29 | depends on LV1 |
 
-- **SoundGrid:** the network buffer and the processing of LV1 come on top; LV1 shows them.
+- **SoundGrid:** the network buffer and the processing of LV1 come on top; LV1 shows them. The SD8 and SD16 always wait the same time before the output. On the S32, LV1 sets this time for each stream, and 108 samples are the most.
 - **AoIP:** the total is from the input of one box to the output of another, **with the network in it**, at the latency of 1 ms that the box starts with. More can be chosen in the controller. A computer as sender needs about 4 ms.
 - The converter chips of the SD8 and SD16 are identified by how they behave, not by their print. Digital outputs have no converter, so they are a little faster.
 
@@ -112,7 +112,7 @@ by Nick, showed that an FPGA can do it, and parts of our control code come from 
 So the audio part for both directions, the clock and the second network were written new for ATSB.
 
 **It works.** On a real SD16 at 96 kHz all 12 outputs played from both networks, and either cable could be pulled without a counted gap or an audible click. The sender was our own software. Still to be tested: sound
-at the inputs, gain, 48 V, a genuine redundant device and a long run. That was version 0.3.1. Version 0.3.2 mends a fault that could make the outputs cut in and out after a patch was changed; it has only been simulated so far. [Help with testing](#testers-wanted) is welcome.
+at the inputs, gain, 48 V, a genuine redundant device and a long run. That was version 0.3.1. Version 0.3.2 mends a fault that could make the outputs cut in and out after a patch was changed; it plays on a real SD16 too, the fault itself was only simulated. [Help with testing](#testers-wanted) is welcome.
 
 ## ATSB VSC for the Mac
 
@@ -156,9 +156,14 @@ Detailed instructions: [user guide](flasher/docs/user-guide.md). In case of prob
 
 ## Restoring the original firmware
 
-Start the stagebox in update mode as in step 5, select **Original Behringer**, select the official Behringer file once, and click **Write Original Behringer**. If writing was
-interrupted, repeat the procedure. Tested several times on an SD8, and once on an SD16 with
-SoundGrid firmware. [Step by step](docs/restore-original.md).
+Two ways, with the same file: the official update 3.1 from the page of your box at behringer.com.
+
+| Way | Computer | |
+|---|---|---|
+| **The updater of Behringer**, inside that `.zip` | Windows | **The safest way**, made by Behringer for these boxes. If ours ever fails, use this one |
+| **ATSB Flasher** | Mac | Start the box in update mode as in step 5, choose **Original Behringer**, select the `.zip` once and write it. Done on a real SD8 and SD16, also after our firmware on the SD16. **On an S32 only simulated so far** |
+
+Both use the update mode of the box, which our firmware never touches. If a write breaks off, bring the box into the update mode again and repeat it. [Step by step](docs/restore-original.md).
 
 ## Contributing
 

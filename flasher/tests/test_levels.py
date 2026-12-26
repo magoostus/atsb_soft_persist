@@ -11,6 +11,7 @@ from atsb import cli
 from atsb.core.errors import ManagerError
 from atsb.core.fsutil import sha256_bytes, write_json
 from atsb.operations.base import Job, Outcome
+from atsb.operations.choices import versions_for
 from atsb.operations.firmware import InstallFirmware, RestoreFactory, unproven
 from atsb.operations.package_maker import make_package, recognise
 from atsb.packages.levels import KNOWN, PROVEN, SIMULATED
@@ -35,6 +36,49 @@ def change_manifest(root, **changes):
 def test_proven_firmware_asks_nothing_more(services):
     op = InstallFirmware(services)
     assert asked(op) == ALL and dict(op.plan.summary)["Level"] == "Proven"
+
+
+def forget_the_way_back(root):
+    path = root / "boxes/behringer-sd8/box.json"
+    box = json.loads(path.read_text("utf-8"))
+    del box["revisions"][0]["original"]["after_atsb"]
+    write_json(path, box)
+
+
+def test_a_proven_firmware_asks_when_the_way_back_was_never_tried(resource_copy, make_services, unit):
+    """However well it is proven. The original firmware itself is the way back and asks nothing more."""
+    forget_the_way_back(resource_copy)
+    services = make_services(root=resource_copy)
+    op = InstallFirmware(services)
+    assert asked(op) == ALL | {"way-back"} and dict(op.plan.summary)["Level"] == "Proven"
+    assert "Nobody has reported yet that the original firmware came back" in op.plan.acknowledgements[-1].text
+    with pytest.raises(ManagerError) as e:
+        op.run(Job(), ALL)
+    assert e.value.code == "ACKNOWLEDGEMENT_MISSING" and not unit.reports
+    definition, device = services.device().definition, services.device()
+    shown = [v[0] for v in versions_for(services, definition)]
+    ours, original = next(c for c in shown if c.ready), next(c for c in shown if c.is_original)
+    for connected in (device, None):
+        assert ours.level(services.registry, definition, connected) == PROVEN and not ours.one_click(services.registry, definition, connected)
+        assert original.one_click(services.registry, definition, connected)
+    assert op.run(Job(), ALL | {"way-back"}).outcome is Outcome.VERIFIED
+
+
+def test_a_test_version_says_it_once(resource_copy, make_services):
+    """One statement with both: not proven, and no known way back."""
+    forget_the_way_back(resource_copy)
+    change_manifest(resource_copy, level="simulated")
+    op = InstallFirmware(make_services(root=resource_copy))
+    assert asked(op) == ALL | {"unproven"} and "Nobody has reported yet" in op.plan.acknowledgements[-1].text
+
+
+def test_yes_does_not_accept_an_untried_way_back(resource_copy, make_services, monkeypatch, tmp_path, unit, capsys):
+    forget_the_way_back(resource_copy)
+    services = make_services(root=resource_copy)
+    monkeypatch.setattr(cli, "Services", lambda paths: services)
+    base = ["--data-dir", str(tmp_path / "data"), "install-firmware", "--yes"]
+    assert cli.main(base) == 1 and not unit.reports and "add --accept-way-back" in capsys.readouterr().err
+    assert cli.main([*base, "--accept-way-back"]) == 0 and unit.restarted
 
 
 @pytest.mark.parametrize("change", [{"level": "simulated"}, {"payload_sha256": "0" * 64}])

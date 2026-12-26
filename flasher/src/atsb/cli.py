@@ -10,7 +10,7 @@ from . import APP_NAME, __version__, cli_firmware_files, cli_updates
 from .core.errors import ManagerError
 from .diagnostics import log, report
 from .operations.base import Event, Job, Outcome
-from .operations.firmware import DOWNGRADE, OPERATIONS, POWER, SAFE_AUDIO, UNPROVEN, RestoreFactory
+from .operations.firmware import DOWNGRADE, OPERATIONS, POWER, SAFE_AUDIO, UNPROVEN, WAY_BACK, RestoreFactory
 from .operations.services import Services
 from .packages.levels import SIMULATED, WORD
 from .packages.manifest import same_content
@@ -40,6 +40,8 @@ def parser() -> argparse.ArgumentParser:
         if op.id == "restore-factory":
             p.add_argument("file", type=Path, help="official update of the manufacturer, as downloaded")
         else:
+            p.add_argument("--accept-way-back", action="store_true",
+                           help="with --yes: also write to a box on which nobody has put the original firmware back yet")
             p.add_argument("--accept-downgrade", action="store_true", help="with --yes: also write an older version")
             p.add_argument("--package", metavar="ID", help="firmware to install, an id from “status”. Default: the main one")
     sub.add_parser("terms", help="the disclaimer, with its version")
@@ -99,7 +101,7 @@ def _operation(s: Services, a) -> int:
     for ack in plan.acknowledgements:
         print(f"\n{ack.text}")
     if a.yes:
-        extra = {x for x in (UNPROVEN, DOWNGRADE) if getattr(a, f"accept_{x}", False)}
+        extra = {x for x in (UNPROVEN, WAY_BACK, DOWNGRADE) if getattr(a, f"accept_{x.replace('-', '_')}", False)}
         if missing := [x.id for x in plan.acknowledgements if x.id not in BY_YES | extra]:
             raise ManagerError("ACKNOWLEDGEMENT_MISSING", ", ".join(missing), what="--yes does not accept every statement above.",
                                next_steps=f"If you accept them, add {' '.join(f'--accept-{x}' for x in missing)}.")

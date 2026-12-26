@@ -107,6 +107,12 @@ class Choice:
             found = registry.proven(self.payload, self.device, revision and revision.id, device and device.controller_version)
         return PROVEN if found else SIMULATED
 
+    def one_click(self, registry: Registry, definition: DeviceDefinition, device: DetectedDevice | None) -> bool:
+        """It may be written without the page of checks: it is proven, and there is nothing to warn of. A firmware for a box whose way back
+        nobody has tried always has its warning first; the original firmware is the way back itself."""
+        revisions = (device.revision,) if device else definition.supported_revisions
+        return self.level(registry, definition, device) == PROVEN and (self.is_original or all(r.way_back_known for r in revisions))
+
     def refusal(self, registry: Registry, device: DetectedDevice) -> str:
         """Why this firmware cannot be written to the connected stagebox, empty if it can."""
         try:

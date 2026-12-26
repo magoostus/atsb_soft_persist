@@ -41,4 +41,11 @@ class OriginalFiles:
         write_bytes(self.path(found.update.id), source.read_bytes())
         copy = self.load(found.update.id)
         log.info("official update %s %s copied", copy.update.id, copy.version)
+        for other in self._known.keys() - {found.update.id}:        # one file can serve two revisions, each with an image of its own
+            try:
+                factory.load(source, [self._known[other]])
+            except ManagerError:
+                continue
+            write_bytes(self.path(other), source.read_bytes())
+            log.info("official update %s copied too", other)
         return copy

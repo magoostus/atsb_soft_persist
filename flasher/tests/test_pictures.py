@@ -21,7 +21,7 @@ SD16 = "boxes/behringer-sd16"
 @pytest.fixture
 def gui(resource_copy, make_services, open_window, usb, factory_file):  # noqa: F811
     """The boxes and firmwares of the repository, with every image inside as in a release. Nothing connected."""
-    manifests = [SD8_MANIFEST, *(p.relative_to(ROOT.parent).as_posix() for p in sorted((ROOT.parent / SD16).glob("*/*.json")))]
+    manifests = [SD8_MANIFEST, "boxes/behringer-sd8/aoip/0.3.2.json", *(p.relative_to(ROOT.parent).as_posix() for p in sorted((ROOT.parent / SD16).glob("*/*.json")))]
     for i, manifest in enumerate(manifests):
         pin_placeholder(resource_copy / manifest, json.loads((ROOT.parent / manifest).read_text("utf-8")), bytes([0x5a + i, 0xa5]) * 128)
     write_index(resource_copy)
@@ -45,6 +45,7 @@ def test_main_states(gui, factory_file, services, tmp_path):
     gui.rows()["ATSB for SoundGrid"].info.open_card()
     gui.shot("info")
     gui.rows()["ATSB for SoundGrid"].info.close_card()
+    gui.connect(sd8)                            # on the SD8 it is a Test version
     gui.check("ATSB for AoIP")
     gui.shot("confirm")
     gui.w.open_home()

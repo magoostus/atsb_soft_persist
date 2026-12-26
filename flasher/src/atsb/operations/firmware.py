@@ -22,8 +22,11 @@ SAFE_AUDIO = Acknowledgement(
 POWER = Acknowledgement(
     "keep-power", "Keep power and USB connected.")
 
-# Ids of the statements that only some writes ask for: a firmware without a proven run, and an older version than the last one.
-UNPROVEN, DOWNGRADE = "unproven", "downgrade"
+# Ids of the statements that only some writes ask for: a firmware without a proven run, a proven one on a box whose way back nobody has
+# tried, and an older version than the last one.
+UNPROVEN, WAY_BACK, DOWNGRADE = "unproven", "way-back", "downgrade"
+
+NO_WAY_BACK_YET = "Nobody has reported yet that the original firmware came back after an ATSB firmware on this model."
 
 
 def unproven(device, original: bool = False) -> Acknowledgement:
@@ -33,8 +36,7 @@ def unproven(device, original: bool = False) -> Acknowledgement:
     risk = "Flashing is always a risk: in the worst case the stagebox no longer works. No warranty, at your own risk."
     if original:
         return Acknowledgement(UNPROVEN, f"Writing the original firmware is not proven on a {device.name} of this type. It may not start. {risk}")
-    known = device.revision.original
-    back = "" if known and known.after_atsb else "Nobody has reported yet that the original firmware came back after an ATSB firmware on this model. "
+    back = "" if device.revision.way_back_known else f"{NO_WAY_BACK_YET} "
     return Acknowledgement(UNPROVEN, f"This firmware is not proven on a {device.name} of this type: it is a test version. It may not start, and "
                                      f"outputs may jump to full level. {back}{risk}")
 
@@ -116,10 +118,13 @@ def program(op: Operation, job: Job, device, image: Image, label: str, version: 
 
 
 def add_level(plan: Plan, device, proven: bool, original: bool = False) -> None:
-    """Level of support in the summary, and the extra statement for a firmware that is not proven. `original`: that of the manufacturer."""
+    """Level of support in the summary, and the extra statement for a firmware that is not proven, or for a proven one if the way back is
+    not known. `original`: that of the manufacturer, which is the way back itself."""
     plan.summary.append(("Level", WORD[PROVEN if proven else SIMULATED]))
     if not proven:
         plan.acknowledgements.append(unproven(device, original))
+    elif not original and not device.revision.way_back_known:
+        plan.acknowledgements.append(Acknowledgement(WAY_BACK, f"{NO_WAY_BACK_YET} You may not get it back. At your own risk."))
 
 
 class InstallFirmware(Operation):
@@ -226,6 +231,11 @@ class RestoreFactory(Operation):
         plan.ok("Model and hardware revision", f"{d.name}, {d.revision.name}")
         if not self.firmware:
             return
+        if self.firmware.update.id != tried.update:         # one file can hold an image for each type of a box: take that of this one
+            try:
+                self.firmware = factory.load(Path(self.file), [self.s.registry.originals[tried.update]])
+            except ManagerError:
+                pass                                        # the file is for another box: refused below
         fw = self.firmware
         update_controller = fw.image.controller is not None and d.controller_version != fw.controller_version
         self.updates_controller = update_controller and bool(fw.controller_version)     # a version nobody knows is not announced

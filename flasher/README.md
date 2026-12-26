@@ -143,9 +143,9 @@ chosen one.
 
 **One click writes only what is proven** on the connected model, revision and controller version. `Registry.proven` decides it
 by the SHA-256 of what is sent, and only a manifest in `boxes/` or one of a signed [update list](../docs/updates.md) counts. Any other firmware has the button **Check …**, which
-opens the checks page. It says what to watch out for, and one press on its button confirms all of it; the button works after a second, so that a double click cannot write. The command line lists
-the same statement, and `--yes` does not accept it. The operation asks for it itself, so no
-page can leave it out (`tests/test_levels.py`).
+opens the checks page. So has a proven one on a revision without `original.after_atsb` in `box.json`: nobody has put the original back there after a firmware of ours, and the page says so (`Choice.one_click`). It says what to watch out for, and one press on its button confirms all of it; the button works after a second, so that a double click cannot write. The command line lists
+the same statements, and `--yes` does not accept them. The operation asks for them itself, so no
+page can leave them out (`tests/test_levels.py`).
 
 `ui/one_click.py` decides when a click writes. Rules, each with a test in `tests/test_one_click.py`:
 
