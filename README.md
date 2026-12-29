@@ -21,43 +21,44 @@ ATSB is developed by Rieger Gergő as a hobby project for private and other nonc
 > level. Use is at your own risk: to the extent permitted by law, no liability is accepted for damaged equipment or any other loss. Read the
 > [disclaimer](DISCLAIMER.md) first.
 
+**[Download ATSB Flasher](https://github.com/riegergogi2001/atsb/releases/latest)** for the Mac · [Getting started](#getting-started) · [Which firmware for my box?](#supported-stageboxes) · [Questions and answers](#questions-and-answers) ·
+[Back to the original](#restoring-the-original-firmware) · [Testers wanted](#testers-wanted) · [Discussions](https://github.com/riegergogi2001/atsb/discussions)
+
 ![ATSB Flasher with an SD16: SoundGrid, AoIP and the original firmware](docs/images/sd16.png)
 
 *ATSB Flasher with a simulated stagebox and placeholder files.*
 
 ## Supported stageboxes
 
-| Stagebox | Firmware | Level | Status |
-|---|---|---|---|
-| Behringer SD8, revision A | [ATSB for SoundGrid 1.7.0](boxes/behringer-sd8/soundgrid/README.md), for Waves LV1 | **Test** | simulated only, up to 96 kHz. [Testers wanted](boxes/behringer-sd8/docs/test-list.md) |
-| Behringer SD8, revision A | [ATSB for AoIP 0.3.4](boxes/behringer-sd8/aoip/README.md), compatible with Dante | **Test** | in development, simulated only, two networks. [The same test list](boxes/behringer-sd8/docs/test-list.md) |
-| Behringer SD8, revision A | [SoundGrid 1.1.1](boxes/behringer-sd8/README.md), for Waves LV1 | **Proven** | tested on a real SD8 at 44.1 and 48 kHz. The original was written back on it several times, but nobody has reported yet that the original firmware came back after an ATSB firmware on an SD8 |
-| Behringer SD16, revision A | [ATSB for SoundGrid 1.4.0](boxes/behringer-sd16/soundgrid/README.md), for Waves LV1 | **Proven** | tested on a real SD16 with LV1 at 96 kHz, including switchover between ports A and B: [details](#sd16-operating-modes). **An output can jump to full level at the moment of a patch: no loudspeakers while you patch.** The likely cause is found and closed in 1.7.0. Not recommended for large systems |
-| Behringer SD16, revision A | [ATSB for SoundGrid 1.7.0](boxes/behringer-sd16/soundgrid/CHANGELOG.md), for Waves LV1 | **Test** | simulated, not on a real SD16 yet. **Closes the likely cause of the jump to full level at a patch.** New: a recorder beside LV1 at 96 kHz, and the outputs wait as long as LV1 asks for, so that boxes play together |
-| Behringer SD16, revision A | [ATSB for AoIP 0.3.2](boxes/behringer-sd16/aoip/README.md), compatible with Dante | **Proven** | plays on a real SD16 at 96 kHz, also while patches are changed; 0.3.1 before it on two networks and for a night of music: [details](#sd16-operating-modes). Sound at the inputs, gain and 48 V not reported yet. Still in development |
-| Behringer SD16, revision A | [ATSB for AoIP 0.3.4](boxes/behringer-sd16/aoip/README.md), compatible with Dante | **Test** | simulated, not on a real SD16 yet. Ends faults that begin after 24.86 days without a break, and hears port B while port A is flooded |
-| Behringer S32, revision B (Lattice) | [ATSB for SoundGrid 0.2.2 or ATSB for AoIP 0.3.4](boxes/behringer-s32/README.md) | **Test** | simulated only, **never written to a real S32 by ATSB Flasher**. Compatible with Waves LV1, or with Dante. **Made for [both kinds of this S32](boxes/behringer-s32/README.md#two-kinds-of-the-new-revision)**, with the findings and changes of Eq-Libre. An older version ran on one real S32 at 48 and 96 kHz. The version with both in one box is not offered any more: [why](boxes/behringer-s32/README.md#why-the-combined-version-is-gone) |
-| Behringer S32, revision A (Xilinx) | [ATSB for SoundGrid 1.7.0](boxes/behringer-s32/README.md#old-revision-with-the-xilinx-fpga), for Waves LV1 | **Test** | **simulated only, never written to a real one**, up to 48 kHz. Gain and 48 V are switched by the original controller, never measured. The file is larger than the original firmware: you may not be able to go back |
-| Behringer S32, revision A (Xilinx) | [ATSB for AoIP 0.3.4](boxes/behringer-s32/README.md#old-revision-with-the-xilinx-fpga), compatible with Dante | **Test** | **simulated only, never written to a real one**, up to 48 kHz. Gain and 48 V as above. The file is larger than the original firmware: you may not be able to go back |
-| Behringer SD8 and SD16, revision B (Lattice) | [ATSB for SoundGrid 1.7.0 or ATSB for AoIP 0.3.4](boxes/README.md) | **Test** | **simulated only, never written to a real one**, up to 48 kHz. **Gain and 48 V are meant to be locked off; the lock was read from the original firmware, not measured: measure 0 V at every input first**. [Testers wanted](boxes/behringer-sd8/docs/test-list-rev-b.md) |
-| Midas DL32, revision A (Xilinx) | [ATSB for SoundGrid 1.7.0](boxes/midas-dl32/README.md#old-revision-what-the-images-do), for Waves LV1 | **Test** | **this version is simulated only.** An earlier one, 1.6.2, ran on one real DL32 with LV1 at 48 kHz: inputs, outputs, gain and 48 V in order, and the original firmware came back after it. With 1.6.1 an output jumped to full level once at a patch; the likely cause is closed, in the simulation: **no loudspeakers when you patch for the first time, watch a meter** |
-| Midas DL32, revision A (Xilinx) | [ATSB for AoIP 0.3.4](boxes/midas-dl32/README.md#old-revision-what-the-images-do), compatible with Dante | **Test** | **simulated only, never written to a real one**, up to 48 kHz. The file is larger than the original firmware: you may not be able to go back |
-| Midas DL32, revision B (Lattice) | [ATSB for SoundGrid 1.7.0 or ATSB for AoIP 0.3.4](boxes/midas-dl32/README.md) | **Test** | **simulated only, never written to a real one**, up to 48 kHz. Gain and 48 V are switched by the original controller; which input gets it was never measured |
-| Behringer S16, revision A (Xilinx) | [ATSB for SoundGrid 1.7.0](boxes/behringer-s16/README.md), for Waves LV1 | **Test** | **simulated only, never written to a real one**, up to 48 kHz. No gain and no 48 V from us. The file is larger than the original firmware: you may not be able to go back |
-| Behringer S16, revision A (Xilinx) | [ATSB for AoIP 0.3.4](boxes/behringer-s16/README.md), compatible with Dante | **Test** | **simulated only, never written to a real one**, up to 48 kHz. No gain and no 48 V from us. The file is larger than the original firmware: you may not be able to go back |
-| Behringer S16 and Midas DL16, revision B (Lattice) | [S16](boxes/behringer-s16/README.md), [DL16](boxes/midas-dl16/README.md): ATSB for SoundGrid 1.7.0 or ATSB for AoIP 0.3.4 | **Test** | **simulated only, never written to a real one**, up to 48 kHz. No gain and no 48 V from us |
-| Midas DL16, revision A (Xilinx) | [ATSB for SoundGrid 1.7.0](boxes/midas-dl16/README.md#old-revision-what-the-image-does), for Waves LV1 | **Test** | **simulated only, never written to a real one**, up to 48 kHz. No gain and no 48 V from us. The file is larger than the original firmware: you may not be able to go back |
-| Midas DL16, revision A (Xilinx) | [ATSB for AoIP 0.3.4](boxes/midas-dl16/README.md#old-revision-what-the-image-does), compatible with Dante | **Test** | **simulated only, never written to a real one**, up to 48 kHz. No gain and no 48 V from us. The file is larger than the original firmware: you may not be able to go back |
-| Midas DL8 | [ATSB for SoundGrid 1.7.0 or ATSB for AoIP 0.3.4](boxes/midas-dl8/README.md) | **Test** | **simulated only, never written to a real one**, up to 48 kHz. **Gain and 48 V are meant to be locked off; the lock was read from the original firmware, not measured: measure 0 V at every input first** |
-| Midas touring boxes (DL231, DL251, DL15x, DL431 and others) | none | Not supported | an idea for later: [plan](docs/midas-touring-plan.md) |
+Every box below has two firmwares of ours, and ATSB Flasher switches between them and the original:
 
-The original firmware came back after an ATSB firmware on a real SD16 of revision A, and on a real DL32 of revision A after SoundGrid 1.6.2. From every other box nobody has reported it yet, and ATSB Flasher says so before it writes. [What the official updates say about each box](docs/original-updates.md).
+- **SoundGrid**, for Waves LV1: the box appears there as an IONIC 16, a DL32 or an older S32 as a DSPro StageGrid 4000
+- **AoIP**, compatible with Dante: it is patched in Dante Controller
 
-**An output can jump to full level at a patch with every ATSB for SoundGrid before 1.7.0.** It was seen on a real DL32 with 1.6.1. The likely cause is found and closed, shown in the simulation, not on a box. So with 1.7.0 too: no loudspeakers and no earphones when you patch for the first time, and watch a meter. That of the S32 of revision B, 0.2.2, has other gateware without this fault.
+| Stagebox | Revision | In / out | Sample rate | Gain and 48 V | Has it run on a real one? |
+|---|---|---|---|---|---|
+| [Behringer SD16](boxes/behringer-sd16/README.md) | A | 16 / 8 | up to 96 kHz | yes | **Yes:** SoundGrid 1.4.0 and AoIP 0.3.2. The newer 1.7.0 and 0.3.4 are simulated only |
+| [Behringer SD8](boxes/behringer-sd8/README.md) | A | 8 / 8 | up to 96 kHz | yes | SoundGrid 1.1.1 of OpenStagebox, up to 48 kHz. Ours are simulated only |
+| [Midas DL32](boxes/midas-dl32/README.md) | A | 32 / 16 | up to 48 kHz | yes, by its own controller | An earlier SoundGrid, 1.6.2. The newer 1.7.0 and AoIP are simulated only |
+| [Behringer S32](boxes/behringer-s32/README.md) | B | 32 / 16 | up to 96 kHz | yes | Earlier versions, written with other tools. The ones of now are simulated only |
+| [Behringer S32](boxes/behringer-s32/README.md#old-revision-with-the-xilinx-fpga) | A | 32 / 16 | up to 48 kHz | yes, by its own controller | No, simulated only |
+| [Midas DL32](boxes/midas-dl32/README.md) | B | 32 / 16 | up to 48 kHz | yes, by its own controller | No, simulated only |
+| Behringer [SD8](boxes/behringer-sd8/docs/test-list-rev-b.md) and [SD16](boxes/behringer-sd16/README.md) | B | 8 / 8, 16 / 8 | up to 48 kHz | not yet: meant to be locked off, not measured | No, simulated only |
+| [Midas DL8](boxes/midas-dl8/README.md) | one type | 8 / 8 | up to 48 kHz | not yet: meant to be locked off, not measured | No, simulated only |
+| [Behringer S16](boxes/behringer-s16/README.md), [Midas DL16](boxes/midas-dl16/README.md) | A and B | 16 / 8 | up to 48 kHz | not from us | No, simulated only |
+| Midas touring boxes (DL231, DL251, DL15x, DL431 and others) | | | | | No firmware yet, an idea for later: [plan](docs/midas-touring-plan.md) |
 
-**Proven** means that this exact firmware has run on a real unit of the same model and revision. **Test** is everything else that can be written. Neither is a statement of
-suitability for live events. See
-[all stageboxes and levels](boxes/README.md). ATSB Flasher displays the hardware revision, so the stagebox does not need to be opened.
+**Versions, tests and limits of each one: [all stageboxes](boxes/README.md).** ATSB Flasher shows the same before it writes. **Proven** there means that exactly this firmware has run on a real unit of the same model and revision, **Test** is everything else. Neither says that
+it is fit for a live event.
+
+> [!WARNING]
+> **SoundGrid before 1.7.0: an output can jump to full level at the moment of a patch in LV1.** It was seen on a real DL32 with 1.6.1. The likely cause is closed in 1.7.0: shown in the simulation, not on a box. So with 1.7.0 too: no loudspeakers and no earphones when you patch for the
+> first time, and watch a meter. SoundGrid 1.4.0 of the SD16 has the fault. That of the S32 of revision B, 0.2.2, has other gateware without it.
+
+### Which revision do I have?
+
+A is the older type, with a Xilinx FPGA, B the newer one, with a Lattice FPGA. We know of no mark on the outside. **Do not open the box to find out: there is mains voltage inside.** Connect it as in step 5 of [getting started](#getting-started): ATSB Flasher shows the revision. That writes nothing,
+and a firmware for another box or revision is refused.
 
 ## Testers wanted
 
@@ -93,6 +94,9 @@ Each mode is a separate firmware. ATSB Flasher switches between them over USB.
 
 ## Latency
 
+<details>
+<summary>1.2 to 3.1 ms in the box, by firmware and sample rate. Calculated, not measured</summary>
+
 What the box itself adds, in milliseconds. **Calculated, not measured on a real box:** from our firmware and simulation, and the data sheets of the converter chips.
 
 | Box and firmware | Sample rate | Microphone input to digital | Waiting before the output | Digital to line output | **Box in total** |
@@ -112,7 +116,12 @@ What the box itself adds, in milliseconds. **Calculated, not measured on a real 
 
 Can you measure it? Record the signal that goes into the box and the one that comes out on two tracks of another recorder: [send us the result](https://github.com/riegergogi2001/atsb/issues/new/choose).
 
+</details>
+
 ## The Dante-compatible part
+
+<details>
+<summary>Why it was the hardest part, and what is new in it</summary>
 
 This was the hardest part of the project, because we found nothing ready that a stagebox could use. The protocol is not published. The closest project, [Inferno-FPGA](https://github.com/Nickster90s/Inferno-FPGA)
 by Nick, showed that an FPGA can do it, and parts of our control code come from there. But it works in one direction: it sends audio from a computer to the network, at 48 kHz. A stagebox has to do more:
@@ -126,6 +135,8 @@ So the audio part for both directions, the clock and the second network were wri
 
 **It works.** On a real SD16 at 96 kHz all 12 outputs played from both networks, and either cable could be pulled without a counted gap or an audible click. The sender was our own software. Still to be tested: sound
 at the inputs, gain, 48 V, a genuine redundant device and a long run with the gaps counted. That was version 0.3.1. Version 0.3.2 mends a fault that could make the outputs cut in and out after a patch was changed; it plays on a real SD16 too, the fault itself was only simulated. [Help with testing](#testers-wanted) is welcome.
+
+</details>
 
 ## ATSB VSC for the Mac
 
@@ -157,6 +168,43 @@ ATSB Flasher has written one real SD16, from the command line and from its windo
    connected it starts in update mode and passes no audio.
 
 Detailed instructions: [user guide](flasher/docs/user-guide.md). In case of problems: [troubleshooting](flasher/docs/troubleshooting.md).
+
+## Questions and answers
+
+**Can I go back to the original firmware?** That is what the box is made for: the update mode belongs to its own controller, and our firmware does not touch it. It has been done after our firmware on a real SD16 and a real DL32, both of revision A. From every other box nobody has reported it yet, and ATSB
+Flasher says so before it writes. [How](#restoring-the-original-firmware).
+
+**Can one box do SoundGrid and Dante at the same time?** No, one after the other. A change is a new write over USB. The S32 version with both inside is [not offered any more](boxes/behringer-s32/README.md#why-the-combined-version-is-gone).
+
+**Does AES50 still work?** Not with our firmware: the two sockets carry the audio network then. With the original firmware they are AES50 again.
+
+**What do I need for SoundGrid?** Waves LV1 with its server, and a network that is used for nothing else. The box is found like any other SoundGrid device.
+
+**What do I need for Dante?** Another Dante device or Dante Virtual Soundcard, and Dante Controller for the patch. For a Mac there is also our own [ATSB VSC](#atsb-vsc-for-the-mac).
+
+**What are the two sockets for?** Two networks with AoIP, so that a cable can fail. With SoundGrid port B is a backup for port A.
+
+**Is there a password?** No. Whoever is on the network can change gain and 48 V. Use a network of its own.
+
+**Does it run on Windows?** The program can be [built](flasher/README.md#build) there, but has not been tried with a real box. The updater of the manufacturer, for the way back, runs on Windows.
+
+**macOS does not open the program.** It has no signature of an Apple developer. [Allow it once](flasher/docs/user-guide.md#first-start-on-a-mac).
+
+**Can I use it at a paid show?** Please do not, and the [licence](#licence) does not allow it without permission.
+
+**My box is not in the list.** [Tell us about it](https://github.com/riegergogi2001/atsb/issues/new/choose). A question that is not answered here fits into the [discussions](https://github.com/riegergogi2001/atsb/discussions).
+
+## What does not work yet
+
+- Most firmwares have never been on a real box. **That is the biggest gap, and [you can help](#testers-wanted).**
+- Gain and 48 V on the SD8 and SD16 of revision B, the DL8, S16 and DL16.
+- 88.2 and 96 kHz on all boxes but the SD8 and SD16 of revision A and the S32 of revision B.
+- The four digital outputs of the SD16 (AES3): they are in its ULTRANET sockets, which carry a supply that nobody has measured. Plug nothing in there.
+- AES50 beside our firmware: its sockets are the network then.
+- **The box forgets its settings at power-off.** With SoundGrid, LV1 brings gain back from its session. With AoIP patches, names and gain have to be set again. [Planned](docs/saved-settings.md).
+- Two SD8, SD16, S16, DL8, DL16 or DL32 of revision B, of one model and with the same file, cannot be in one network: both would have the same address.
+
+What we are working on, without a promise or a date: first runs on real boxes, more of revision B, and the older DL32 with all 32 inputs at 96 kHz.
 
 ## Safety
 
