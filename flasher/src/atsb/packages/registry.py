@@ -16,12 +16,13 @@ from ..core.fsutil import tree_hashes
 from ..devices.base import DetectedDevice, DeviceDefinition, HardwareRevision, OriginalFirmware
 from ..devices.front import load_front
 from ..devices.schema import validate_box
-from ..flashing.factory import OfficialUpdate
+from ..flashing.factory import OfficialUpdate, holds_manufacturer_content
 from ..platform.paths import SOURCE
 from .levels import KNOWN, PROVEN, SIMULATED
 from .local import LocalPackages, Owners
 from .manifest import ManifestError, same_content, validate_manifest, version_key
 from .package import Package
+from .withdrawn import why_withdrawn
 
 INDEX = "resource-index.json"
 log = logging.getLogger(__name__)
@@ -75,7 +76,8 @@ class Registry:
 
     def refuses(self, package: Package) -> str:
         """Why a package of a signed feed is not taken, empty if it may be. An update brings firmware for the boxes that the program
-        knows, by the rules of its own manifests, which always win: over the same id or image, whose level only they say, and over the same version with other content."""
+        knows, by the rules of its own manifests, which always win: over the same id or image, whose level only they say, over the same version with other content,
+        and over an older version, which the release of this program has replaced."""
         box = next((d for d in self.devices if d.id == package.device), None)
         if not box or package.backend != box.backend_of(package.revisions) or not {r.id for r in box.supported_revisions}.issuperset(package.revisions) or \
                 not package.revisions:
@@ -84,9 +86,13 @@ class Registry:
             return "known already"
         if self.reserved_name(package.name) or self.reserved_name(package.data.get("short", package.name)) or self._takes_a_name(box, package):
             return "its name belongs to another firmware"
-        if any((p.device, p.version) == (package.device, package.version) and self.family(p.device, p.name) == self.family(p.device, package.name)
-               for p in self.firmware):
+        same = [p for p in self.firmware if p.device == package.device and set(p.revisions) & set(package.revisions)
+                and self.family(p.device, p.name) == self.family(p.device, package.name)]
+        if any(p.version == package.version for p in same):
             return "its version is known already"
+        # Only those inside: a list may bring several versions of its own, in any order.
+        if any(version_key(p.version) > version_key(package.version) for p in same if not p.downloaded):
+            return "older than the one inside this program"
         return "its image is known for another box" if self._owners.copy().other(package) else ""
 
     def reserved_name(self, name: str) -> bool:
@@ -134,6 +140,14 @@ class Registry:
     def local_firmware(self) -> tuple[list[Package], dict[str, str]]:
         """Packages added on this computer, and the manifests that were refused with the reason."""
         return self.local.read(self._owners) if self.local else ([], {})
+
+    def unwanted(self, payload: bytes) -> str:
+        """Why an image may be in no package at all, in words for the user, empty if it may. Asked from the content before every write of
+        a package and wherever one is taken in, because a manifest in the data folder can claim anything. Boxes share their FPGA: an
+        original firmware as a package could go to a box that it is not for."""
+        if holds_manufacturer_content(payload, self.originals.values()):
+            return "This is an original firmware of the manufacturer. Choose the original firmware on the page of its stagebox, and select the official update there."
+        return why_withdrawn(payload)
 
     def other_owner(self, package: Package, payload_sha256: str) -> str | None:
         """The other box that the image of `package` is known for, None if there is none. `payload_sha256`: worked out from the

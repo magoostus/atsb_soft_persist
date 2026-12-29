@@ -1,11 +1,14 @@
 # Behringer SD8
 
-8 microphone inputs, 8 line outputs. Supported: hardware revision A.
+8 microphone inputs, 8 line outputs. ATSB Flasher shows which hardware revision you have.
 
-Three firmwares exist for it:
+**Revision B** (Lattice FPGA): ATSB for SoundGrid 1.7.0 and ATSB for AoIP 0.3.4, level Test, up to 48 kHz, gain and 48 V meant to be locked off, not measured. Simulated only, never written to a real one: start with its
+[test list](docs/test-list-rev-b.md).
 
-- **[ATSB for SoundGrid](soundgrid/README.md) 1.5.0**, the first choice in ATSB Flasher: up to 96 kHz, two ports. Simulated only: the [test list](docs/test-list.md) says what a real SD8 has to show.
-- **[ATSB for AoIP](aoip/README.md) 0.3.2**, compatible with Dante, two networks: in development. Simulated only, the same test list.
+**Revision A** (Xilinx FPGA) has three firmwares. Which image of the first two is ready stands in the [table](../README.md).
+
+- **[ATSB for SoundGrid](soundgrid/README.md) 1.7.0**, the first choice in ATSB Flasher: up to 96 kHz, two ports. Simulated only: the [test list](docs/test-list.md) says what a real SD8 has to show.
+- **[ATSB for AoIP](aoip/README.md) 0.3.4**, compatible with Dante, two networks: in development. Simulated only, the same test list.
 - **OpenStagebox 1.1.1**, shown as **SoundGrid 48 kHz**: proven on a real SD8.
 
 The rest of this page is about the last one. The sources, the image and the driver for Waves LV1 are in

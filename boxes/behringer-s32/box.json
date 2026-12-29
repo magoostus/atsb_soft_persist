@@ -29,18 +29,27 @@
     {
       "id": "A",
       "name": "Revision A (Xilinx FPGA)",
-      "supported": false,
+      "supported": true,
       "usb_pid": "0x00D6",
       "fpga": "XC3S1400A",
       "fpga_idcode": "0x02230093",
-      "note": "No firmware exists for this type, and no unit has been tested."
+      "max_pages": 250,
+      "untested_pages": 290,
+      "note": "Simulated only, no unit has been tested.",
+      "backend": "sdx-usb-hid",
+      "original": {
+        "update": "behringer-s32-a-3.1",
+        "level": "simulated",
+        "validation": "Simulated only. The official update was read and recognised, and how its updater writes was read from its machine code. ATSB Flasher has not written it to a real S32 of this type.",
+        "note": "Not tried on a real one with ATSB Flasher",
+        "caution": "ATSB Flasher has never written a real S32 of this type. The official updater of Behringer, for Windows, does the same job: have it at hand.",
+        "startup_checks": [
+          "Connect your console to AES50 port A, with the outputs still disconnected, and check that it finds the stagebox."
+        ]
+      }
     }
   ],
   "firmware_choices": [
-    {
-      "name": "SoundGrid and AoIP",
-      "purpose": "LV1 or Dante compatible"
-    },
     {
       "name": "ATSB for SoundGrid",
       "purpose": "For Waves LV1"
@@ -65,12 +74,13 @@
   "interrupted": "Write it again before you use the stagebox. If you switch it on without USB, it may stay dead or start with a part of the firmware. ATSB Flasher does not write to the USB update mode, so the write can be repeated.",
   "startup_checks": [
     "Keep all outputs disconnected until the stagebox has started and its levels are right.",
-    "Check that 48 V is off at every input before you connect sources."
+    "Check that 48 V is off at every input before you connect sources.",
+    "If it stays dark after an ATSB firmware, disconnect everything, bring it into update mode again and write the original firmware."
   ],
   "limitations": [
     "ATSB Flasher has never written a real S32: everything here was tested with a simulated one only.",
     "Before the first ATSB firmware, write the official update once with ATSB Flasher and check that the stagebox works. It shows that the program can write this unit, not yet the return from an ATSB firmware.",
     "48 V can damage equipment. Unplug all sources before every write, and check 48 V at every input afterwards.",
-    "Only the S32 with the Lattice FPGA. Not for a Midas DL32, which has the same FPGA image but another controller program."
+    "Each type of the S32 has firmware of its own. None is for a Midas DL32, whose controller has another program."
   ]
 }

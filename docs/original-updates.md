@@ -5,14 +5,17 @@ repository: get them from the support pages of Behringer and Midas, and compare 
 
 | Box | Xilinx image | Lattice image | USB in update mode |
 |---|---|---|---|
-| Behringer SD8, SD16 | XC3S1400A, revision A | LFE5U-25F, revision B | `1397:00d5` (A), `1397:00f5` (B) |
+| Behringer SD8, SD16 | XC3S1400A, revision A | LFE5U-25F, revision B | `1397:00d5` (A), `1397:00f5` (B, also read on a real SD8 by its owner) |
 | Behringer S32 | XC3S1400A | LFE5U-25F | `1397:00d6`, `1397:00f7` |
 | Behringer S16 | XC3S1400A | LFE5U-25F | `1397:00d2`, `1397:00f6` |
 | Midas DL32 | XC3S1400A | LFE5U-25F | `26a0:0006`, `26a0:000d` |
 | Midas DL16 | XC3S1400A | LFE5U-25F | `26a0:0005`, `26a0:000c` |
 | Midas DL8 | none | LFE5U-25F | `26a0:df02` |
 
-ATSB Flasher recognises the updates of the SD8, SD16 and [S32](../boxes/behringer-s32/docs/usb-image.md) by the hashes in [`boxes/originals/`](../boxes/originals/), and refuses the others.
+ATSB Flasher recognises all of them by the hashes in [`boxes/originals/`](../boxes/originals/), and writes each to its own box only.
+
+Our own images for the Lattice FPGA carry the name of their box, and ATSB Flasher refuses one that names another. Those for the Xilinx FPGA carry no name, and six boxes have that FPGA: there the program knows the
+box only from the manifest, or from the answer of whoever adds the file.
 
 **Proven** from the files:
 
@@ -28,11 +31,35 @@ ATSB Flasher recognises the updates of the SD8, SD16 and [S32](../boxes/behringe
   if its USB text number 4 begins with `FW`.
 - The Lattice image of the S32 has 582,691 bytes. The symbol table gives only its start; the next symbol follows after 582,720. The size is a constant in the program of the updater, right beside that of the Xilinx image, which is how
   the 510,716 bytes for the SD8 and SD16 are confirmed too. The bitstream agrees: it ends with its closing word `FF FF FF FF` at that byte, and 29 zeros follow up to the next multiple of 32.
+- **The Lattice image of the SD8 and SD16 has 582,690 bytes, one less.** The constant stands at the same place of its updater, the closing word ends at that byte, and 30 zeros follow. The difference is one letter in the text at the start of the
+  bitstream: the design is called `DL32_impl1` there and `SD8_impl1` here. An owner of an SD8 revision B found the same size and the same SHA-256 independently ([issue 4](https://github.com/riegergogi2001/atsb/issues/4)).
 - Change log of 3.1, the same for all: "support for new PLL" and "delayed phantom power-on (to avoid psu overload)".
+
+### How the six updaters write a box
+
+Read from the machine code of the six updaters 3.1 on 2026-12-27, without running them. The routine that sends a page, the one that waits for its answer and the check sum are the same in all six, instruction for instruction.
+
+| | SD8, SD16 | S32 | DL32 | S16 | DL16 | DL8 |
+|---|---|---|---|---|---|---|
+| USB, old type | `1397:00d5` | `1397:00d6` | `26a0:0006` | `1397:00d2` | `26a0:0005` | none |
+| USB, new type | `1397:00f5` | `1397:00f7` | `26a0:000d` | `1397:00f6` | `26a0:000c` | `26a0:df02` |
+| Length said, old | 510,716 | 511,752 | 511,752 | 510,008 | 510,008 | |
+| Length said, new | 582,690 | 582,691 | 582,691 | 582,690 | 582,690 | not sent |
+| Update mode, by the text of the updater | USB in, then power on | the same | the same | CONFIG held while switching on | the same | USB in, then power on |
+| Controller part, bytes | 12,288 | 12,288 | 12,288 | 16,384 | 16,384 | 10,240 |
+
+- One loop for the old and the new type of a box. Only the image and its length are chosen by the USB number.
+- **FPGA image first:** pages of 2,048 bytes, numbers from `0x1000` upwards, one after the other in ascending order, up to 285 of them. In front of the image, inside the first page, its length: 4 bytes, highest first. The image goes as it is,
+  neither encrypted nor scrambled by the updater. No other page order and no smaller length for an image of more than 250 pages: the updater does not have the [rules that the old SD8 needs](../boxes/behringer-sd8/docs/flash-memory.md) for larger images of others.
+- **The DL8 is the exception:** its image begins at the first byte of page `0x1000`, without a length. The same program has the code for the length and passes it over.
+- **Then the controller part,** always, for either type: pages from 4 upwards, as it lies in the updater.
+- **Then the restart command,** `F*G`, `00`, `FF`, for all six. A page that is not confirmed is sent four times at most; after that the updater stops without the command.
+
+So no official updater shows a write of the FPGA image alone. On the old SD8 and SD16 that is proven with images of ours; on the others the way is likely the same and not shown by this.
 
 **Inferred**, to be checked on an opened box:
 
-- The DL32 has the board of the S32, so a firmware for the one may run on the other; the S16 and the DL16 in the same way. **May** is no reason to try it: the controllers differ.
+- The DL32 has the board of the S32, and the DL16 that of the S16. So the same gateware is built for both of a pair, each with its own name; never write the image of the one to the other: the controllers differ.
 - The board of the DL8 is related to that of the SD8 revision B: 64 of the 65 pads that both images use have the same direction. It is not the same board.
 - One model can have one of two PLL chips.
 

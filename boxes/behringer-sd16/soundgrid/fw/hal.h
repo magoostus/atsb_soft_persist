@@ -4,6 +4,7 @@
  * W: write, R: read. */
 #ifndef HAL_H
 #define HAL_H
+#include "box.h"
 #include <stdint.h>
 
 #define REG(off)      (*(volatile uint32_t *)(0x80000000u + (off)))
@@ -60,12 +61,22 @@
 /* The web page beside the program (rtl/cpu/prog_rom.v): half a byte in bits 31:28 of each word, the lower half first. */
 #define PAGE_NIBBLES  ((const volatile uint32_t *)0x80040000u)
 #define PRE_KEY       0x50524531u
+#if BOX_WIDE
+#define AUD(n)        (*(volatile uint32_t *)(0x80050000u + 4 * (n)))  /* audio block, rtl/audio/audio.v, with 128 registers; audio_regs.h */
+#else
 #define AUD(n)        REG(0x80 + 4 * (n))  /* audio block, rtl/audio/audio.v */
+#endif
 #define MB_WORD(i)    (*(volatile uint32_t *)(0x80030000u + 4 * (i)))   /* auxiliary mailbox, 16 words */
 #define JREG(i)       (*(volatile uint32_t *)(0x80030040u + 4 * (i)))   /* registers written over JTAG (USER2) */
 
 #define RX_FRAME      ((const volatile uint32_t *)0x80010000u)
+#ifdef FEW_BLOCK_RAMS
+#define TX_FRAME      ((volatile uint32_t *)0x00012A00u)               /* behind the RAM of the program (link.ld): the transmitter reads it there, rtl/soc.v */
+#define TX_FRAME_MAX  1536                                             /* bytes */
+#else
 #define TX_FRAME      ((volatile uint32_t *)0x80020000u)
+#define TX_FRAME_MAX  2048
+#endif
 /* Longest frame of the receive queue, without the FCS: 4 x 2^LW - 8 bytes, LW = 8 for eth_rxq in rtl/top.v, which drops
  * and counts longer ones. The buffers of requests are sized by it: this one, and SG_MAXCFG (sg.h) after the 14 bytes of
  * the Ethernet header and the 22 of SoundGrid. Change the three together. */

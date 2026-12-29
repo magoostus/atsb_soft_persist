@@ -15,7 +15,9 @@ use core::sync::atomic::{AtomicU32, Ordering};
 /// Set while a remote identify request is active (all four LEDs on).
 static IDENTIFY_LED: AtomicU32 = AtomicU32::new(0);
 use s32_core::app::{Board, MuteState};
+use s32_core::outputs::{set_outputs, OutputPins};
 use s32_core::preamp::IMAGE_BYTES;
+use s32_core::regs::REG_STEREO;
 use soundflex_protocol::eth::Mac;
 
 static TICKS_MS: AtomicU32 = AtomicU32::new(0);
@@ -235,28 +237,31 @@ pub fn pwm_set(duty_pct: u32) {
     w16(TIM2_BASE + 0x38, ((ARR * pct) / 100) as u16);
 }
 
-/// Two-stage analog output mute: soft-mute first, then open the relay after 20 ms.
-pub fn mute_set(state: MuteState) {
-    match state {
-        MuteState::Running => {
-            clr(GPIOA, PA8_SOFT_MUTE);
-            set(GPIOB, PB10_RELAY_EN);
-        }
-        MuteState::Muted => {
-            set(GPIOA, PA8_SOFT_MUTE);
-            set(GPIOB, PB10_RELAY_EN);
-        }
-        MuteState::MutedNoClock => {
-            set(GPIOA, PA8_SOFT_MUTE);
-            delay_ms(20);
-            clr(GPIOB, PB10_RELAY_EN);
-        }
+/// The pins behind [`set_outputs`], which has their order.
+struct AnalogOutputs;
+
+impl OutputPins for AnalogOutputs {
+    fn soft_mute(&mut self, on: bool) {
+        if on { set(GPIOA, PA8_SOFT_MUTE) } else { clr(GPIOA, PA8_SOFT_MUTE) }
+    }
+
+    fn relay(&mut self, on: bool) {
+        if on { set(GPIOB, PB10_RELAY_EN) } else { clr(GPIOB, PB10_RELAY_EN) }
+    }
+
+    fn relay_is_on(&mut self) -> bool {
+        r32(GPIOB + ODR) & PB10_RELAY_EN != 0
+    }
+
+    fn settle(&mut self) {
+        delay_ms(20);
     }
 }
 
-/// Emergency mute usable inside fault / panic handlers without relying on SysTick.
+/// Emergency mute usable inside fault / panic handlers without relying on SysTick: the mute pin, the eight stereo lines, then the relay.
 pub fn fault_mute() {
     set(GPIOA, PA8_SOFT_MUTE);
+    crate::spi::fault_write(REG_STEREO, 0);
     cortex_m::asm::delay(1_440_000); // ~20 ms at 72 MHz
     clr(GPIOB, PB10_RELAY_EN);
 }
@@ -298,6 +303,7 @@ fn shift_aux_byte(mut byte: u8) {
 }
 
 fn write_aux_device(port: u32, cs_mask: u32, bytes: &[u8]) {
+    cortex_m::asm::delay(80); // the converters ask for 1 us between two messages (Eq-Libre)
     clr(port, cs_mask);
     for &b in bytes {
         shift_aux_byte(b);
@@ -368,7 +374,9 @@ pub fn uid_mac() -> Mac {
     Mac([0x02, 0x53, b[0], b[1], b[2], b[3]])
 }
 
+/// Starts the box again. The outputs are silenced first: the gateware is loaded anew after it, and its pins let go in the middle of a sample.
 pub fn system_reset() -> ! {
+    fault_mute();
     w32(SCB_AIRCR, 0x05FA_0004);
     loop {
         cortex_m::asm::nop();
@@ -391,7 +399,7 @@ impl Board for S32Board {
         if state == MuteState::Running {
             converters_init(CONV_DBL.load(Ordering::Relaxed) != 0);
         }
-        mute_set(state);
+        set_outputs(state, &mut AnalogOutputs);
     }
 
     fn set_rate(&mut self, hz: u32) {

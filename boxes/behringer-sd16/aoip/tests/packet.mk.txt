@@ -1,8 +1,10 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # What every part shares: names, packet builder, names in DNS messages.
-TESTS += test-packet test-rate test-side
+TESTS += test-packet test-rate test-side test-is-time $(if $(filter s32,$(BOX)),,test-net-turn)
 ## make test-rate       the numbers of the four sample rates
 ## make test-side       port B stays in use when the milliseconds begin anew
+## make test-is-time    dates that lay untouched for weeks
+## make test-net-turn   both receive queues under every load, the turn of our own jobs, and a request to blink that ends once. Its stand-ins are those of the registers of the SD16, so not for an S32
 ## make test-packet     shared packet builder, DNS names, channel names, register values
 # For the tests of the other parts: the shared files, and the platform that notes what is sent and written.
 SHARED_SRC := fw/device.c fw/rate.c fw/msg.c fw/dns.c tests/platform.c $(SD16)/fw/util.c
@@ -20,3 +22,14 @@ test-packet: $(B)/packet/test_packet
 
 test-side: $(B)/packet/test_side
 	$<
+
+test-is-time: $(B)/packet/test_is_time
+	$<
+
+test-net-turn: $(B)/packet/test_net_turn
+	$<
+
+# Headers alone, without the files of the others.
+$(B)/packet/test_is_time $(B)/packet/test_net_turn: $(B)/packet/%: tests/%.c $(wildcard fw/*.h)
+	@mkdir -p $(@D)
+	$(HOSTCC) -o $@ $<

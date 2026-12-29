@@ -6,16 +6,17 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from ..core.errors import ManagerError
 from ..operations.base import Job, Outcome, failure
 from ..operations.choices import Choice
-from ..operations.firmware import UNPROVEN, WAY_BACK
+from ..operations.firmware import LARGER, UNPROVEN, WAY_BACK
 from . import theme
 from .front_view import FrontView
 from .info_button import Info, InfoButton
-from .widgets import ElidedLabel, FitArea, Mark, clear, label, line, page_layout
+from .statement_frame import StatementFrame
+from .widgets import ElidedLabel, FitArea, Mark, label, page_layout
 from .write_bar import Line, WriteBar
 from .write_button import no_arrows
 from .write_lines import UNPLUG, UPDATES_CONTROLLER, numbered
@@ -57,11 +58,7 @@ class OperationPage(QWidget):
         held.setContentsMargins(theme.MARGIN, 0, theme.MARGIN, theme.S4 + 2)
         held.addWidget(self.front)
         outer.addLayout(held, 1)
-        self.frame = QFrame()
-        self.frame.setObjectName("table")
-        self.lines = QVBoxLayout(self.frame)
-        self.lines.setContentsMargins(1, 1, 1, 1)
-        self.lines.setSpacing(0)
+        self.frame = StatementFrame()
         inner = QWidget()
         lay = QVBoxLayout(inner)
         lay.setContentsMargins(theme.MARGIN, 0, theme.MARGIN, theme.S3)
@@ -113,8 +110,9 @@ class OperationPage(QWidget):
     def _show_plan(self, op, plan, error) -> None:
         if op is not self.op or not self.isVisible():
             return
-        error, self.acks = error or plan.error, {a.id for a in plan.acknowledgements}
-        clear(self.lines)
+        error = error or plan.error                # checks that broke have no plan
+        self.acks = set() if error else {a.id for a in plan.acknowledgements}
+        self.frame.clear()
         self.setFocus()                            # not on a button by itself, least of all on the one that writes
         waiting = error is not None and error.code in WAITING
         self._poll.start() if waiting else self._poll.stop()
@@ -125,10 +123,12 @@ class OperationPage(QWidget):
         self._about = Info(plan.title, tuple((k, v) for k, v in plan.summary if "\n" not in v and len(v) < 60),
                            tuple(dict.fromkeys((*self.choice.limits, *(c.detail for c in plan.checks if c.status == "warning")))))
         self.front.show_box(self.s.registry.fronts.get(self.choice.device), self._box.marketing_name, frozenset(("power",)))
-        for i, a in enumerate(plan.acknowledgements):
-            self._add_line(self._statement(a.text, "warning" if a.id in (UNPROVEN, WAY_BACK) else ""), first=not i)
+        if self.choice.package and self.choice.note:            # a hazard of this very file: first, so that it is seen in a low window too
+            self.frame.add(self.choice.note, "warning")
+        for a in plan.acknowledgements:
+            self.frame.add(a.text, "warning" if a.id in (UNPROVEN, WAY_BACK, LARGER) else "")
         if op.updates_controller:
-            self._add_line(self._statement(f"{UPDATES_CONTROLLER} to {self.choice.controller}", "warning"), first=False)
+            self.frame.add(f"{UPDATES_CONTROLLER} to {self.choice.controller}", "warning")
         self.area.show()
         self.bar.show_line(Line(UNPLUG, Info(), self.choice.fault, "warning" if self.choice.fault else ""))
         QTimer.singleShot(READ_MS, lambda: self._enable(op))
@@ -138,22 +138,6 @@ class OperationPage(QWidget):
         if op is self.op and self._reviewing and self.isVisible():
             self.go.reachable(True)
             self.go.setEnabled(True)
-
-    @staticmethod
-    def _statement(text: str, mark: str) -> QWidget:
-        w = QWidget()
-        lay = QHBoxLayout(w)
-        lay.setSpacing(theme.S3)
-        lay.addWidget(Mark(mark), 0, Qt.AlignVCenter)
-        lay.addWidget(label(text, "strong" if mark else ""), 1)
-        return w
-
-    def _add_line(self, w: QWidget, first: bool) -> None:
-        if not first:
-            self.lines.addWidget(line())
-        w.setMinimumHeight(theme.ROW)
-        w.layout().setContentsMargins(13, 7, 13, 7)
-        self.lines.addWidget(w)
 
     def _show_problem(self, e: ManagerError) -> None:
         steps = numbered(self._box.update_mode) if e.code == "NO_DEVICE" else ()
@@ -191,7 +175,7 @@ class OperationPage(QWidget):
         self.written.emit(self.choice, error)
         self.bar.show_progress(0, 0, on=False)
         self.area.setEnabled(True)
-        clear(self.lines)
+        self.frame.clear()
         self.acks = set()
         if error:
             return self._show_failure(error)
@@ -231,23 +215,30 @@ class OperationPage(QWidget):
         self._add_answers("Does the stagebox start normally?", *buttons)
 
     def _add_answers(self, question: str, *buttons: QPushButton) -> None:
-        clear(self.lines)
+        """A question or an answer. After a complete write the checks of the start stand above it, whatever the answer was."""
+        self.frame.show_only(self.result.startup_checks if self.result else ())
         w = QWidget()
         lay = QHBoxLayout(w)
         lay.setSpacing(theme.S2)
         lay.addWidget(label(question), 1)
         for b in buttons:
             lay.addWidget(b)
-        self._add_line(w, first=True)
+        self.frame.add_widget(w)
+        self.frame.show()
         self.area.show()
 
     def _startup(self, ok: bool) -> None:
-        self.s.state.set_device(self.result.device_key, status="confirmed" if ok else "startup_failed")
+        recorded = "Recorded"
+        try:
+            self.s.state.set_device(self.result.device_key, status="confirmed" if ok else "startup_failed")
+        except OSError as e:                    # a full disk: what to do now is said all the same
+            log.error("the answer is not recorded: %r", e)
+            recorded = "Not recorded, the data folder cannot be written"
         log.info("start-up reported by the user: %s", "normal" if ok else "failed")
         self.setFocus()
         if ok:
-            return self._add_answers("Recorded: the stagebox starts normally.")
-        self._add_answers("Recorded: the stagebox does not start.")
+            return self._add_answers(f"{recorded}: the stagebox starts normally.")
+        self._add_answers(f"{recorded}: the stagebox does not start.")
         self.bar.show_line(Line("Write it again, or restore the original", Info("The stagebox does not start", lines=(
             self._box.recovery, *numbered(self._box.update_mode), "If it still does not start, restore the original firmware.")),
             "It does not start", "blocked"))
@@ -257,6 +248,6 @@ class OperationPage(QWidget):
             return
         self._poll.stop()
         self.op, self._reviewing = None, False
-        clear(self.lines)
+        self.frame.clear()
         self.acks = set()
         self.finished.emit()

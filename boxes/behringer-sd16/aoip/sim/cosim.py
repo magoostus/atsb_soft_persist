@@ -33,7 +33,8 @@ class Sim:
     def __init__(self, folder, switch=0, turned=None):
         """`switch`: position of the OUT switch, 0 1-8, 1 9-16, 2 17-24. `turned`: (position, ms), somebody turns it then."""
         self.folder = Path(folder)
-        plays = ['vvp', '-n', 'tb.vvp', '+out=%d' % switch] + (['+turned=%d' % turned[0], '+at=%d' % turned[1]] if turned else [])
+        script = (self.folder / 'tb.vvp').read_bytes()[:2] == b'#!'      # of Icarus; else a program made by Verilator (sim/system.mk.txt)
+        plays = (['vvp', '-n', 'tb.vvp'] if script else ['./tb.vvp']) + ['+out=%d' % switch] + (['+turned=%d' % turned[0], '+at=%d' % turned[1]] if turned else [])
         self.run = subprocess.Popen(plays, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.now, self.stopped, self.waiting, self.hear, self.hear_b, self.each = 0, False, [], [], [], []
         self.sent, self.sent_b = [], []                      # every frame of the unit through A, through B

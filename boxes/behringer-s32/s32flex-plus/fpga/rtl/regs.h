@@ -1,6 +1,6 @@
 // Copyright (c) 2026 xiaoyu and the S32Flex+ contributors
 // S32 FPGA-MCU SPI register map (mirrored in mcu/s32-core/src/regs.rs)
-localparam [31:0] REG_ID_MAGIC       = 32'h53333203;
+localparam [31:0] REG_ID_MAGIC       = 32'h53333204;
 
 localparam [14:0] REG_ID             = 15'h0000;
 localparam [14:0] REG_CTRL           = 15'h0001;
@@ -41,6 +41,8 @@ localparam [14:0] REG_CNT_CTRL_DROP  = 15'h0022;
 localparam [14:0] REG_CNT_MISSES     = 15'h0023;
 localparam [14:0] REG_RATE           = 15'h0024;
 localparam [14:0] REG_LINK           = 15'h0025; // write {enable, PHY of B, PHY of A}, read {bus in use by the poller, valid, link B, link A}
+
+localparam [14:0] REG_STEREO         = 15'h0026; // bit 0: the eight stereo lines play
 
 localparam [14:0] REG_TX_TABLE_BASE  = 15'h0100;
 localparam [14:0] REG_RX_TABLE_BASE  = 15'h0180;

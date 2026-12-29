@@ -22,7 +22,7 @@ static uint32_t adc_bad;                                 /* misread ADC frames w
  * in samples: a count of milliseconds would depend on where in one of them it begins. The levels asked for meanwhile wait. */
 #define FADE_SAMPLES 192
 static uint16_t out_level[SG_NOUT];
-enum { HELD_CLOCKS = 1, HELD_STREAM = 2 };              /* why the outputs are silent; they sound when neither is true */
+enum { HELD_CLOCKS = 1, HELD_STREAM = 2, HELD_WAIT = 4 };  /* why the outputs are silent; they sound when none is true */
 static uint8_t out_held;
 static void outputs(unsigned held)
 {
@@ -35,6 +35,9 @@ void outputs_level(unsigned out, unsigned level)
     out_level[out] = (uint16_t)level;
     if (!out_held) AUD(27) = (SG_NPRE + out) << 16 | level;
 }
+
+int outputs_playing(void) { return !(out_held & ~HELD_WAIT); }
+void outputs_hold(int silent) { outputs(silent ? out_held | HELD_WAIT : out_held & ~HELD_WAIT); }
 
 void outputs_pause(int faded)
 {
@@ -65,7 +68,7 @@ void outputs_tick(uint32_t ms, int settled)
 {
     static uint32_t asked;
     uint8_t cell = (uint8_t)(steady(&R_ADDA) >> 16);
-    outputs((out_held & HELD_CLOCKS) | (settled ? 0 : HELD_STREAM));
+    outputs((out_held & ~HELD_STREAM) | (settled ? 0 : HELD_STREAM));
     if (!run_wait) {
         if (cell < cell_min) cell_min = cell;
         if (cell > cell_max) cell_max = cell;
@@ -85,7 +88,7 @@ void outputs_tick(uint32_t ms, int settled)
         if (!late) return;
         con_puts("converter clock does not settle\n");
     }
-    outputs(out_held & HELD_STREAM);
+    outputs(out_held & ~HELD_CLOCKS);
     R_MCU_RUN = 1; run_wait = 0;
     cell_min = cell_max = cell;
 }

@@ -12,11 +12,26 @@ const struct sg_identity sg_id_ionic = {
     .name = "IONIC16 ", .name_len = 8, .nservices = 7, .services = { 0, 1, 2, 4, 9, 10, 16 },
     .fw_a = { 1, 13, 6, 1 }, .fw_b = { 17, 133, 133, 0 },
     .words = { 0, 26, 21, 0, 0xabcd, 2, 21, 0, 1 },
-    .build = "Dec 22 2026, 12:00:00 (" BOX_NAME "-soundgrid 1)", .pad4 = 1,
+    .build = "Dec 22 2026, 12:00:00 (" BOX_SHORT_NAME "-soundgrid 1)", .pad4 = 1,
     .inputs = 18, .outputs = 18, .dac_out = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 },
     .prop_id = 0, .prop_value = 1, .prop_default = 1, .prop_echo = 1, .prop_gateway = 1,
     .tunnel = TUN_IONIC, .mac_mode = 0x3a, .hw_limits = 1,
 };
+
+#if BOX_WIDE
+/* DSPro StageGrid 4000 v2: 32 preamps and 16 line outputs on the first channels of 64 each way. The numbers are facts of the SoundFlex project
+ * (https://github.com/soundflex-audio/soundflex), which the S32Flex+ firmware presents to LV1 on a Behringer S32; they are not assigned to this project. The other 32 inputs are
+ * silent, the other 48 outputs go nowhere. */
+const struct sg_identity sg_id_stagegrid = {
+    .name = "Dspro_sg4k ", .name_len = 11, .nservices = 7, .services = { 0, 1, 2, 4, 9, 10, 16 },
+    .fw_a = { 1, 13, 4, 1 }, .fw_b = { 17, 25, 48, 0 },
+    .words = { 0, 48, 19, 2, 0xabcd, 2, 19, 2, 1 },
+    .build = "Dec 26 2026, 12:00:00 (" BOX_SHORT_NAME "-soundgrid 1)", .pad4 = 1,
+    .inputs = 64, .outputs = 64, .dac_out = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 },
+    .prop_id = 0, .prop_value = 1, .prop_default = 1, .prop_echo = 1, .prop_gateway = 1,
+    .tunnel = TUN_STAGEGRID, .mac_mode = 0x3c, .hw_limits = 1,
+};
+#endif
 
 /* DiGiGrid D (WavesProtocol): reference of the tests. */
 const struct sg_identity sg_id_d = {

@@ -1,0 +1,24 @@
+# Changelog of ATSB for AoIP, the firmware for the Midas DL32
+
+Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
+
+Its sources are those of the SD16: [their changelog](../../behringer-sd16/aoip/CHANGELOG.md). This page lists what concerns the images of the DL32, and those of the Behringer S32 with the
+Xilinx FPGA, which has the same gateware. Which of them have an image: [table](../../README.md).
+
+## 0.3.4, test release, 2026-12-29
+
+**Simulated only, never written to a real one.** The fixes of the [SD16 0.3.4](../../behringer-sd16/aoip/CHANGELOG.md): faults that begin after 24.86 days without a break, port B that was not heard while port A is flooded, and a mute
+that takes whole frames on the two lines of 8 output channels.
+
+- New revision: the outputs are in the order measured on a real S32 with the same original FPGA image. With 0.3.2 they would have come out of other sockets.
+
+## 0.3.3, not released
+
+Old revision only. **Simulated only, never written to a real one.**
+
+- Only the build differs from 0.3.2, the program is the same and still calls itself 0.3.2: the block RAMs that the compiler had built wrongly are named one by one, and inputs and outputs are in the order measured on a real DL32 with
+  SoundGrid. For the S32 that order is assumed.
+
+## 0.3.2, not released, 2026-12-27
+
+The first version. **Its images for the old revision, DL32 and S32, are faulty and were never released.** That of the new revision has another FPGA and does not have this fault, but its outputs were in a wrong order. It was not released either.

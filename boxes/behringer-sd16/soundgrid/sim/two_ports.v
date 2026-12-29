@@ -77,23 +77,23 @@ module two_ports;
             if (what[15:8] == 255) begin wait (n == 0); wait (n == 1); wait (n == 0); #100; end
             else if (what[15:8] != 0) wait (n == 20 * what[15:8]);
             tb_top.cable = what[1:0]; same = what[2]; noise = what[3];
-            if (what[15:8] != 0) tb_top.dut.mp.link = tb_top.dut.mp.link & what[1:0];
+            if (what[15:8] != 0) tb_top.`TOP.mp.link = tb_top.`TOP.mp.link & what[1:0];
             $fwrite(f, "cable %0.0f %0d %0d\n", $realtime, what[1:0], n - 1);
         end
     endtask
 
     // ---------------------------------------------------------------- the gateware
-    always @(tb_top.dut.mp.link) $fwrite(f, "reg %0.0f %0d\n", $realtime, tb_top.dut.mp.link);
-    always @(tb_top.dut.port_b) $fwrite(f, "use %0.0f %0d\n", $realtime, tb_top.dut.port_b);
-    always @(posedge tb_top.clk100) if (tb_top.dut.f_end && tb_top.dut.f_ok) $fwrite(f, "rx %0.0f\n", $realtime);
+    always @(tb_top.`TOP.mp.link) $fwrite(f, "reg %0.0f %0d\n", $realtime, tb_top.`TOP.mp.link);
+    always @(tb_top.`TOP.port_b) $fwrite(f, "use %0.0f %0d\n", $realtime, tb_top.`TOP.port_b);
+    always @(posedge tb_top.clk100) if (tb_top.`TOP.f_end && tb_top.`TOP.f_ok) $fwrite(f, "rx %0.0f\n", $realtime);
     always @(tb_top.relays or tb_top.ada_soen_n) $fwrite(f, "pre %0.0f %036x %b\n", $realtime, tb_top.relays, tb_top.ada_soen_n);
     // The sample counter: every 333 or 334 cycles, one more.
     integer cyc = 0; reg [31:0] st = 0;
     always @(posedge tb_top.clk16) begin
         cyc = cyc + 1;
-        if (tb_top.dut.st != st) begin
-            if (st != 0 && (tb_top.dut.st != st + 1 || cyc < 333 || cyc > 334)) $fwrite(f, "wrong %0.0f sample counter: %0d cycles\n", $realtime, cyc);
-            st = tb_top.dut.st; cyc = 0;
+        if (tb_top.`TOP.st != st) begin
+            if (st != 0 && (tb_top.`TOP.st != st + 1 || cyc < 333 || cyc > 334)) $fwrite(f, "wrong %0.0f sample counter: %0d cycles\n", $realtime, cyc);
+            st = tb_top.`TOP.st; cyc = 0;
         end else if (cyc == 400) $fwrite(f, "wrong %0.0f sample counter stands still\n", $realtime);
     end
     // The original controller, after each read of 0x0F: it looks into the mailbox only if port A is reported with a link, takes
@@ -105,10 +105,18 @@ module two_ports;
             if (!tb_top.r0f[2]) begin
                 tb_top.mcu_rd(32'h43002, w);
                 if (w[0]) begin
+`ifdef WIDE_AUDIO
+                    tb_top.take_mail;
+                    $fwrite(f, "box %0.0f %0d %064x\n", $realtime, tb_top.`TOP.port_b, tb_top.mail_all);
+`else
                     for (q = 2; q < 6; q = q + 1) begin tb_top.mcu_rd(32'h42000 + q, w); m = {m[95:0], w}; end
-                    $fwrite(f, "box %0.0f %0d %032x\n", $realtime, tb_top.dut.port_b, m);
+                    $fwrite(f, "box %0.0f %0d %032x\n", $realtime, tb_top.`TOP.port_b, m);
+`endif
                     tb_top.mcu_wr(32'h43002, 32'h1);
-                    boxes = boxes + 1; tb_top.mcu_spi(1, `CHAIN, {`INPUTS{9'h180 + boxes[8:0]}});
+                    boxes = boxes + 1;
+`ifndef WIDE_AUDIO
+                    tb_top.mcu_spi(1, `CHAIN, {`INPUTS{9'h180 + boxes[8:0]}});
+`endif
                 end
             end
         end

@@ -5,10 +5,10 @@
 // never comes, for this block.
 module tb_rx_stat;
     reg c16 = 0; always #31.25 c16 = ~c16;
-    reg pkt = 0, restart = 0, rd = 0; reg [1:0] slot = 0, a = 0; reg [9:0] words = 17;
+    reg pkt = 0, restart = 0, rd = 0; reg [1:0] slot = 0, a = 0; reg [9:0] words = 16; reg set = 0;
     reg [31:0] date = 0, play = 0; wire [31:0] q, spare; reg srd = 0;
     localparam [7:0] LG = {2'd2, 2'd0, 2'd2, 2'd1};
-    rx_stat dut (.c16(c16), .pkt(pkt), .slot(slot), .date(date), .words(words), .lg(LG), .play(play),
+    rx_stat dut (.c16(c16), .pkt(pkt), .set(set), .slot(slot), .date(date), .words(words), .lg(LG[2*slot +: 2]), .play(play),
                  .restart(restart), .rd(rd), .a(a), .q(q), .spare_rd(srd), .spare(spare));
     integer errors = 0, i, k, r; integer lost [0:3], gaps [0:3]; reg [31:0] at [0:3];
     function [31:0] fpp(input integer s); fpp = 8 << LG[2*s +: 2]; endfunction
@@ -52,11 +52,11 @@ module tb_rx_stat;
         play = at[1] + 5; packet(1, at[1]); at[1] = at[1] + 32; read(1, 3, 1);
         play = at[1] - 1; packet(1, at[1]); at[1] = at[1] + 32; read(1, 0, 0);
         play = at[1]; packet(1, at[1]); at[1] = at[1] + 32; read(1, 1, 1);
-        // A clock packet: 12 bytes of padding and its CRC, 4 words. Nothing to play, so never late; but a packet missing is
-        // missing. The shortest packet with sound, 1 channel of 8 samples, has 9 words.
-        words = 4; play = at[1] + 100;
+        // A clock packet: 12 bytes of padding, 3 words. Nothing to play, so never late; but a packet missing is
+        // missing. The shortest packet with sound, 1 channel of 8 samples, has 8 words.
+        words = 3; play = at[1] + 100;
         packet(1, at[1]); at[1] = at[1] + 64; read(1, 0, 0); packet(1, at[1]); at[1] = at[1] + 32; read(1, 1, 1);
-        words = 9; play = at[1]; packet(1, at[1]); at[1] = at[1] + 32; read(1, 1, 1); words = 17;
+        words = 8; play = at[1]; packet(1, at[1]); at[1] = at[1] + 32; read(1, 1, 1); words = 16;
         // A read on each cycle around the one that adds a count: nothing is lost, nothing comes twice.
         for (k = 0; k < 10; k = k + 1) begin
             #5000 slot = 2; date = at[2] + 24; play = date - 1; at[2] = at[2] + 32; @(posedge c16) #1 pkt = ~pkt;
@@ -75,13 +75,18 @@ module tb_rx_stat;
         packet(0, at[0] + 16); packet(1, at[1] + 32);
         #1000 @(posedge c16) #1 a = 0; restart = 1; @(posedge c16) #1 restart = 0;
         packet(0, at[0] + 32'd77 * 16); read(0, 0, 0); read(1, 1, 1);
+        // A switch: the packets of the next configuration come through the other receive set, without a write in between. Where they begin is no loss, one that is missing behind them is;
+        // and one of the old configuration that comes between them is none either.
+        at[1] = at[1] + 32; packet(1, at[1]); read(1, 0, 0);
+        set = 1; packet(1, at[1] + 32'd320); read(1, 0, 0); packet(1, at[1] + 32'd384); read(1, 1, 1);
+        set = 0; packet(1, at[1] + 32); #2000 set = 1; packet(1, at[1] + 32'd416); packet(1, at[1] + 32'd448); read(1, 0, 0); set = 0; packet(1, at[1] + 32'd480); at[1] = at[1] + 32'd480;
         // Time to spare: the smallest of several, each stream its own, late, far ahead, a clock stream, a new configuration.
         left(spare); at[0] = 32'h100; play = 32'h100;    // across a multiple of 256, where the subtraction borrows
         packet(0, play + 40); packet(0, play + 7); packet(0, play + 90); packet(2, play + 1); packet(3, play + 254); left(32'hFE01FF07);
         packet(0, play + 255); packet(1, play + 256); packet(2, play + 100000); left(32'hFFFFFFFF);
         play = 32'hFFFFFFF0; packet(1, 32'h10); packet(1, 32'hFFFFFFF2); left(32'hFFFF02FF);
         packet(1, play); packet(2, play - 3); packet(2, play + 9); left(32'hFF0000FF);
-        words = 4; packet(3, play + 5); #2000 words = 17; left(32'hFFFFFFFF);
+        words = 3; packet(3, play + 5); #2000 words = 16; left(32'hFFFFFFFF);
         packet(0, play + 6); packet(1, play + 8); #1000 @(posedge c16) #1 a = 0; restart = 1; @(posedge c16) #1 restart = 0; left(32'hFFFF08FF);
         // A read on each cycle around a packet: its value is in one of the two reads.
         for (k = 0; k < 10; k = k + 1) begin

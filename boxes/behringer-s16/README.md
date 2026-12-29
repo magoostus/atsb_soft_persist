@@ -1,0 +1,26 @@
+# Behringer S16
+
+Copyright (c) 2026 Rieger Gergő and the ATSB contributors.
+
+**Level Test: simulated only, no real S16 has run it.** ATSB Flasher writes it, and the original firmware of Midas or Behringer too, and says before every write that it is not tested. Write the original once first, and check that the box works. For both revisions there is firmware of ours, ATSB for SoundGrid 1.7.0 and ATSB for AoIP 0.3.4, simulated only. Which image is ready stands in the [table](../README.md).
+**Not tested on a real one, at your own risk. Flashing is always a risk: in the worst case the box no longer works.** Whether the original firmware comes back after one of ours: nobody has tried.
+
+The manufacturer gives the S16 both FPGA images of the DL16, byte for byte, and [another program for its controller](../../docs/original-updates.md). So ours are those of the
+[DL16](../midas-dl16/README.md) with another name: 16 inputs, 8 outputs, both network sockets, 44.1 and 48 kHz only. **We ask for no gain and no 48 V;** what the original controller switches on by itself stays on.
+Everything on that page holds here too: what is only likely, what to look at first, and that an image for the old revision is larger than the official one.
+
+| | Old revision | New revision |
+|---|---|---|
+| FPGA | Xilinx XC3S1400A | Lattice LFE5U-25F |
+| USB in update mode, from the official updater | `1397:00d2` | `1397:00f6` |
+| Update mode, by the text of the official updater | CONFIG held while switching on | the same |
+| Original controller program | stays | stays |
+
+An image for one revision must never go into the other, nor into another model: on an SD8 or SD16 one of its outputs switches 48 V on.
+
+```sh
+make image BOX=s16 REVISION=b KIND=aoip      # a: old, on the ISE computer; b: new, here; aoip or soundgrid
+make -C boxes/shared/xilinx test-board BOX=s16 KIND=aoip      # its pads, with its program; the same in boxes/shared/lattice for the new one
+```
+
+Rules and steps before anything is written: [plan for the DL boxes](../../docs/midas-dl-plan.md).

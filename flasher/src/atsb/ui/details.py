@@ -165,7 +165,5 @@ class DetailsPage(QWidget):
 
     def _portable(self) -> None:
         """Creates the portable folder. Existing data is copied, the original stays where it is."""
-        import shutil
-        target = paths_mod.executable_dir() / paths_mod.PORTABLE_DIR
-        self._write(lambda: shutil.copytree(self.s.paths.root, target, dirs_exist_ok=False),
-                    f"Data copied to {target}. It will be used after the next start.")
+        self._write(lambda: paths_mod.copy_beside_program(self.s.paths.root),
+                    f"Data copied to {paths_mod.executable_dir() / paths_mod.PORTABLE_DIR}. It will be used after the next start.")

@@ -40,21 +40,21 @@ x=>x+' kHz',
 x=>'Packets damaged',
 x=>'Output gap',
 x=>'Packets lost, stream '+(x+1),
-x=>'Silent, output '+[...Array(12).keys()].flatMap(i=>x>>i&1?i+1:[]),
+x=>'Silent, output '+[...Array({{n_out}}).keys()].flatMap(i=>x>>i&1?i+1:[]),
 C,
-x=>C(x&15)+(x>>7?' on':' off'),
+x=>C(x&{{n_in1}})+(x>>7?' on':' off'),
 x=>'Control frames lost',
 x=>K[8](x<<8),
 x=>(x?'B':'A')+' in use'
 ];
 /* How many sockets there are */
 
-/* The sockets: 16 inputs, 8 outputs, 4 digital outputs. */
+/* The sockets: 16 inputs, 8 outputs, 4 digital outputs on an SD16. */
 {{channels}}
-28
+{{n_all}}
 /* The heading of the fourth group. */
 {{aes_heading}}
-n>23&&(G.innerHTML='<h2>AES 9-12 / Ultranet ports<small>digital audio, not for network</small></h2>');
+n>{{n_aes1}}&&(G.innerHTML='<h2>AES 9-12 / Ultranet ports<small>digital audio, not for network</small></h2>');
 
 /* What LV1 last sent, where it differs from what is set: a note under the socket. */
 {{host_gain}}

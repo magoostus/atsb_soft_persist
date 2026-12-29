@@ -1,5 +1,10 @@
 // Copyright (c) 2026 xiaoyu and the S32Flex+ contributors
-module top(
+// The pins DA2_* and HELD_HIGH: found by Eq-Libre (https://github.com/riegergogi2001/atsb/issues/3). The official image, which is the same for both kinds of the
+// S32, drives every one of them.
+module top #(
+ // The stereo lines fall silent when the processor has not read the time nor written anything for 2^QUIET_BITS clocks of 50 MHz, a third of a second.
+ parameter QUIET_BITS = 24
+)(
  input fpgaclk,
  input PLL_OUT,
  input PLL_AUX,
@@ -28,6 +33,11 @@ module top(
  output DA_DATA0,
  output DA_DATA1,
  output DA_nRESET,
+ output DA2_MCLK,
+ output DA2_BCLK,
+ output DA2_LRCK,
+ output [7:0] DA2_SD,
+ output [3:0] HELD_HIGH,
  output P16_A_TXP,
  output P16_A_TXM,
  output P16_B_TXP,
@@ -152,6 +162,13 @@ module top(
  assign AD_FSYNC = fs;
  assign DA_FSYNC = fs;
 
+ // The same 16 outputs for converters of 2 channels: MCLK 256 x Fs as in the original, BCLK 64 x Fs, frame clock with equal halves, low for the left.
+ assign DA2_MCLK = dbl_aud ? phase[0] : phase[1];
+ assign DA2_BCLK = dbl_aud ? phase[2] : phase[3];
+ assign DA2_LRCK = dbl_aud ? phase[8] : phase[9];
+ // Held high for good, as in the original. What they switch is not known; Eq-Libre raised them together with the change of the AES3 status, and AES/EBU came.
+ assign HELD_HIGH = 4'b1111;
+
  // 100 MHz oversampled SPI slave bridged cleanly into 50 MHz net domain
  wire [14:0] rd_addr, wr_addr;
  wire [31:0] wd;
@@ -197,6 +214,14 @@ module top(
   rx_ctrl_status, rx_ts_lo, rx_ts_hi, ctrl_drops
  );
 
+ // Whether the stereo lines play: the program says so together with its mute pins, and only as long as it runs. The time is read in every turn of its loop.
+ reg stereo_on = 0;
+ reg [QUIET_BITS:0] quiet = 0;
+ always @(posedge clk) begin
+  if (wr || tick_latch) quiet <= 0;
+  else if (!quiet[QUIET_BITS]) quiet <= quiet + 1'b1;
+ end
+
  // 128 x 32 playback ring (valid + 3-bit generation + binary32 float)
  reg [35:0] ring[0:4095];
  reg [35:0] played = 0;
@@ -215,14 +240,17 @@ module top(
  always @(posedge PLL_OUT) played <= ring[{local_st[6:0], ch}];
  wire play_valid = played[35] && (played[34:32] == local_st[9:7]);
 
- // Audio engine and back-panel digital outputs (DAC 0..15, ADAT1 16..23, AES3 A/B 24..27).
+ // Audio engine and back-panel digital outputs (DAC 0..15, ADAT1 16..23, AES3 A/B 16..19).
  wire [23:0] meter, rendered;
  wire        snap_ack, tx_we, out_we;
  wire [31:0] fp, misses;
- (* async_reg="true" *) reg [1:0] enable = 0, ack = 0, aux = 0;
+ (* async_reg="true" *) reg [1:0] enable = 0, ack = 0, aux = 0, stereo_play = 0;
  reg codecs = 0;
  always @(posedge clk) codecs <= ctrl[3] && done;
  always @(posedge PLL_OUT) enable <= {enable[0], codecs};
+ reg stereo_ok = 0;
+ always @(posedge clk) stereo_ok <= stereo_on && codecs && !quiet[QUIET_BITS];
+ always @(posedge PLL_OUT) stereo_play <= {stereo_play[0], stereo_ok};
  assign AD_nRESET = enable[1];
  assign DA_nRESET = enable[1];
 
@@ -235,7 +263,7 @@ module top(
 
  outputs back(
   PLL_OUT, phase, dbl_aud, local_st[0], out_we, ch, rendered,
-  {DA_DATA1, DA_DATA0}, ADAT1_TX, AES3_A_TXP, AES3_B_TXP
+  stereo_play[1], {DA_DATA1, DA_DATA0}, DA2_SD, ADAT1_TX, AES3_A_TXP, AES3_B_TXP
  );
  assign AES3_A_TXM = ~AES3_A_TXP;
  assign AES3_B_TXM = ~AES3_B_TXP;
@@ -330,6 +358,7 @@ module top(
    REG_PHY_MDIO:     phy_ctrl <= wd[3:0];
    REG_RATE:         dbl <= wd[0];
    REG_LINK:         link_ctrl <= wd[10:0];
+   REG_STEREO:       stereo_on <= wd[0];
    default: ;
   endcase
 
@@ -350,6 +379,7 @@ module top(
    REG_METER_CTRL:   rd <= {30'd0, ack[1], sreq};
    REG_PHY_MDIO:     rd <= {26'd0, phy_run, mdio_sync[1], phy_ctrl};
    REG_RATE:         rd <= {31'd0, dbl};
+   REG_STEREO:       rd <= {31'd0, stereo_ok};
    REG_LINK:         rd <= {28'd0, link_busy, link_valid, link_up};
    REG_RX_CTRL:      rd <= {16'd0, rx_ctrl_status};
    REG_RX_TS_LO:     rd <= rx_ts_lo;

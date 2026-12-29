@@ -46,7 +46,7 @@ static void lead_send(unsigned kind, uint32_t sec, uint32_t ns, const ptp1_msg_t
     udp_group(GROUP_PTP, port, port, len);
 }
 
-void lead_start(uint32_t ms) { lead[net.port].next = ms; lead[net.port].follow_up = 0; }
+void lead_start(unsigned port, uint32_t ms) { lead[port].next = ms; lead[port].follow_up = 0; }
 
 int lead_tick(uint32_t ms, uint32_t st)
 {

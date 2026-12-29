@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SD16 = tuple(f"boxes/behringer-sd16/{n}/" for n in ("aoip", "docs", "soundgrid", "web"))
 WHERE = [":(glob)boxes/*/*/**", ":(glob)mac-aoip/**", "tools/diagnostics/sd16_status.py", "tools/diagnostics/raw_ethernet.py"]
 # The documents of the SD8 come from its project; the README of the box says so.
-OTHER = "boxes/behringer-sd8/docs/"
+# The files of SoundFlex name nobody, in its project either: the README beside them says whose they are.
+OTHER = ("boxes/behringer-sd8/docs/", "boxes/behringer-s32/s32flex-plus/mcu/soundflex-protocol/")
 # Files whose format has no comments, or where ISE does not promise any. The README of the firmware names the authors for them.
 WITHOUT = re.compile(r"(\.(json|prj|xst|lock)|/\.gitignore)$")
 NEW = re.compile(r"(Copyright \(c\)|SPDX-FileCopyrightText:) 2026 Rieger Gergő and the (OpenStagebox|ATSB) contributors")

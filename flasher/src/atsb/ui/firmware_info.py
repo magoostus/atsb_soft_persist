@@ -32,6 +32,8 @@ def firmware_info(choice: Choice, versions: tuple[Choice, ...], level: str, mode
     if written := choice.recorded_version(record):
         facts.append(("Last written from this computer", f"{written}, {record['date'][:10]}" if record.get("date") else written))
     lines = [choice.problem] if choice.problem else []
+    if choice.note:                                 # the one thing to read before the click, whatever the facts say
+        lines.append(choice.note)
     if not choice.facts:                            # nobody summed it up: the limits in their own words, two at most
-        lines += [x for x in (choice.limits or (choice.note,)) if x][:2]
-    return Info(choice.label, tuple(facts), tuple(lines))
+        lines += choice.limits[:2]
+    return Info(choice.label, tuple(facts), tuple(dict.fromkeys(lines)))

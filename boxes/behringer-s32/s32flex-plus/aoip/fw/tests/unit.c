@@ -82,6 +82,7 @@ int s32_fault_pause(void) { return 0; }
 int s32_board_mute_all(void) { return 0; }
 unsigned s32_board_reset_cause(void) { return 8; }
 uint32_t s32_board_pins(unsigned port) { (void)port; return 0; }
+uint32_t s32_board_memory(void) { return 0; }
 void s32_console_putc(char c) { (void)c; }
 int s32_console_getc(void) { return -1; }
 void s32_board_converters_init(int dbl) { (void)dbl; }
@@ -107,6 +108,7 @@ uint32_t s32_reg_read(unsigned at)
     switch (at) {
     case R_STATUS: return u->reg[at / 4] | (u->port[0].n ? ST_RX_A : 0) | (u->port[1].n ? ST_RX_B : 0);
     case R_RXPHASE: return q->phase;
+    case R_RATE: return u->reg[at / 4] ? u->reg[at / 4] : 48000;         /* as after the reset */
     case R_RXCHECK: return q->check;
     case R_ST: return u->reg[at / 4]++;                  /* the loop that waits for a ramp must end */
     case R_RX: return q->n ? 1u << 31 | q->q[q->first].len : 0;

@@ -1,4 +1,4 @@
-# The first test of 0.3.2 on an S32
+# The first test of 0.3.4 on an S32
 
 Copyright (c) 2026 S32 AoIP port contributors, Rieger Gergő and the OpenStagebox contributors.
 
@@ -12,7 +12,7 @@ an S32 yet: it is simulated and tested on the computer.
 
 | | Do | Right if |
 |---|---|---|
-| 1 | Write the **gateware without port B** (`make images VERSION=aoip PORT_B=0`) and the new program, both of one build. Never one of them with an old other one | the console says `aoip regs ok`, `s` answers, the page says 0.3.2 |
+| 1 | Write the **gateware without port B** (`make images VERSION=aoip PORT_B=0`) and the new program, both of one build. Never one of them with an old other one | the console says `aoip regs ok`, `s` answers, the page says 0.3.4 |
 | 1a | With a voltmeter at inputs 1, 16, 17 and 32, before anything is connected to an input | 0 V. The voltage has never been measured on this box |
 | 2 | **Port A alone, as before:** 48 kHz, 96 kHz, back; your loopback on channel 2; then more channels; gain; LEDs | everything as with 0.2.0. If not, stop here: the rest rests on it |
 | 3 | With that gateware a cable into **port B**: `d` on the console | bits 21 to 19 of `status` say 6 (100 Mbit/s): the PHY of B is alive |
@@ -21,9 +21,26 @@ an S32 yet: it is simulated and tested on the computer.
 | 6 | Both cables in one switch | B silent, its LED red, A plays on |
 | 7 | One hour, then a night | no gap, no restart (`ms` on the console goes on) |
 | 8 | **MUTE ALL**, see below | |
+| 8a | A steady tone of -60 dBFS at outputs 1 to 16, recorded with a lot of gain. Change the rate ten times to 96 kHz and back, then pull the network cables ten times, so that the clock is lost, and put them back | no click in the recording. A mute that cut a word of such a quiet signal in two gave one sample at up to full level; so far this is mended in the simulation only |
 | 10 | **The combined version** (`make images VERSION=combined`, [how](../../README.md#build-and-install)): power on with MUTE ALL held, then without, three times each. Time the change. Then test 2 and 5 once more in AoIP, and your SoundGrid loopback | AoIP, SoundGrid, as chosen; both play as alone |
 | 11 | **SoundGrid on two ports** ([what is right](../../README.md#two-ports-in-soundgrid)): both cables in one switch, a tone from input 1 to LV1 and back to output 1, recorded. Pull A, wait 10 s, back, wait a minute; pull B, the same; five times each, at 48 and 96 kHz. `mode` on the console says the port. Then once more with a static LAG, if the switch has it | one short gap at each pull, none when a cable comes back, none in the minutes between |
 | 9 | **Last, all inputs empty again, with a meter:** 48 V, one input at a time | that input and no other, and off again |
+
+## On the second kind of S32
+
+[What it is](../README.md#two-kinds-of-s32). Tests 1 to 9 hold for it too. What is special, first of all, still without loudspeaker and headphones:
+
+| | Do | Right if |
+|---|---|---|
+| S1 | Write both images of one build, power on without USB, 20 s later USB | it starts: the network is there, and `s` on the console answers. Only the power LED: it does not start, go back over the update mode. **Then send what `g` says behind `memory=`**: the RAM and the flash of the controller, which nobody knows of this kind. The combined version needs 256 KB of flash (`....0100`) |
+| S2 | A meter or recorder at output 1, nothing patched, power on and off three times | silence, no more click than with the original firmware |
+| S3 | A tone of -40 dBFS into one output after the other, 1 to 16, at 48 kHz, then at 96 | it is at that output and at no other |
+| S4 | Play, and press MUTE ALL; pull the cable; change the rate; switch off | silence each time, no noise |
+| S5 | AES/EBU 1 and 2 into a receiver, a tone in outputs 13 to 16 | locked at the right rate, 13 and 14 on the first, 15 and 16 on the second |
+| S6 | Input 1, after ten starts, with a signal at its lowest gain | the same level each time |
+| S7 | A meter or recorder at outputs 1 and 16, playing a tone; then pull the power, and power on again. From power-on until the network is there the FPGA is empty and its pins float, the same state as after a crash, which nobody can cause on purpose. If `faults` in `s` is ever above 00, write down what was heard | silence from power-on to the first audio, no hum and no noise |
+
+On the first kind S2, S4 and S7 are worth doing too: the new lines are driven there as well, and S5 is new for both.
 
 **Going back:** write your last pair in the same way, gateware first. The bootloader over USB is always there: USB plugged in, then power on. The other way round to start the program: **power on without USB, plug it in 5 s later.** With USB in at power-on the box stays in its bootloader (`1397:00f7`), which is no fault.
 

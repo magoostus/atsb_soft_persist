@@ -1,11 +1,11 @@
 /* Copyright (c) 2026 Norman Alié and the OpenStagebox contributors
  * SD16 port: Rieger Gergő */
-/* Program and constants in ROM (loaded with the bitstream), data and stack in RAM. In place of ../base/sd16/fw/link.ld: 38 KB of ROM.
+/* Program and constants in ROM (loaded with the bitstream), data and stack in RAM. In place of ../base/sd16/fw/link.ld: 38 KB of ROM, or 48 (ROM_BYTES of the Makefile).
  * The RAM starts at zero: no initialised data is allowed (nothing is copied at start-up).
- * Of its 8 KB the last one is the frame to send (hal.h, TX_FRAME; rtl/soc.v), so 7 KB are left for data and stack. */
+ * Of its 8 KB, or 16 or 10 for a box with 32 inputs, the last one is the frame to send (hal.h, TX_FRAME; rtl/soc.v); RAM_BYTES of the Makefile are left for data and stack. */
 MEMORY {
-    rom (rx)  : ORIGIN = 0x00000000, LENGTH = DEFINED(UNORDERED) ? 42K : 38K         /* the first of the two links, whose calls are still long, is never run (Makefile) */
-    ram (rw)  : ORIGIN = 0x00010000, LENGTH = 7K
+    rom (rx)  : ORIGIN = 0x00000000, LENGTH = DEFINED(UNORDERED) ? ROM_BYTES + 4K : ROM_BYTES         /* the first of the two links, whose calls are still long, is never run (Makefile) */
+    ram (rw)  : ORIGIN = 0x00010000, LENGTH = RAM_BYTES
 }
 SECTIONS {
     .init : { KEEP(*(.init)) } > rom     /* the processor starts at 0 */

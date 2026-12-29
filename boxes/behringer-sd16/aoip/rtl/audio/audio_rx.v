@@ -154,6 +154,11 @@ module audio_rx #(
         spoil <= kill || (!OWN && b_new && (a_long || (b_past && (a_any || a_new))));
     end
     // The date under way when `hit` comes, and one that begins before `drop` has arrived, take OUTPUTS cycles and 5 more: a sample is written behind that.
-    packet_memory #(.WAIT(OWN ? 22 : 17), .OWN(OWN)) sb (.clk(clk), .a_new(a_new), .a_n(swa[8:0]), .a_d(swd[23:0]), .b_new(b_new), .b_n(swa[17:9]), .b_d(swd[47:24]), .b_not(lost[1]),
+`ifdef WIDE_AUDIO
+    packet_memory #(.WAIT(22), .OWN(OWN)) sb
+`else
+    packet_memory #(.WAIT(OWN ? 22 : 17), .OWN(OWN)) sb
+`endif
+        (.clk(clk), .a_new(a_new), .a_n(swa[8:0]), .a_d(swd[23:0]), .b_new(b_new), .b_n(swa[17:9]), .b_d(swd[47:24]), .b_not(lost[1]),
         .port(w2), .rn(idx[8:0]), .q(sbq));
 endmodule

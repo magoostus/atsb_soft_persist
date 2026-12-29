@@ -48,14 +48,17 @@ static inline atsb_shared *current(void)
     return NULL;
 }
 
+bool atsb_is_beating(atsb_shared *s, uint64_t now)
+{
+    /* Signed: a beat written just after `now` was taken is not an old one. */
+    int64_t age = (int64_t)(now - atomic_load_explicit(&s->service_beat, memory_order_relaxed));
+    return age <= (int64_t)(ATSB_AWAY_SECONDS * atsb.ticks_per_second);
+}
+
 atsb_shared *atsb_live(uint64_t now)
 {
     atsb_shared *s = current();
-    if (!s || atomic_load_explicit(&atsb.lost, memory_order_relaxed))
-        return NULL;
-    /* Signed: a beat written just after `now` was taken is not an old one. */
-    int64_t age = (int64_t)(now - atomic_load_explicit(&s->service_beat, memory_order_relaxed));
-    return age > (int64_t)(ATSB_AWAY_SECONDS * atsb.ticks_per_second) ? NULL : s;
+    return s && !atomic_load_explicit(&atsb.lost, memory_order_relaxed) && atsb_is_beating(s, now) ? s : NULL;
 }
 
 /* The newest line: that of the memory, else the last one seen (the service is away, or is

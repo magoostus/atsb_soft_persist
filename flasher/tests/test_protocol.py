@@ -45,3 +45,9 @@ def test_natural_order_would_corrupt_a_large_image():
     for r in reports(p.fpga_pages(img)):
         unit.write(r)
     assert unit.loaded_image(len(img)) != img
+
+
+@pytest.mark.parametrize("cut", range(1, 7))
+def test_a_file_that_ends_within_the_identifier(cut):
+    whole = bytes.fromhex("aa9931c2 01020304")
+    assert p.xilinx_idcode(whole) == 0x01020304 and p.xilinx_idcode(whole[:-cut]) is None

@@ -6,6 +6,7 @@ the device, known to the program or local, and the official updates of its revis
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -97,6 +98,11 @@ class Choice:
         """Said on the page, because the click accepts it: the original firmware replaces another controller version."""
         return bool(device and self.controller and device.controller_version != self.controller)
 
+    @property
+    def identity(self) -> tuple:
+        """The same for the same firmware, version and types of the box, whatever its file is like now."""
+        return self.name, self.version, self.update and self.update.id, frozenset(self.package.revisions) if self.package else None
+
     def level(self, registry: Registry, definition: DeviceDefinition, device: DetectedDevice | None) -> str:
         """Proven or simulated: on the connected `device`, or on any unit of the model while none is connected. The operation
         looks again at the unit that is there."""
@@ -146,9 +152,9 @@ def versions_for(services, definition: DeviceDefinition) -> list[tuple[Choice, .
 
 
 def for_revision(firmwares: list[tuple[Choice, ...]], revision: HardwareRevision | None) -> list[tuple[Choice, ...]]:
-    """Of the list of `versions_for`, what is made for one revision of the model. None: all of it."""
+    """Of the list of `versions_for`, what is made for one revision of the model. None, no box connected: all of it, each version once."""
     if not revision:
-        return firmwares
+        return [_first_of_each(versions, lambda c: c.version) for versions in firmwares]
 
     def made_for_it(c: Choice) -> bool:
         if c.is_original:
@@ -191,9 +197,17 @@ def _package_choices(services, name: str, purpose: str, definition: DeviceDefini
                             package=p, payload=payload, short=short,
                             facts=tuple(p.data.get("facts", {}).items()), made_for=_made_for(definition, lambda r: r.id in p.revisions),
                             fault="{text}, fixed in {fixed_in}".format(**p.data["fault"]) if "fault" in p.data else ""))
-    # The same version known and local: the intact one, then the known one.
+    # The same version known and local: the intact one, then the known one. Two types of a box can each have a file of the same version.
     found.sort(key=lambda c: (version_key(c.version), c.ready, not c.local), reverse=True)
-    return tuple({c.version: c for c in reversed(found)}[v] for v in dict.fromkeys(c.version for c in found))
+    return _first_of_each(found, lambda c: (c.version, frozenset(c.package.revisions)))
+
+
+def _first_of_each(choices: Iterable[Choice], what: Callable[[Choice], Hashable]) -> tuple[Choice, ...]:
+    """In the same order, without those of which `what` was there already."""
+    kept: dict = {}
+    for c in choices:
+        kept.setdefault(what(c), c)
+    return tuple(kept.values())
 
 
 def _look_at(services, package: Package) -> tuple[str, str | None]:

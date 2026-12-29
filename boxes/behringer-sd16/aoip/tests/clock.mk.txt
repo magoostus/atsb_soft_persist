@@ -2,7 +2,7 @@
 # Clock: the messages against a capture of real hardware, the follower on a simulated network. SEEDS=100 for the long run.
 TESTS += test-ptp1 test-follow test-clock test-clock-two
 ## make test-ptp1       PTPv1 messages against a capture of real hardware
-## make test-follow     clock follower, 11 scenes of a simulated network, at each sample rate
+## make test-follow     clock follower on a simulated network, 11 scenes and the four of BOX_NO_ANSWER_MS, at each sample rate
 ## make test-clock      who leads: several units on a simulated network, and what a cable that was out costs
 ## make test-clock-two  the same units on two networks: cables that go and come back, a leader on one side only, two with different times, one that dies
 SEEDS ?= 10
@@ -19,7 +19,7 @@ test-ptp1: $(B)/clock/test_ptp1
 	$< tests/captures/dante_ptpv1.pcap
 
 test-follow: $(B)/clock/test_follow
-	@for hz in 44100 48000 88200 96000; do seq 0 10 | sed "s/$$/ $$hz/"; done | xargs -P 3 -L 1 sh -c 'o=$(B)/clock/scene$$0_$$1.txt; $< $(SEEDS) $$0 $$1 > $$o; r=$$?; cat $$o; exit $$r'
+	@for hz in 44100 48000 88200 96000; do seq 0 $(if $(call box,NO_ANSWER_MS),14,10) | sed "s/$$/ $$hz/"; done | xargs -P 3 -L 1 sh -c 'o=$(B)/clock/scene$$0_$$1.txt; $< $(SEEDS) $$0 $$1 > $$o; r=$$?; cat $$o; exit $$r'
 
 test-clock: $(B)/clock/test_clock
 	@printf '%s\n' '1 48000' '2 48000' '3 48000' '1 44100' '1 88200' '1 96000' | xargs -P 3 -L 1 sh -c 'o=$(B)/clock/clock$$0_$$1.txt; $< $$0 $$1 > $$o; r=$$?; cat $$o; exit $$r'

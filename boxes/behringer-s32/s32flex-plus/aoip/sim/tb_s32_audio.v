@@ -5,8 +5,12 @@
 // s32_audio_test.py writes what the GD32 does (cmd.txt) and the frames that come in, and checks what is noted here:
 //   sent.txt, sent_b.txt   frames that leave (rmii.v)
 //   dac.txt                each frame of the two DAC lines: 16 words of 32 bits, output 1 first
+//   stereo.txt             the same of the eight stereo lines, as converters find it that know I2S alone (stereo_dac_model.v)
+//   aes.txt                every change of the two AES/EBU pairs: time in ps, first pair direct and inverted, second one (aes3.py of the sd16 target)
 //   read.txt               registers read, in order
-// cmd.txt, a line each: kind, register, value. Kind 0 write, 1 read, 2 wait `value` us, 3 wait until the time is `value` us, 4 end.
+// cmd.txt, a line each: kind, register, value. Kind 0 write, 1 read, 2 wait `value` us, 3 wait until the time is `value` us, 4 end, 5 the PLL stands still from now on, and it
+// stops while lines of both kinds are high.
+// Kind 6 writes `value` as a mark into the three files of the outputs: "# value". 7: faults of the stereo frames count from now on; the seat cuts one while all is muted.
 // The converters send channel c as {c, a count of 18 bits, the same for all 32 in a frame}: input c + 1.
 module tb_s32_audio;
     reg clk100 = 0, clk16 = 0;
@@ -19,7 +23,8 @@ module tb_s32_audio;
         if (tp != 0) begin if (avg == 0) avg = $realtime - tp; else avg = avg + ($realtime - tp - avg) / 32.0; per = avg / 16.0; end
         tp = $realtime;
     end
-    always if (per > 0) begin #(per) pll_out = ~pll_out; end else #100;
+    reg dead = 0;
+    always if (per > 0 && !dead) begin #(per) pll_out = ~pll_out; end else #100;
 
     reg spi_ncs = 1, spi_clk = 0, spi_mosi = 0; wire spi_miso;
     wire bclk, fs, da0, da1, ad_nreset, phy_rst, mdc, mdio; reg [3:0] ad = 0;
@@ -39,12 +44,14 @@ module tb_s32_audio;
     rmii_writer out_a (.clk(aclk), .en(1'b1), .on(1'b1), .txen(atxen), .txd(atxd));
     rmii_writer #(.FILE("sent_b.txt")) out_b (.clk(bclk_r), .en(1'b1), .on(1'b1), .txen(btxen), .txd(btxd));
 
+    wire st_bclk, st_lrck; wire [7:0] st_d; wire [3:0] held, aes;
     top #(.RXPHASE(1), .GATE(16000), .PORT_B(1)) dut (
         .fpgaclk(1'b0), .PLL_OUT(pll_out), .PLL_AUX(1'b0), .PLL_IN(pll_in), .PLL_nCS(), .PLL_CCLK(), .PLL_CDATA(),
         .SPI_nCS(spi_ncs), .SPI_CLK(spi_clk), .SPI_MOSI(spi_mosi), .SPI_MISO(spi_miso), .MCU_PLL_nCS(1'b1), .MCU_PA4(1'b1), .MCU_PA2(1'b1),
         .AD_MCLK(), .AD_BCLK(bclk), .AD_FSYNC(fs), .AD_DATA0(ad[0]), .AD_DATA1(ad[1]), .AD_DATA2(ad[2]), .AD_DATA3(ad[3]), .AD_nRESET(ad_nreset),
         .DA_MCLK(), .DA_BCLK(), .DA_FSYNC(), .DA_DATA0(da0), .DA_DATA1(da1), .DA_nRESET(),
-        .P16_A_TXP(), .P16_A_TXM(), .P16_B_TXP(), .P16_B_TXM(), .AES3_A_TXP(), .AES3_A_TXM(), .AES3_B_TXP(), .AES3_B_TXM(), .ADAT1_TX(), .ADAT2_TX(),
+        .DA2_MCLK(), .DA2_BCLK(st_bclk), .DA2_LRCK(st_lrck), .DA2_SD(st_d), .HELD_HIGH(held),
+        .P16_A_TXP(), .P16_A_TXM(), .P16_B_TXP(), .P16_B_TXM(), .AES3_A_TXP(aes[3]), .AES3_A_TXM(aes[2]), .AES3_B_TXP(aes[1]), .AES3_B_TXM(aes[0]), .ADAT1_TX(), .ADAT2_TX(),
         .phy_rst_n_out(phy_rst), .phy_mdc_out(mdc), .phy_mdio(mdio),
         .aes50a_rmii_clk_out(aclk), .aes50a_rmii_tx_en_out(atxen), .aes50a_rmii_txd_0_out(atxd[0]), .aes50a_rmii_txd_1_out(atxd[1]),
         .aes50a_rmii_crs_dv_in(dv[0]), .aes50a_rmii_rxd_0_in(rxd[0]), .aes50a_rmii_rxd_1_in(rxd[1]),
@@ -79,11 +86,29 @@ module tb_s32_audio;
         s0 <= {s0[254:0], da0}; s1 <= {s1[254:0], da1};
     end
 
+    // The other kind of S32: eight stereo converters, and the AES/EBU pairs.
+    integer fs8, fx; wire [383:0] played; wire strobe;
+    stereo_dac_model #(.LINES(8)) stereo (.bclk(st_bclk), .lrck(st_lrck), .d(st_d), .played(played), .strobe(strobe));
+    always @(strobe) if ($realtime > 0 && ad_nreset) begin
+        for (k = 0; k < 16; k = k + 1) $fwrite(fs8, "%06x00 ", played[24*k +: 24]);
+        $fwrite(fs8, "\n");
+    end
+    always @(aes) if (fx) $fwrite(fx, "%0.0f %b %b %b %b\n", $realtime * 1000.0, aes[3], aes[2], aes[1], aes[0]);
+
+    // Out of reset only: the lines of both kinds are low while the converters are in reset, whatever the samples are. Looked at each 10 ns, a bit takes 40 at least. `cut` counts how often
+    // there was something to hold back.
+    integer leaks = 0, cut = 0;
+    wire [9:0] inside = {dut.da_dout, dut.da_dout1, dut.stereo};
+    always @(negedge clk100) if (dut.resetn16 && !dut.converters_released) begin
+        if ({da0, da1, st_d} !== 10'd0) leaks = leaks + 1;
+        if (|inside[9:8] && |inside[7:0]) cut = cut + 1;
+    end
+
 `include "spi_tasks.v"
 
-    integer kind, r, n; reg [31:0] v;
+    integer kind, r, n, seated = 0; reg [31:0] v;
     initial begin
-        fd = $fopen("dac.txt", "w"); fr = $fopen("read.txt", "w"); fc = $fopen("cmd.txt", "r");
+        fd = $fopen("dac.txt", "w"); fs8 = $fopen("stereo.txt", "w"); fx = $fopen("aes.txt", "w"); fr = $fopen("read.txt", "w"); fc = $fopen("cmd.txt", "r");
         wait (dut.resetn16 === 1'b1);
         kind = 0;
         while (kind != 4) begin
@@ -91,9 +116,17 @@ module tb_s32_audio;
             if (kind == 0) spi_wr(r, v);
             if (kind == 1) begin spi_read(r); $fwrite(fr, "%0d %08x\n", r, spi_rd); end
             if (kind == 2) #(1000.0 * v);
+            if (kind == 5) begin
+                for (n = 0; n < 1000000 && !(|inside[9:8] && |inside[7:0]); n = n + 1) #1;
+                dead = 1; #1000 $display("the PLL stands still, inside %b", inside); cut = 0;
+            end
+            if (kind == 7) seated = stereo.errors;
+            if (kind == 6) begin $fwrite(fd, "# %0d\n", v); $fwrite(fs8, "# %0d\n", v); $fwrite(fx, "# %0d\n", v); end
             if (kind == 3) while ($realtime < 1000.0 * v) #100;
         end
-        $fclose(fd); $fclose(fr);
+        $fclose(fd); $fclose(fs8); $fclose(fx); $fclose(fr);
+        $display("lines of the outputs at the end: %b %b %b %b, held high %b, faults of the stereo frames: %0d", {da0, da1}, st_d, aes, ad_nreset, held, stereo.errors - seated);
+        $display("high while the converters were in reset: %0d, held back: %0d", leaks, cut);
         $display("collisions in the output rings: %0d", dut.au.jb.hits + dut.au.jb9.hits);
         $finish;
     end

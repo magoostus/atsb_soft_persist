@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Rieger Gergő and the ATSB contributors
 """The move into Applications: made-up programs and folders, real copies and signatures. Only on a Mac."""
+import gc
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 from window_driver import open_window  # noqa: F401 - first: chooses the Qt platform
 
 from atsb import __version__
+from atsb.core import state
 from atsb.core.errors import ManagerError
 from atsb.platform import move_in, self_replace
 from atsb.platform.move_in import NAMES, wanted
@@ -125,6 +127,16 @@ def test_yes(services, question):
     assert move_window.move_offered(services) and len(question["swaps"]) == 1
 
 
+def test_no_copy_writes_until_this_process_has_ended(make_services, question):
+    """The script changes the files only then. The lock outlives everything that the start of the program held."""
+    question["answers"] = [True]
+    services = make_services()
+    assert move_window.move_offered(services)
+    del services
+    gc.collect()
+    assert make_services().written_elsewhere()
+
+
 def test_no_is_kept_for_this_version(services, question):
     question["answers"] = [False]
     assert not move_window.move_offered(services) and not move_window.move_offered(services)
@@ -140,8 +152,39 @@ def test_a_failure_is_said_and_the_program_goes_on(services, question, applicati
     question["answers"] = [True]
     assert not move_window.move_offered(services) and not question["swaps"]
     assert "newer version 9.0.0" in question["warnings"][0]
+    assert not services.written_elsewhere(), "it stays open and may write"
 
 
 def test_nobody_is_asked_from_the_sources(services, question, monkeypatch):
     monkeypatch.setattr(self_replace, "running_app", lambda: None)
     assert not move_window.move_offered(services) and not question["asked"]
+
+
+def test_not_while_a_copy_writes(services, question, applications):
+    """It may be the very one in Applications, whose files would be removed under its write."""
+    app(applications, "2.0.0", name=NAMES[0])
+    with services.lock():
+        assert not move_window.move_offered(services)
+    assert not question["asked"] and not question["swaps"]
+
+
+def test_a_copy_that_begins_to_write_during_the_question(services, question, monkeypatch):
+    held = services.lock()
+
+    def ask():
+        held.__enter__()
+        return True
+    monkeypatch.setattr(move_window, "ask", ask)
+    try:
+        assert not move_window.move_offered(services) and not question["swaps"]
+    finally:
+        held.__exit__(None, None, None)
+    assert "Another operation is running" in question["warnings"][0]
+
+
+def test_no_opens_the_program_also_with_a_full_disk(services, question, monkeypatch):
+    def full(*_):
+        raise OSError("full")
+    monkeypatch.setattr(state, "write_json", full)
+    question["answers"] = [False]
+    assert not move_window.move_offered(services) and question["asked"] == 1

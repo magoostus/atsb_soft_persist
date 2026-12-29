@@ -68,6 +68,7 @@ Pinout by Pin Number:
 |T13|aes_a_p|IOB|IO_L18N_2|OUTPUT|LVCMOS33|2|6|SLOW||
 R
     echo 'module top();' > "$W/r/top.v"
+    printf '%s\n' '# NET "none" LOC = P9' 'NET "pll_in"   LOC = P8  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;' 'NET "aes_b_p" LOC = P12;' 'NET "pll_clk" TNM_NET = "gpll";' > "$W/r/top.ucf"
     cat > "$W/r/top.par" <<'R'
   TS_clkfx = PERIOD TIMEGRP "clkfx" TS_fpga | SETUP       |     0.012ns|     9.588ns|       0|           0
   clk / 6.25 HIGH 50%                       | HOLD        |     0.759ns|            |       0|           0
@@ -155,6 +156,10 @@ reports; edit top_pad.txt '/P13/s/|aes_b_n|IOB|\([^|]*\)|.*/||IOB|\1|UNUSED|||||
 reports; edit top_pad.txt '/P13/d'; refused aes "not in the pad report" "a ball missing"
 reports; edit top_pad.txt '/P8/s/pll_in/aes_b_n/'; refused aes "P8: aes_b_n" "a digital output on another ball"
 pins_off; edit top_pad.txt '/T13/s/||IOB|\([^|]*\)|.*/|aes_a_p|IOB|\1|OUTPUT|LVCMOS33|2|6|SLOW||/'; refused aes "T13: aes_a_p" "a ball driven that must not be"
+reports; passes balls
+reports; edit top_pad.txt '/P8/s/|pll_in|IOB|\([^|]*\)|.*/||IOB|\1|UNUSED|||||/'; refused balls "P8: nothing, pll_in expected" "a ball that ISE has dropped"
+reports; edit top_pad.txt '/P8/s/pll_in/pll_sck/'; refused balls "P8: pll_sck, pll_in expected" "another net on a ball"
+reports; echo > "$W/r/top.ucf"; refused balls "no ball in top.ucf" "constraints without balls"
 reports; edit top_map.mrp '/aes_a_n/s/OFF1/    /'; refused map aes_a_n "a digital output outside its pad"
 reports; edit top.twr '/phy0_rclk/s/10.848/11.649/'; refused pins "phy0_rclk: clock to pad 11.649" "clock 0.8 ns late"
 reports; edit top.twr '/phy0_rclk/s/10.848/11.100/'; passes pins
@@ -171,7 +176,7 @@ tool() { printf '#!/bin/sh\necho %s >> "%s/steps"\n%s\n' "$1" "$W" "$2" > "$W/bi
 tool xst ''; tool ngdbuild ''; tool map "cat $W/r/map.log; cp $W/r/top_map.mrp ."; tool par "echo \"\$*\" > $W/par_arguments; cp $W/r/top.par $W/r/top_pad.txt ."
 tool trce "cp $W/r/top.twr ."; tool bitgen "echo image > top.bit"
 build() {
-    rm -rf "$W/b" "$W/steps"; mkdir "$W/b"; cp "$here"/build.sh "$here"/check_reports.sh "$here"/pads.txt "$W/r"/top.v "$W/b"/
+    rm -rf "$W/b" "$W/steps"; mkdir "$W/b"; cp "$here"/build.sh "$here"/check_reports.sh "$here"/pads.txt "$W/r"/top.v "$W/r"/top.ucf "$W/b"/
     echo old > "$W/b/top.bit"
     PATH="$W/bin:$PATH" ISE_SETTINGS="$W/settings64.sh" sh "$W/b/build.sh" "$W/b" > "$W/log"
 }
@@ -190,6 +195,7 @@ unset PAR_SEED
 edit top_map.mrp '/phy0_rclk/s/OFF1/    /'; stops map "gate map" "pads"
 reports; edit top.par '/All constraints/d'; stops par "gate par" "timing"
 reports; edit top_pad.txt '/T13/s/aes_a_p/aes_a_n/'; stops par "gate aes" "ball of a digital output"
+reports; edit top_pad.txt '/P8/s/pll_in/pll_sck/'; stops par "gate balls" "another net on a ball"
 reports; edit top.twr '/phy0_rclk/s/10.848/11.649/'; stops trce "gate pins" "delay of a pin"
 reports; tool bitgen "exit 1"; stops bitgen "bitgen, see bitgen.log" "a tool that fails"
 echo "build.sh: right"

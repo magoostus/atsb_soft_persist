@@ -9,8 +9,10 @@ A new stream.set_config must not disturb the configuration that is running. The 
 keeps sending and receiving it until the switch date, then the new configuration is written
 between the last packet of the old one and the first packet of the new one:
 
- - no turn-off and no table write between set_config and the switch date;
- - every write of the switch after the last packets of the old configuration (dated date - fpp)
+ - no turn-off and no table write between set_config and the switch date, but for what is received, which has two sets of tables in
+   the block (register 30): the next one is written into the closed set, and opened with its token before the date. The set that
+   plays is never written while it is open, stays open until its last packets cannot be in time any more, and is closed then;
+ - every write of what is sent after the last packets of the old configuration (dated date - fpp)
    have left: they leave at date - 1 and take a few samples on the wire (4.5 for two streams of
    8 channels and 16 samples); and at least 2 samples before the next packet of either
    configuration leaves, at date + fpp - 1, fpp the smallest of the streams on, old or new
@@ -28,7 +30,7 @@ between the last packet of the old one and the first packet of the new one:
    through a switch that adds or removes real audio, changes its packet size or its destination, and not
    disturbed by a request that comes in another order or twice.
 
-    test_audioswitch.py <audioswitch executable>
+    test_audioswitch.py <audioswitch executable> [wide]        wide: built for a box with 32 inputs (fw/audio_regs.h)
 """
 import math
 import struct
@@ -47,7 +49,12 @@ TA, TB = 0x11110001, 0x22220002
 MOFF = 0x40000000                          # slave: master counter = local counter + MOFF
 TC, TD, TE = 0x33330003, 0x44440004, 0x55550005
 TK, TL, TM, TN, TO, TP = 0x66660006, 0x77770007, 0x88880008, 0x99990009, 0xaaaa000a, 0xbbbb000b
-TABLES = {0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}
+TQ, TR = 0xcccc000c, 0xdddd000d
+WIDE = sys.argv[3:] == ['wide']              # after the two programs, with the short and with the long time
+# Registers: the first transmit stream, its bit "on", how many there are; where the stream begins in register 13; places of the map and its shift; packet sizes of received streams
+TX, ON, SLOTS, MAP, RX_SIZE = (40, 0x40, 8, 128, 16) if WIDE else (8, 0x20, 4, 64, 8)
+TABLES = {0, 3, 4, 5, 6, 7, 12, 13, 18, *range(40, 48), *range(64, 128)} if WIDE else {0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}
+SET = {3, 4, 5, 6, 7, 12}                   # registers of a receive set; with them the upper bits of 18, below those of the transmit streams
 SW_WRITE = 5                               # fw/audio.c: samples kept for the writes
 
 
@@ -64,8 +71,8 @@ def tx(dst, idx, stream, chans, fpp=16):
     return e + bytes(-len(e) % 4)
 
 
-def rx(src, stream, pairs, fpp=16):
-    return src + struct.pack('<HHHHH', stream, 0, fpp, 0x20, len(pairs)) + b''.join(struct.pack('<HH', a, b) for a, b in pairs)
+def rx(src, stream, pairs, fpp=16, asked=0x20):
+    return src + struct.pack('<HHHHH', stream, 0, fpp, asked, len(pairs)) + b''.join(struct.pack('<HH', a, b) for a, b in pairs)
 
 
 def set_config(token, txs, rxs, cookie):
@@ -92,6 +99,9 @@ CFG = {
     TN: ([tx(SERV, 0, 1, [], 32)], []),
     TO: ([tx(SERV, 0, 4, list(range(16))), tx(SERV, 1, 1, [])], []),
     TP: ([tx(SERV2, 0, 1, [])], []),
+    # the same patch, the server asks the outputs to wait 100 or 64 samples
+    TQ: ([tx(SERV, 0, 4, [0, 1, 2, 3])], [rx(SERV, 5, [(0xF00, 2)], asked=100)]),
+    TR: ([tx(SERV, 0, 4, [0, 1, 2, 3])], [rx(SERV, 5, [(0xF00, 2)], asked=64)]),
 }
 
 
@@ -101,6 +111,14 @@ def tx_streams(token):
     for e in CFG[token][0]:
         fpp, n = struct.unpack_from('<H', e, 12)[0], struct.unpack_from('<H', e, 18)[0]
         out.append((n, fpp))
+    return out
+
+
+def slots(token):
+    """The slot of the block of each transmit stream, at 48 kHz. The wide block serves the LV1 server first at every rate, so other receivers have the last slots there."""
+    low, high, out = iter(range(SLOTS)), iter(range(SLOTS - 1, -1, -1)), []
+    for e in CFG[token][0]:
+        out.append(next(high if WIDE and e[:6] == PC else low))
     return out
 
 
@@ -128,6 +146,9 @@ class Bench:
 
     def frame(self, t, f):
         self.cmds.append('H %d %s' % (t, f.hex()))
+
+    def outputs(self, playing):
+        self.cmds.append('O %d' % playing)
 
     def loop(self, t0, t1, step=7):
         self.cmds += ['L %d' % t for t in range(t0, t1, step)]
@@ -158,19 +179,69 @@ def activation(frames, token):
 
 def image(writes, until=None):
     """Registers, headers and map that the audio block holds after the writes."""
-    reg, hdrs, mp = {}, [bytearray(48) for _ in range(4)], [0] * 64
+    reg, hdrs, sets, chosen, last = {}, [bytearray(48) for _ in range(SLOTS)], [({}, [0] * MAP), ({}, [0] * MAP)], 0, 0
     for t, n, v, _ in writes:
         if until is not None and t >= until:
             break
         if n == 13:
-            hdrs[v >> 14 & 3][v >> 8 & 63] = v & 0xff
+            hdrs[v >> 14 & SLOTS - 1][v >> 8 & 63] = v & 0xff
         elif n == 12:
-            mp[v >> 4 & 63] = v & 15
+            sets[chosen][1][v >> 4 & MAP - 1] = v & 15
+        elif n in SET:
+            sets[chosen][0][n] = v
+            last = chosen if n == 3 else last
+        elif n == 30:
+            chosen = v & 1
         else:
             reg[n] = v
-    active = [s for s in range(4) if reg.get(8 + s, 0) & 0x20]
+    reg.update(sets[last][0])                # the receive set that was opened last
+    mp = sets[last][1]
+    active = [s for s in range(SLOTS) if reg.get(TX + s, 0) & ON]
+    if WIDE:                                 # the channels of a stream that is off, and those behind its last one, are read by nobody
+        reg = {n: v for n, v in reg.items() if n < 64 or n - 64 >> 3 in active and 4 * (n - 64 & 7) < reg[TX + (n - 64 >> 3)] & 63}
     return {'reg': {n: v for n, v in reg.items() if n not in (1,)}, 'hdr': [bytes(hdrs[s]) for s in active],
             'map': [m if m & 8 else 0 for m in mp]}
+
+
+def outgoing(writes):
+    """The writes without those of a receive set: registers 3 to 7 and 12, and 18 when it leaves the sizes of what is sent as they are."""
+    out, held = [], 0
+    for w in writes:
+        if w[1] == 18:
+            same, held = (w[2] ^ held) & (1 << RX_SIZE) - 1 == 0, w[2]
+            if same:
+                continue
+        if w[1] not in SET and w[1] != 30:
+            out.append(w)
+    return out
+
+
+def receive_sets(name, writes, date, new, late):
+    """The two receive sets through a switch: no write into an open one, the new one open by the date, the old one until its packets are too late to be heard."""
+    chosen, is_open, sizes, bad, opened, closed, wait = 0, [None, None], [0, 0], [], None, None, 0
+    for w in writes:
+        t, n, v, _ = w
+        if n == 30:
+            chosen = v & 1
+            if is_open[chosen] is not None and t >= date:
+                closed = closed or (t, is_open[chosen], wait)
+            is_open[chosen] = None
+        elif n in SET or n == 18:
+            if is_open[chosen] is not None and (n != 18 or v >> RX_SIZE != sizes[chosen]):
+                bad.append(w)
+            if n == 18:
+                sizes[chosen] = v >> RX_SIZE
+            if n == 3:
+                is_open[chosen] = v
+                opened = t if v == new and opened is None else opened
+        elif n == 2:
+            wait = v                         # the wait in force: a longer one that the new configuration asks for comes later
+    first, last = late or (date, date)
+    ends = [v for v in is_open if v is not None]
+    return [('%s: a receive set is written only while it is closed' % name, not bad, bad[:3]),
+            ('%s: the new one is open by the date, the old one until its packets are too late, then closed' % name,
+             opened is not None and opened <= last and closed and closed[1] != new and closed[0] >= first + closed[2] and ends == [new],
+             (opened and opened - date, closed and (closed[0] - date, hex(closed[1]), closed[2]), ends))]
 
 
 def reference(exe, token):
@@ -190,11 +261,12 @@ def check_switch(name, writes, t_cfg, date, ref, late=None, old=TA, new=TB):
     late: (earliest, latest) when the device learns the date after it has passed."""
     out = []
     # The header of a stream that the old configuration does not send may be written ahead: nothing reads it.
-    idle = range(len(tx_streams(old)), 4)
-    before = [w for w in writes if t_cfg <= w[0] < date and w[1] in TABLES and not (w[1] == 13 and w[2] >> 14 in idle)]
-    out.append(('%s: nothing written between set_config and the switch date' % name, not before,
+    idle = set(range(SLOTS)) - set(slots(old))
+    before = [w for w in outgoing(writes) if t_cfg <= w[0] < date and w[1] in TABLES and not (w[1] == 13 and w[2] >> 14 in idle)]
+    out.append(('%s: nothing of what is sent written between set_config and the switch date' % name, not before,
                 before[:3]))
-    sw = [w for w in writes if w[0] >= date and w[1] in TABLES]
+    sw = [w for w in (writes if late else outgoing(writes)) if w[0] >= date and w[1] in TABLES]
+    out += receive_sets(name, writes, date, new, late)
     if late:
         lo, hi = late
         ok = sw and lo <= sw[0][0] and sw[-1][0] <= hi
@@ -202,8 +274,8 @@ def check_switch(name, writes, t_cfg, date, ref, late=None, old=TA, new=TB):
                     sw and (sw[0][0] - date, sw[-1][0] - date)))
     else:
         win = window(old, new)
-        was_on = range(8, 8 + len(tx_streams(old)))
-        off = [w for w in sw if (w[1] == 0 and not w[2] & 1) or (w[1] in was_on and not w[2] & 0x20)]
+        was_on = [TX + t for t in slots(old)]
+        off = [w for w in sw if (w[1] == 0 and not w[2] & 1) or (w[1] in was_on and not w[2] & ON)]
         if win:
             lo, hi = date + win[0], date + win[1]
             ok = sw and lo <= sw[0][0] and sw[-1][0] <= hi
@@ -218,8 +290,8 @@ def check_switch(name, writes, t_cfg, date, ref, late=None, old=TA, new=TB):
     out.append(('%s: tables of the new configuration, as programmed from nothing' % name,
                 image(writes) == ref, ''))
     lg = {8: 0, 16: 1, 32: 2}
-    sizes = sum(lg[f] << 2 * i for i, (_, f) in enumerate(tx_streams(new)))
-    sizes += sum(lg[struct.unpack_from('<H', e, 10)[0]] << 8 + 2 * i for i, e in enumerate(CFG[new][1]))
+    sizes = sum(lg[f] << 2 * i for i, (_, f) in zip(slots(new), tx_streams(new)))
+    sizes += sum(lg[struct.unpack_from('<H', e, 10)[0]] << RX_SIZE + 2 * i for i, e in enumerate(CFG[new][1]))
     got = image(writes)['reg'].get(18)
     out.append(('%s: packet sizes of every stream in register 18' % name, got == sizes,
                 (got is not None and hex(got), hex(sizes))))
@@ -311,6 +383,34 @@ def scenario_clock_orders(exe, ref):
     again = [x for x in w if x[0] >= 16003 and x[1] in TABLES]
     out.append(('clock stream, next set_config never activated: nothing written, it keeps running',
                 status(f, 4) == 0 and not again and image(w) == ref, again[:3]))
+    # As clock master, another configuration after one that has been activated but has not begun: the running one goes on until the new one begins.
+    # In whatever order: its activation before or after the date of the one that it replaces, which may also be sent and activated once more.
+    for name, new, after in (('activated before that date', TC, -300), ('activated after that date', TC, 400), ('and that one again', TB, None)):
+        b = Bench(exe)
+        b.frame(100, ANNOUNCE_US)
+        b.frame(200, set_config(TA, *CFG[TA], 2))
+        b.frame(300, req(1, 0x1c, struct.pack('<IH', TA, 0), 3))
+        b.loop(400, 16000)
+        b.frame(16003, set_config(TB, *CFG[TB], 4))
+        b.frame(16100, req(1, 0x1c, struct.pack('<IH', TB, 0), 5))
+        start = list(b.cmds)
+        w, f = b.run()
+        gone = activation([x for x in f if struct.unpack_from('<Q', x, 28)[0] == 5], TB)
+        b.cmds = start
+        b.loop(16200, gone - 1500)
+        b.frame(gone - 1500, set_config(TC, *CFG[TC], 6))
+        if after is None:
+            b.frame(gone - 1400, set_config(TB, *CFG[TB], 7))
+        at = gone + (after or -1300)
+        b.loop(gone - 1390, at)
+        b.frame(at, req(1, 0x1c, struct.pack('<IH', new, 0), 8))
+        b.loop(at + 50, at + 15000)
+        w, f = b.run()
+        date = activation([x for x in f if struct.unpack_from('<Q', x, 28)[0] == 8], new) if status(f, 8) == 0 else 0
+        gap = [x for x in outgoing(w) if gone - 1500 <= x[0] < date and x[1] in TABLES and x[1] != 13]
+        cut = [x for x in w if x[0] >= gone - 1500 and x[1] == 0 and not x[2] & 1]
+        out.append(('another set_config in place of a pending one, %s: no silence until it begins' % name,
+                    date > gone and not gap and not cut and image(w) == reference(exe, new), (status(f, 8), date - gone, gap[:3], cut[:3])))
     return out
 
 
@@ -384,21 +484,60 @@ def scenario_high_rate(exe):
         w, f = b.run()
         date = activation([x for x in f if len(x) > 40 and x[24] == 0x1c and struct.unpack_from('<Q', x, 28)[0] == 6], new)
         # As in check_switch(): the header of a stream that the old one does not send may be written ahead.
-        idle = range(len(tx_streams(old)), 4)
-        sw = [x for x in w if x[0] >= t and x[1] in TABLES and not (x[0] < date and x[1] == 13 and x[2] >> 14 in idle)]
+        idle = range(len(tx_streams(old)), SLOTS)
+        sw = [x for x in outgoing(w) if x[0] >= t and x[1] in TABLES and not (x[0] < date and x[1] == 13 and x[2] >> 14 in idle)]
         lo = -1 + (window_lo(old) + 1) * 2
         gap = min(n for _, n in tx_streams(old) + tx_streams(new))
         # At 96 kHz the server comes first; what the others get here fits beside it.
-        on = {x[1]: x[2] for x in sw if x[1] in (8, 9, 10, 11)}
-        lit = [on.get(8 + i, 0) for i in range(4) if on.get(8 + i, 0) & 0x20]
+        on = {x[1]: x[2] for x in sw if x[1] in range(TX, TX + SLOTS)}
+        lit = [on.get(TX + i, 0) for i in range(SLOTS) if on.get(TX + i, 0) & ON]
         streams = CFG[new][0]
         # The slots that the new one uses: the server from the first on, others from the last down.
-        off = [x for x in sw if on.get(x[1], 0) & 0x20 and not x[2] & 0x20]
+        off = [x for x in sw if on.get(x[1], 0) & ON and not x[2] & ON]
         ok = sw and date + lo <= sw[0][0] and bool(off) == cut and (cut or sw[-1][0] < date + gap - 1) \
-            and lit == [0x20 | struct.unpack_from('<H', e, 18)[0] for e in streams]
+            and lit == [ON | struct.unpack_from('<H', e, 18)[0] for e in streams]
         delay = [x[2] for x in w if x[1] == 2]
-        name = '96 kHz, switch %08x to %08x: %s, every stream on, delay 160' % (old, new, 'emission cut first' if cut else 'written in the gap')
-        yield name, ok and delay[-1] == 160, (sw and (sw[0][0] - date, sw[-1][0] - date), off[:2], lit)
+        name = '96 kHz, switch %08x to %08x: %s, every stream on, wait as asked' % (old, new, 'emission cut first' if cut else 'written in the gap')
+        # Every stream here asks for 32 samples: the least that its packets allow, or the usual time without one.
+        want = max([struct.unpack_from('<H', e, 10)[0] + 64 for e in CFG[new][1] if struct.unpack_from('<H', e, 14)[0]] or [160])
+        yield name, ok and delay[-1] == want, (sw and (sw[0][0] - date, sw[-1][0] - date), off[:2], lit)
+
+
+def scenario_wait(exe):
+    """The server asks for another wait while sound plays: everything else changes on its date. A longer wait comes 192 samples later, when the outputs have faded; a
+    shorter one half a second after the last change. While the outputs are closed both come with the configuration, and nothing is left to do when they open: a
+    write after that would be a gap, and the stream would settle again (audio_retime())."""
+    CFG[TQ ^ 1] = CFG[TQ]
+    CFG[TR ^ 1] = CFG[TR]
+    up, down, closed = (192, 230), (24192, 24230), (0, 40)
+    for name, steps, want in (
+            ('longer, outputs closed', (TR, TQ), [(1, 100, closed)]), ('shorter, outputs closed', (TQ, TR), [(1, 64, closed)]),
+            ('longer, 64 to 100', (TR, TQ), [(1, 100, up)]), ('shorter, 100 to 64', (TQ, TR), [(1, 64, down)]), ('the same', (TQ, TQ ^ 1), []),
+            ('shorter and back at once', (TQ, TR, TQ), []),
+            ('longer, shorter, longer, shorter: up once, down once, after the last', (TR, TQ, TR, TQ, TR), [(1, 100, up), (4, 64, down)])):
+        b, dates = Bench(exe), []
+        b.frame(100, ANNOUNCE_US)
+        b.frame(200, set_config(steps[0], *CFG[steps[0]], 2))
+        b.frame(300, req(1, 0x1c, struct.pack('<IH', steps[0], 0), 3))
+        b.loop(400, 16000)
+        t = 16003
+        b.outputs('closed' not in name)
+        for n, token in enumerate(steps[1:]):
+            b.frame(t, set_config(token, *CFG[token], 10 + n))
+            b.frame(t + 211, req(1, 0x1c, struct.pack('<IH', token, 0), 30 + n))
+            b.loop(t + 300, t + 15000)
+            t += 15003
+        b.outputs(True)
+        b.loop(t, t + 30000)
+        w, f = b.run()
+        dates = [activation([x for x in f if len(x) > 40 and x[24] == 0x1c and struct.unpack_from('<Q', x, 28)[0] == 30 + n], token) for n, token in enumerate(steps[1:])]
+        first = [x for x in w if x[1] == 2 and x[0] < dates[0]]
+        waits = [x for x in w if x[1] == 2 and x[0] >= dates[0]]
+        cut = [x for x in w if x[0] >= dates[0] and (x[1] == 0 and not x[2] & 1 or x[1] == TX and not x[2] & ON)]
+        good = len(waits) == len(want) and all(x[2] == value and lo <= x[0] - dates[n - 1] <= hi for x, (n, value, (lo, hi)) in zip(waits, want))
+        yield f'another wait, {name}', good, (dates, waits)
+        yield '  ... neither reception nor transmission stops', not cut, cut[:3]
+        yield '  ... the first one was in place from the start', bool(first) and first[-1][2] == CFG[steps[0]][1][0][12], first[-2:]
 
 
 exe = sys.argv[1]
@@ -427,6 +566,7 @@ checks += scenario_slave(exe, ref, 'slave, beacon already running the new token'
 checks += scenario_slave(exe, ref, 'slave, next token without a date', t_cfg + 2000, nxt=TB)
 checks += scenario_rate(exe)
 checks += list(scenario_high_rate(exe))
+checks += list(scenario_wait(sys.argv[2]))                      # with the half second of the unit; the others end before it is over
 for name, ok, detail in checks:
     print('  %-96s %s' % (name, 'right' if ok else 'WRONG %s' % (detail,)))
 sys.exit(0 if all(ok for _, ok, _ in checks) else 1)

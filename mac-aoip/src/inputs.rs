@@ -382,8 +382,20 @@ impl Inputs {
     /// All flows end and are searched for again: another rate, or another time.
     pub fn restart(&mut self, now: i64) {
         for place in 0..PLACES { self.end(place, None, now); }
-        for s in self.subs.iter_mut().flatten() { (s.next, s.tries, s.unicast) = (now, 0, false); }
+        for s in self.subs.iter_mut().flatten() { s.unicast = false; }
+        self.search(now);
     }
+    /// All begins anew on other networks. The addresses that we had are not kept as they are for a cable that is out: a sender would go on with a copy to one that is ours no more.
+    pub fn change_networks(&mut self, now: i64) {
+        self.own = [None; 2];
+        self.restart(now);
+    }
+    /// What has no flow is searched for at once: we are on a network again, and nobody has heard the questions of the time without one, after which the next would come up to 16 s late.
+    /// Flows stay: after a short break they play on.
+    pub fn search(&mut self, now: i64) { for s in self.subs.iter_mut().flatten().filter(|s| s.flow.is_none()) { (s.next, s.tries) = (now, 0); } }
+    /// The addresses that senders are asked to send to.
+    #[cfg(test)]
+    pub fn own(&self) -> [Option<Ipv4Addr>; 2] { self.own }
     pub fn routes(&self) -> [Option<Route>; PLACES] {
         std::array::from_fn(|place| {
             let p = self.places[place].as_ref()?;
@@ -417,18 +429,18 @@ mod tests {
     };
 
     /// Us, and the real sending side of this program at the other end of two cables.
-    struct World { i: Inputs, them: Flows, device: Device, now: i64, cable: [bool; 2], mute: bool, requests: Vec<Vec<u8>> }
+    struct World { i: Inputs, them: Flows, device: Device, now: i64, cable: [bool; 2], mute: bool, /** The clock of the network is known. */ locked: bool, requests: Vec<Vec<u8>> }
     impl World {
         fn new(two: bool) -> World {
             let device = Device { sounds: true, two_networks: two, ..Device::new("Desk", [0; 6], 96000).unwrap() };
-            World { i: Inputs::default(), them: Flows::default(), device, now: 0, cable: [true; 2], mute: false, requests: vec![] }
+            World { i: Inputs::default(), them: Flows::default(), device, now: 0, cable: [true; 2], mute: false, locked: true, requests: vec![] }
         }
         /// `ms` go by, 10 at a time. Returns the ways of input 1 over that time, all of them that there were.
         fn run(&mut self, ms: i64) -> Vec<u8> {
             let mut ways = vec![];
             for _ in 0..ms / 10 {
                 self.now += 10_000_000;
-                let us = Us { name: "Mac", rate: 96000, ip: [0, 1].map(|s| self.cable[s].then_some(OURS[s])), ports: PORTS, locked: true };
+                let us = Us { name: "Mac", rate: 96000, ip: [0, 1].map(|s| self.cable[s].then_some(OURS[s])), ports: PORTS, locked: self.locked };
                 for a in self.i.tick(self.now, &us) {
                     match a {
                         Act::Question(q) => for d in discovery::answers(&q, &self.device, THEIRS[0].octets()) {
@@ -490,6 +502,54 @@ mod tests {
             assert!(w.run(3000).ends_with(&[3]));
         }
         assert_eq!((w.i.routes()[0].clone().unwrap().life, w.flows().len()), (life, 1), "the same flow all the time");
+    }
+
+    #[test]
+    fn a_network_that_was_given_up_is_not_asked_for() {
+        let mut w = World::new(true);
+        w.i.set(0, Some(("01", "Desk")), 0);
+        w.run(1000);
+        assert_eq!(r16(&w.requests[0], 20), Some(2));
+        (w.cable[1], w.requests) = (false, vec![]);
+        w.i.change_networks(w.now);
+        assert!(w.run(20_000).ends_with(&[1]));
+        let asked: Vec<_> = w.requests.iter().filter(|d| r16(d, 6) == Some(0x0100)).collect();
+        assert_eq!((asked.len(), r16(asked[0], 20)), (1, Some(1)), "one network, asked for once");
+        assert!(!asked[0].windows(4).any(|b| b == OURS[1].octets()));
+    }
+
+    #[test]
+    fn the_search_begins_at_once_when_a_network_is_there() {
+        let mut w = World::new(true);
+        w.i.set(0, Some(("01", "Desk")), 0);
+        w.cable = [false; 2];
+        w.run(60_000);
+        w.cable = [true; 2];
+        w.i.search(w.now);
+        assert!(w.run(1000).ends_with(&[3]));
+        // A short break: what plays is left alone.
+        let life = w.i.routes()[0].clone().unwrap().life;
+        w.cable = [false; 2];
+        w.run(1000);
+        w.cable = [true; 2];
+        w.i.search(w.now);
+        assert!(w.run(1000).ends_with(&[3]));
+        assert_eq!(w.i.routes()[0].clone().unwrap().life, life);
+    }
+
+    /// From a sender with one network. Without the restart the flow from before is waited for until its silence is judged, 4 s after the clock is known.
+    #[test]
+    fn what_played_before_a_long_time_off_is_back_with_the_clock() {
+        let mut w = World::new(false);
+        w.i.set(0, Some(("01", "Desk")), 0);
+        assert!(w.run(1000).ends_with(&[1]));
+        (w.cable, w.locked) = ([false; 2], false);
+        w.run(60_000);
+        w.i.restart(w.now);
+        w.cable = [true; 2];
+        w.run(5000);
+        w.locked = true;
+        assert!(w.run(1000).ends_with(&[1]));
     }
 
     #[test]

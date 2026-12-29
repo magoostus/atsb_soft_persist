@@ -6,6 +6,7 @@
  * asks, they forget their members after some 4 minutes. */
 #include "igmp.h"
 #include "device.h"
+#include "is_time.h"
 #include "net.h"
 #include "stencil.h"
 #include "udp.h"
@@ -15,6 +16,7 @@ enum { QUERY = 0x11, REPORT = 0x16, LEAVE = 0x17 };
 #define REPEATS    2                     /* more reports after the first, */
 #define REPEAT_MS  1000                  /* that far apart */
 #define ALWAYS_MS  60000
+_Static_assert(ALWAYS_MS <= LONGEST_WAIT, "is_time.h");
 #define GROUP_ROUTERS IPV4(224, 0, 0, 2)
 
 static struct { uint32_t group, left, next; uint8_t repeats; } place[NET_PORTS * IGMP_PLACES];     /* wanted; to be left; date of the next report */
@@ -63,7 +65,7 @@ int igmp_tick(uint32_t ms)
         place[i].left = 0;
         for (unsigned k = first; k < end; k++) if (place[k].group == left) left = 0;
         if (left) return say(LEAVE, GROUP_ROUTERS, left);
-        if (!place[i].group || (int32_t)(ms - place[i].next) < 0) continue;
+        if (!place[i].group || !is_time(ms, place[i].next)) continue;
         place[i].next = ms + (place[i].repeats ? REPEAT_MS : ALWAYS_MS);
         if (place[i].repeats) place[i].repeats--;
         return say(REPORT, place[i].group, place[i].group);

@@ -1,11 +1,11 @@
 # Restoring the original firmware
 
-For the Behringer SD8 and SD16; the [S32](#s32) has a section of its own. The USB update mode is stored in the original controller, and no firmware of this
+For the Behringer SD8 and SD16 of revision A. The [S32](#s32) and [all other boxes](#all-other-boxes) have sections of their own. The USB update mode is stored in the original controller, and no firmware of this
 repository writes to it, so you can always try to go back.
 
 ## What you need
 
-- An SD8 or an SD16, hardware revision A. One official update serves both.
+- An SD8 or an SD16. One official update serves both.
 - The **official Behringer SD8/SD16 update, version 3.1**, downloaded by you from Behringer. Select the `.zip` or the
   `.exe` it contains.
 - ATSB Flasher and a USB cable.
@@ -19,7 +19,7 @@ Before you start, switch off amplifiers and 48 V, and unplug all sources.
 
 1. Switch the stagebox off.
 2. Connect USB to the computer.
-3. Switch it on with the cable connected.
+3. Switch it on with the cable connected. An S16 or DL16 needs CONFIG held while you do.
 
 The stagebox stays in this mode until the next power cycle, with no audio and no network. If the cable is still connected at
 the next start, it enters the update mode again. This is the most common reason for a stagebox that "does not start".
@@ -65,8 +65,8 @@ If USB or power fails during programming, the memory is only partly written and 
 
 ## Status of this method
 
-Tried with OpenStagebox Manager and its development tool, from which ATSB Flasher comes. ATSB Flasher itself has done it only
-with simulated boxes: [validation](../flasher/docs/validation.md). Revision B is refused.
+Tried with OpenStagebox Manager and its development tool, from which ATSB Flasher comes. ATSB Flasher itself has done it on a
+real SD16, on 2026-12-27: [validation](../flasher/docs/validation.md).
 
 ### SD8
 
@@ -79,18 +79,29 @@ ATSB Flasher warns before every firmware for the SD8.
 On one revision A SD16, the complete official 3.1 update was written from macOS, before the first SoundGrid image
 (**Verified**); it was not seen running with a console. Several SoundGrid images were then written one over the other, also over one that did not answer on the
 network (**Verified**). **The owner of that unit then went back to the original firmware from a SoundGrid image, and it works**
-(**Verified**, his word; the version he came from is not noted).
+(**Verified**, his word; the version he came from is not noted). On 2026-12-27 the window of ATSB Flasher 0.12.0 wrote the original over AoIP 0.3.1, 250 blocks, none repeated, and the box started (**Verified**).
 
 ### S32
 
 **Simulated only: ATSB Flasher has never written a real S32.** The updater of Behringer for Windows does the same and is the safer choice until somebody has tried it.
 
-1. You need an S32 with the **Lattice** FPGA; the program shows the type and refuses the other one. And the official **S32 Firmware 3.1** from Behringer, not that of the SD8/SD16 and not that of the Midas DL32: both are refused.
+1. The program shows the type of your S32. You need the official **S32 Firmware 3.1** from Behringer, not that of the SD8/SD16 and not that of the Midas DL32: both are refused.
 2. Unplug every XLR and switch 48 V off. Switch the box off, connect USB, switch it on.
 3. Choose **Original Behringer**, select the file, click **Check 3.1…**, read, then **Write**. The controller is always written too.
 4. **Disconnect USB, then switch the box off and on.** Unlike the SD8 and SD16, it does not restart by itself.
 
 **Do this once before the first ATSB firmware**, and check that the box works with your console. It shows that ATSB Flasher can write this unit and that the unit works after a complete write of the original. It does not show the return from our firmware.
 After a write that broke off, do not use the box: it may start with a part of the firmware. Bring it into the update mode again and repeat. What is not known yet: [open questions](../boxes/behringer-s32/docs/usb-image.md#open-questions-for-somebody-with-a-real-s32).
+
+### DL32, older type (Xilinx)
+
+On one real unit, 2026-12-28, from macOS with ATSB Flasher: the complete official 3.1 over an older original firmware, and again over ATSB for SoundGrid 1.6.2 (**Verified**, 256 blocks each time). It works and a Midas console sees it (its owner's word).
+**From the larger ATSB for AoIP nobody has gone back yet.** The steps are those of the S32, with the official update of the DL32.
+
+### All other boxes
+
+Revision B of the SD8 and SD16, the old S32, the newer DL32, the DL8, and both types of the S16 and DL16: **simulated only.** The original goes to the box in the blocks that its [official updater](original-updates.md) sends. Take the official update 3.1 of exactly your model, from midasconsoles.com for a DL box; there the row is called **Original Midas**.
+The S16 and DL16 come into the update mode with **CONFIG held while you switch them on**, the others with USB connected at power-on. They stay there after the write: disconnect USB, then switch off and on.
+The official updater for Windows does the same job: have it at hand.
 
 Developers can find the memory layout in [flash memory](../boxes/behringer-sd8/docs/flash-memory.md).

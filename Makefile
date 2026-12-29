@@ -15,6 +15,8 @@ help:
 	@echo "make firmware-test BOX=behringer-sd16 FIRMWARE=soundgrid   all tests of one firmware, an hour or more"
 	@echo "make firmware-program BOX=... FIRMWARE=...            embedded processor program only, no Xilinx tool"
 	@echo "make firmware BOX=... FIRMWARE=...                    FPGA image through the ISE computer (toolchains/xilinx-ise)"
+	@echo "make image BOX=sd8 REVISION=b KIND=aoip               the image of any box of the lineup, old (a) or new (b) revision: docs/lineup.md"
+	@echo "make test-lineup                                      the tests of the programs for every box of the lineup, half an hour or more"
 	@echo "make flasher IMAGES=<folder>                          ATSB Flasher for this computer with the firmware images of the folder;"
 	@echo "                                                      without IMAGES, a program that contains none (Windows: flasher/README.md)"
 	@echo "make clean                                            remove build outputs"
@@ -34,6 +36,12 @@ firmware-program:
 
 firmware-test:
 	$(MAKE) -C $(dir $(SOURCES)) test $(SHORT)
+
+# One command for every box, whichever chip it has. Short names here: sd16, sd8, dl32 ...
+image:
+	$(MAKE) -C boxes/shared/lineup image BOX=$(BOX) $(if $(REVISION),REVISION=$(REVISION)) $(if $(KIND),KIND=$(KIND))
+test-lineup:
+	$(MAKE) -C boxes/shared/lineup test
 
 # -- tests ----------------------------------------------------------------------------------------
 test: check test-build test-flasher
@@ -78,4 +86,4 @@ clean:
 	rm -rf build flasher/build flasher/dist
 	for f in boxes/*/*/Makefile; do $(MAKE) -C $$(dirname $$f) clean || exit 1; done
 
-.PHONY: help firmware firmware-program firmware-test test check test-build test-flasher staging flasher clean
+.PHONY: help image test-lineup firmware firmware-program firmware-test test check test-build test-flasher staging flasher clean

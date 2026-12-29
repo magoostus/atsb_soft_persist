@@ -9,7 +9,9 @@ Never the folder of OpenStagebox Manager, from which this program comes: both ma
 """
 from __future__ import annotations
 
+import errno
 import os
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +35,25 @@ def user_data_dir() -> Path:
     if sys.platform == "darwin":
         return Path.home() / "Library/Application Support/ATSB"
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "ATSB"
+
+
+def copy_beside_program(root: Path) -> Path:
+    """Copy the data folder to where portable mode finds it, whole or not at all: the next start takes any folder of that name. Raise
+    OSError with the first reason in words."""
+    target = executable_dir() / PORTABLE_DIR
+    if target.exists():
+        raise FileExistsError(errno.EEXIST, f"{target} exists already")
+    part = target.with_name(f"{PORTABLE_DIR}.part")
+    shutil.rmtree(part, ignore_errors=True)         # of a copy that ended with the program
+    try:
+        shutil.copytree(root, part)
+        part.rename(target)
+    except BaseException as e:
+        shutil.rmtree(part, ignore_errors=True)
+        if isinstance(e, shutil.Error):             # a list of (from, to, reason), one for each file
+            raise OSError(e.args[0][0][2]) from e
+        raise
+    return target
 
 
 FLASHER = Path(__file__).resolve().parents[3]         # source tree only

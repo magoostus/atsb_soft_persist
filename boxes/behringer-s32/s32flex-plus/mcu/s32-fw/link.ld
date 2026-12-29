@@ -1,12 +1,14 @@
-/* Copyright (c) 2026 xiaoyu and the S32Flex+ contributors */
+/* Copyright (c) 2026 xiaoyu and the S32Flex+ contributors. The 20 KB of RAM: Eq-Libre, on a real S32 */
 /*
  * Behringer S32 / Midas DL32 MCU application slot (GD32F303).
  *
  * The slot base and size come from build.rs (`S32_SLOT_BASE`, `S32_SLOT_SIZE`):
  *   normal app: base 0x08002000, size 248 KB (bootloader blocks 4..0x7F)
  *   SoundGrid slot: base 0x08009000, size 80 KB (loader blocks 18..57)
- * RAM: 0x20000000 .. 0x2000BFFF (48 KB). .data/.bss from the bottom, the
- * main stack from the top; Reset_Handler paints the gap with 0xA5A5A5A5.
+ * RAM: 0x20000000 .. 0x20004FFF (20 KB): one kind of the S32 has 48 KB, on
+ * the other programs for 48 and 32 KB did not start and one for 20 KB did.
+ * .data/.bss from the bottom, the main stack from the top; Reset_Handler
+ * paints the gap with 0xA5A5A5A5.
  *
  * The vector table is 16 + 68 words. Words 7..10 (0x1C..0x28) are the
  * Cortex-M reserved slots that tools/mcu_image.py fills with the image header
@@ -15,15 +17,16 @@
 MEMORY
 {
     FLASH (rx)  : ORIGIN = @FLASH_ORIGIN@, LENGTH = @FLASH_LENGTH@
-    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 48K
+    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 20K
 }
 
 ENTRY(Reset_Handler)
 EXTERN(__VECTORS)
 
 _estack = ORIGIN(RAM) + LENGTH(RAM);
-/* Minimum free RAM left for the main stack (link fails below this). */
-_min_stack = 0x1000;
+/* Minimum free RAM left for the main stack (link fails below this). That the
+ * program needs no more: tools/stack_check.py, on the finished file. */
+_min_stack = 0xC00;
 
 SECTIONS
 {
@@ -74,4 +77,4 @@ SECTIONS
 ASSERT(ADDR(.vector_table) == @FLASH_ORIGIN@, "vector table must sit at the slot base");
 ASSERT(SIZEOF(.vector_table) == (16 + 68) * 4, "vector table must hold 16 + 68 entries");
 ASSERT(_app_end <= @FLASH_ORIGIN@ + @FLASH_LENGTH@, "image exceeds the MCU slot");
-ASSERT(_ebss + _min_stack <= _estack, "less than 4 KB RAM left for the stack");
+ASSERT(_ebss + _min_stack <= _estack, "less than 3 KB RAM left for the stack");

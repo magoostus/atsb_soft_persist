@@ -8,6 +8,7 @@ pub mod fpga;
 pub mod gain;
 pub mod identity;
 pub mod lag;
+pub mod outputs;
 pub mod phantom;
 pub mod preamp;
 pub mod regs;

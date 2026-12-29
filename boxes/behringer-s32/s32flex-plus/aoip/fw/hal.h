@@ -41,8 +41,6 @@ extern uint8_t s32_rx_frame[];
 #define S32_CLK_CONV  0x08u
 #define S32_CLK_PHY   0x10u
 /* R_LED only keeps what it is given, for the console: the LEDs hang on the GD32 (s32_led.c).
- * AUD_LEVEL: channels 0 to 31 are the inputs, 32 to 47 the outputs.
- * AUD(8) to AUD(31), read: 24 peaks of the 48, inputs first. Which 24: AUD_PEAK_SEL, this value beside bit 0. */
-#define S32_PEAKS_HIGH 2u
+ * AUD_LEVEL and the peaks: as every box with 32 inputs, hal.h there. */
 
 #endif

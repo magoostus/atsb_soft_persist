@@ -2,7 +2,8 @@
 
 2026-12-26. An experiment.
 
-- **Version 0.3.1, the sources here: two networks, and the delay of each receive flow for the Latency tab.** Its image was placed and routed and runs on one SD16 since 2026-12-26 (**Hardware**, next section). Everything else is **Simulated** or **Software**: next two sections. The steps still open:
+- **Version 0.3.4, the sources here:** not on a box yet, next section.
+- **Version 0.3.1: two networks, and the delay of each receive flow for the Latency tab.** Its image was placed and routed and runs on one SD16 since 2026-12-26 (**Hardware**, below). Everything else is **Simulated** or **Software**: the two sections behind the next one. The steps still open:
   [the first hardware test of two networks](redundancy-test.md).
 - **Version 0.1.0 was in the box** (commit 5ecc59d) and has run (**Hardware**): it boots, Dante Controller lists and patches it, Dante Virtual Soundcard
   follows its clock, and all 8 outputs play from there without a lost sample. Its two known faults: Dante Controller asks for the
@@ -18,6 +19,35 @@
 - **Not tried on the unit:** sound at the inputs, gain, 48 V, the OUT switch on 9-16 and 17-24, a leader other than itself, what a multicast flow of its inputs sounds like, a long run.
   All that is said about these below is **Simulated** (Icarus Verilog) or **Software** (tests on the computer).
 - **The image:** ISE 14.7, crystal said to have 60 ns (`ise/stage.py`), cost table 3 (`PAR_SEED`): every gate passed, 0.521 ns to spare at 100 MHz, 32 of 32 block RAMs, 290 pages.
+
+## Version 0.3.4: long uptimes, and port B under a flood on A
+
+Not on a box yet. Found by reading, each proven on the computer with the files of the program themselves, then mended. **Software**, but where it says **Simulated**.
+
+| Fault | Cause | Test, which fails with the program of 0.3.2 |
+|---|---|---|
+| After 24.86 days: the first cable ever in B, a fixed address given back, the address of the switch taken by another unit: nobody asks for an address | the date of the next half second in `net.c`, untouched since long | `test-web`, `test_address_after_weeks` |
+| After 24.86 days without any network: outputs that never search again, places of ended flows that stay taken | the dates in `rx.c` and `rx_flow.c` | `test-rx`, `weeks_without_a_network` |
+| The same: groups that are not announced to the switches | the date in `igmp.c` | `test-udp`, `groups` |
+| The same, or B used first after that time: no heartbeat, no repeated records, no delays of the flows | three dates in `info.c` | `test-control`, `test_after_weeks` |
+| A leader that goes from A to B alone sends no Sync there | `clock_net()` led without a first date; now every way there goes through `lead_begin()` | `test-clock-two`, `first_cable_in_b` |
+| The LEDs blink again 24.86 days after a request, for as long | the end of it was never forgotten; `net_turn()` does it now | `test-net-turn`, `blinks_once`; the S32 too: `test_start.c` there |
+| S32: the LED of port B shows traffic on A that is not there | the same, in `s32_main.c` | `test_start.c` of the S32 |
+| B is not read while A has more than the program takes | `net_turn()` asked the queues on turns that take no frame, and `waiting()` counted them | `test-net-turn`, `both_queues`; **Simulated** with the gateware: `test-flood`, last flood: 18 of 18 questions on B answered, 16 with the program of 0.3.2 |
+| Boxes with 32 inputs: a mute cuts a word of the two lines of 8 channels, up to full scale | `adda_s32.v` muted bit by bit | **Simulated**: `make sim-mute` in the folder of the S32, long and short mutes at every place of a frame and while it moves: 4,121 words cut before, none now |
+
+Looked at and left, because the date is set anew when it begins to count and looked at in every turn: `net_tcp.c`, `outputs.c`, `sg_gain.c`, `txflow.c`, `lead.c`, `slow_tick()`, `s32_clocks.c`. Elapsed times (`ms - since`) are right up to 49.7
+days; a date that is one whole round of the counter old, 49.7 days less up to 65 s, is waited for once more, 65 s at most: outputs that search again that much later, no more (measured with `rx.c` and `rx_flow.c`: 65.3 s
+at the worst place, 0.3 s at every other). The ones of the clock that can get older cost some seconds once in that time and, by reading, no sound: a leader that has gone counts as there for 0.8 s, or its time as one that goes in a circle for 10 s.
+
+**Sizes**, bytes of program free, compiled with GCC 16.2, old boxes, revision A:
+
+| | SD16 | SD8 | S16 | DL16 | DL32 | S32 |
+|---|---|---|---|---|---|---|
+| before | 217 | 258 | 422 | 425 | 53 | 74 |
+| now | 145 | 162 | 302 | 305 | **22** | **18** |
+
+New boxes, revision B: SD16 381 before, 297 now; SD8 and DL8 386, 302; DL32 10,262 now, of 49,152; the S32 200,636, of 253,952. RAM and the 992 bytes of the deepest stack are as before.
 
 ## Version 0.3.1: the Latency tab, and what 0.3.0 showed on the box
 
@@ -108,13 +138,15 @@ to one output and takes 2 inputs, PLAIN-B on B alone takes 2. 48 V is on. Each a
 
 | Scene | What happens while everything plays |
 |---|---|
-| `lead` | the unit leads both networks. A out 12 ms, back; B out 12 ms, back; A out once more, and the page on B switches the 48 V off; both cables in one switch |
-| `follow` | STAGE-A leads both with a crystal 10 ppm fast. A out 60 ms, five Syncs, so the clock goes over to B, back; B out 60 ms, the clock goes over to A, back; both cables in one switch |
-| `other` | STAGE-A leads A; a better clock with another time comes on B. A out 60 ms, back; B out 60 ms, back |
+| `lead` | the unit leads both networks. A out 30 ms, back; B out 30 ms, back; A out once more, and the page on B switches the 48 V off; both cables in one switch |
+| `follow` | STAGE-A leads both with a crystal 10 ppm fast. A out 100 ms, five Syncs, so the clock goes over to B, back; B out 100 ms, the clock goes over to A, back; both cables in one switch |
+| `other` | STAGE-A leads A; a better clock with another time comes on B. A out 100 ms, back; B out 100 ms, back |
 
 **Simulated, in every one of the six runs:** no sample lost or wrong at the outputs 1, 8, 9 and 12 from their opening to the end; the output fed by PLAIN-A silent while A was out, right before and after; every
 sample of the inputs reached STAGE-A over one network or the other, and each receiver with one network while that was there; the audio opened once and never closed; no step between our dates and the
 converters' own count, none in our Syncs on the other network; the gain never moved, 48 V only by the page. With both cables in one switch B said nothing but ARP and DHCP, and A played on.
+
+The numbers are those of 0.3.0, with a Sync every 12 ms and cables out for 12 and 60 ms; since the DL32 it is 20 ms, and 30 and 100.
 
 | Run | Length | Our packets for STAGE-A: on A, on B | Leave after their last sample began | Play-out after the date | Our time against the reference |
 |---|---|---|---|---|---|
@@ -129,8 +161,10 @@ Longest turn of the main loop 9.5 ms, stack 864 bytes there and 992 in `test-sys
 for PLAIN-B lost, the dates 16 samples later from there on, a sample at an analogue output missing or played twice, the audio closed for a moment, a packet through a port without a cable. Each was noticed.
 
 - **Only A**: `test-system`, `test-setup`, `test-flood` and `test-switch` run with no cable in B, unchanged, and nothing may leave there.
-- **What the simulation does not have**: the real waits. A Sync comes every 12 ms instead of 250, and the waits of the clock and of port B are shorter by the same factor (`sim/system.mk.txt`); the cables were out for
-  12 and 60 ms, 1.2 s of the unit's own time. With the real waits, up to 10 minutes: `make test-clock-two test-rx-two test-txflow-two test-two-ports`, **Software**, without the gateware. The request that the unit sends to its sender over B
+- **What the simulation does not have**: the real waits. A Sync comes every 20 ms instead of 250, and the waits of the clock are shorter by the same factor (`sim/system.mk.txt`); the cables are out for
+  30 and 100 ms, 1.3 s of the unit's own time. The processor is as fast as in the unit, so the clock is 12.5 times more work for it than there: with a Sync every 12 ms, as up to 0.3.2, it was more than
+  the processor can do beside the announcements of a box, and a box with 32 inputs, which needs 370 ms for them, did not hear a browser any more. With a Sync every 250 ms at most 3 frames waited.
+  With the real waits, up to 10 minutes: `make test-clock-two test-rx-two test-txflow-two test-two-ports`, **Software**, without the gateware. The request that the unit sends to its sender over B
   while A is out is only in those.
 - **Not in any test**: a real unit with two networks. Whether it keeps sending while our cable of A is out is a **guess**.
 
@@ -500,7 +534,7 @@ it is the test with what `main.c` did before in the place of the new call.
 - Two networks with a real device that has two (on the unit: with Dante Controller and a sender of our own). Any version with a switch with IGMP snooping or a real Dante device; the inputs, gain and 48 V.
 - A restart of the processor alone with the firmware itself, which would read the switch again: `test-top` does it with a program of its own.
 - The OUT switch on 9-16 and 17-24 on a unit; latency of 1 ms with a real network and a real sender.
-- The follower locked to a **real** leader. Together with the gateware it follows a simulated one, 10 ppm fast, with its two measurements of the speed 80 ms apart instead of 8 s (`make test-pull`); with its real waits:
+- The follower locked to a **real** leader. Together with the gateware it follows a simulated one, 10 ppm fast, with its two measurements of the speed 133 ms apart instead of 8 s (`make test-pull`); with its real waits:
   **Simulated** network, `make test-follow`, `make test-clock`, `make test-clock-two`.
 - Multicast reception, 44.1 and 88.2 kHz, restart and clear, together with the gateware and the firmware.
 - The only cable out and back, together with the gateware: `test-clock` does what `main.c` does, it does not run it. With two networks `test-pull` runs it.

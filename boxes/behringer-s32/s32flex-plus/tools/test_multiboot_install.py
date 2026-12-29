@@ -16,9 +16,9 @@ import multiboot_install as install  # noqa: E402
 KEY = bytes(range(1, 161))
 
 
-def program(base, body=b''):
+def program(base, body=b'', stack=install.RAM_END):
     """A packed program for the slot at `base`."""
-    raw = struct.pack('<II', 0x2000C000, base + 0x151) + bytes(0x158) + body
+    raw = struct.pack('<II', stack, base + 0x151) + bytes(0x158) + body
     return mcu_image.xor_mask(mcu_image.build_plain(raw, b'S32 ', base), KEY)
 
 
@@ -42,10 +42,11 @@ def main():
         # 5,124 bytes are two sectors of 4 KB: the second record begins at 0x2000, four blocks of 2 KB behind 0x1000
         assert 'AoIP bitstream record: blocks 4100..' in text, text
         for wrong, why in (({'aoip__bit': aoip[:-1] + b'?'}, 'record CRC'), ({'soundgrid__bit': sg[:-1]}, 'expected 5120'),
-                           ({'loader__packed__bin': program(install.LOADER_BASE)}, 'does not say'), ({'aoip_program__packed__bin': program(install.SG_MCU_BASE)}, 'not in slot')):
+                           ({'loader__packed__bin': program(install.LOADER_BASE)}, 'does not say'), ({'aoip_program__packed__bin': program(install.SG_MCU_BASE)}, 'not in slot'),
+                           ({'aoip_program__packed__bin': program(install.AOIP_MCU_BASE, stack=0x2000C000)}, 'more RAM')):
             status, text = run(**wrong)
             assert status != 0 and why in text, (wrong.keys(), text)
-    print('installer: right images pass, four kinds of wrong ones are refused')
+    print('installer: right images pass, five kinds of wrong ones are refused')
 
 
 if __name__ == '__main__':

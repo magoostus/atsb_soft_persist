@@ -5,8 +5,8 @@
 // The dates of the packets of a stream follow each other: a date that jumps ahead means packets that never came, or came
 // damaged and were dropped. They are counted when the next good one comes. A packet with channels whose first sample
 // should already have been played came too late and counts as well; packets that are late one after the other are one
-// gap. Counts stop at 65535, and are cleared when they are read. A stream configured again starts afresh: what stops at a
-// switch or at a change of rate is no loss.
+// gap. Counts stop at 65535, and are cleared when they are read. A stream configured again starts afresh, and so does one whose packets come
+// through the other receive set (audio.v): what stops at a switch or at a change of rate is no loss.
 //
 // Also the time to spare of each stream: how many samples before it was due the first sample of a packet was there, the
 // smallest value since it was last read. It tells how close a network is to losing packets while nothing is lost yet.
@@ -16,9 +16,9 @@
 module rx_stat (
     input c16,
     input pkt,                           // toggle: a packet with a right CRC
-    input [1:0] slot, input [31:0] date, // its stream and the date of its first sample
-    input [9:0] words,                   // its words after the header, CRC included: 4 for a clock stream, 9 or more with sound
-    input [7:0] lg,                      // samples per packet of each stream, 8 << lg (2 bits each)
+    input set, input [1:0] slot, input [31:0] date,      // its receive set, its stream and the date of its first sample
+    input [9:0] words,                   // its words after the header, without the CRC: 3 for a clock stream, 8 or more with sound
+    input [1:0] lg,                      // its samples, 8 << lg
     input [31:0] play,                   // date being played
     input restart, input rd, input [1:0] a,   // stream `a`: configured again, or counts read
     output [31:0] q,                     // counts of stream `a`: [31:16] gaps, [15:0] packets
@@ -26,13 +26,12 @@ module rx_stat (
     output reg [31:0] spare = 32'hFFFFFFFF);  // stream i in bits 8i+7:8i, samples; 0: a packet came too late; 255: none came, or more
 
     reg [2:0] ps = 0;
-    reg [1:0] sl = 0; reg [31:0] d = 0; reg [9:0] w = 0;
-    always @(posedge c16) begin ps <= {ps[1:0], pkt}; sl <= slot; d <= date; w <= words; end
+    reg st = 0; reg [1:0] sl = 0, lgs = 0; reg [31:0] d = 0; reg [9:0] w = 0;
+    always @(posedge c16) begin ps <= {ps[1:0], pkt}; st <= set; sl <= slot; lgs <= lg; d <= date; w <= words; end
     wire ev = ps[2] != ps[1];
 
     (* ram_style = "distributed" *) reg [31:0] next [0:3];   // date expected from each stream
-    reg [3:0] seen = 0, tardy = 0;       // a date is known; the last packet was late
-    wire [1:0] lgs = lg >> {sl, 1'b0};
+    reg [3:0] seen = 0, tardy = 0, sets = 0;             // a date is known; the last packet was late; the set through which it came
     // 1: distance to the date expected and to the date being played
     reg v1 = 0, k1 = 0, t1 = 0, a1 = 0; reg [1:0] s1 = 0, l1 = 0; reg [31:0] miss = 0, behind = 0;
     // 2: packets. A date in the past (a packet twice, or a new time base) is no loss.
@@ -59,12 +58,12 @@ module rx_stat (
     assign q = {qg, ql};
     wire [17:0] total = cl + n2;
     always @(posedge c16) begin
-        v1 <= ev; s1 <= sl; l1 <= lgs; k1 <= seen[sl]; t1 <= tardy[sl]; a1 <= w[9:3] != 0;
+        v1 <= ev; s1 <= sl; l1 <= lgs; k1 <= seen[sl] && sets[sl] == st; t1 <= tardy[sl]; a1 <= w[9:3] != 0;
         miss <= d - next[sl]; behind <= play - d;
         if (ev) next[sl] <= d + (32'd8 << lgs);
         v2 <= v1; s2 <= s1; n2 <= lost + late; g2 <= lost != 0 || (late && !t1);
         for (i = 0; i < 4; i = i + 1) begin
-            if (ev && sl == i) seen[i] <= 1;
+            if (ev && sl == i) begin seen[i] <= 1; sets[i] <= st; end
             if (v1 && s1 == i) tardy[i] <= late;
             // As for the counts, a packet in the cycle of a read is for the next one.
             if (v1 && a1 && s1 == i && (spare_rd || ahead < spare[8*i +: 8])) spare[8*i +: 8] <= ahead;

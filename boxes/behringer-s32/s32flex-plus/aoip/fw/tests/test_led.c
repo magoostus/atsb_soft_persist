@@ -15,22 +15,24 @@ int main(void)
 {
     for (uint32_t ms = 0; ms < 2048; ms += 50) {
         unsigned slow = ms & 1023;
-        assert(lit((s32_led_in_t){ MODE_NORMAL, 0, 0, 0, SIDE_OFF }, ms) == A_RED);
-        assert(lit((s32_led_in_t){ MODE_NORMAL, 1, 0, 0, SIDE_OFF }, ms) == A_GREEN);
-        assert(lit((s32_led_in_t){ MODE_NORMAL, 1, 0, 1, SIDE_OFF }, ms) == (A_GREEN | B_GREEN));           /* a flash for what A receives */
-        assert(lit((s32_led_in_t){ MODE_NORMAL, 1, 1, 0, SIDE_OFF }, ms) == (A_GREEN | B_GREEN));           /* s32_main.c lights all four */
-        assert(lit((s32_led_in_t){ MODE_ERR_DNA, 1, 0, 0, SIDE_OFF }, ms) == (slow < 512 ? A_RED | B_RED : 0));
-        assert(lit((s32_led_in_t){ MODE_WAIT, 1, 0, 0, SIDE_OFF }, ms) == 0);
+        assert(lit((s32_led_in_t){ MODE_NORMAL, 0, 0, 0, SIDE_OFF, 0 }, ms) == A_RED);
+        assert(lit((s32_led_in_t){ MODE_NORMAL, 1, 0, 0, SIDE_OFF, 0 }, ms) == A_GREEN);
+        assert(lit((s32_led_in_t){ MODE_NORMAL, 1, 0, 1, SIDE_OFF, 0 }, ms) == (A_GREEN | B_GREEN));           /* a flash for what A receives */
+        for (int activity = 0; activity < 2; activity++)
+            assert(lit((s32_led_in_t){ MODE_NORMAL, 1, 0, activity, SIDE_OFF, 1 }, ms) == (A_GREEN | B_RED));      /* B was in use, and its cable is out */
+        assert(lit((s32_led_in_t){ MODE_NORMAL, 1, 1, 0, SIDE_OFF, 0 }, ms) == (A_GREEN | B_GREEN));           /* s32_main.c lights all four */
+        assert(lit((s32_led_in_t){ MODE_ERR_DNA, 1, 0, 0, SIDE_OFF, 0 }, ms) == (slow < 512 ? A_RED | B_RED : 0));
+        assert(lit((s32_led_in_t){ MODE_WAIT, 1, 0, 0, SIDE_OFF, 0 }, ms) == 0);
         /* With a cable in B, whatever A receives. */
         for (int activity = 0; activity < 2; activity++) {
-            assert(lit((s32_led_in_t){ MODE_NORMAL, 3, 0, activity, SIDE_USED }, ms) == (A_GREEN | B_GREEN));
-            assert(lit((s32_led_in_t){ MODE_NORMAL, 2, 0, activity, SIDE_USED }, ms) == (A_RED | B_GREEN));
-            assert(lit((s32_led_in_t){ MODE_NORMAL, 3, 0, activity, SIDE_SAME_NET }, ms) == (A_GREEN | B_RED));
-            assert(lit((s32_led_in_t){ MODE_NORMAL, 3, 0, activity, SIDE_LOOKS }, ms) == (A_GREEN | (slow < 256 ? B_RED : B_GREEN)));
-            assert(lit((s32_led_in_t){ MODE_NORMAL, 3, 0, activity, SIDE_OTHER_TIME }, ms) == (A_GREEN | (slow < 256 ? B_RED : B_GREEN)));
+            assert(lit((s32_led_in_t){ MODE_NORMAL, 3, 0, activity, SIDE_USED, 0 }, ms) == (A_GREEN | B_GREEN));
+            assert(lit((s32_led_in_t){ MODE_NORMAL, 2, 0, activity, SIDE_USED, 0 }, ms) == (A_RED | B_GREEN));
+            assert(lit((s32_led_in_t){ MODE_NORMAL, 3, 0, activity, SIDE_SAME_NET, 0 }, ms) == (A_GREEN | B_RED));
+            assert(lit((s32_led_in_t){ MODE_NORMAL, 3, 0, activity, SIDE_LOOKS, 0 }, ms) == (A_GREEN | (slow < 256 ? B_RED : B_GREEN)));
+            assert(lit((s32_led_in_t){ MODE_NORMAL, 3, 0, activity, SIDE_OTHER_TIME, 0 }, ms) == (A_GREEN | (slow < 256 ? B_RED : B_GREEN)));
         }
     }
-    assert(s32_led_reg(&(s32_led_in_t){ MODE_NORMAL, 1, 0, 0, SIDE_OFF }, 0) == 0x0c);         /* the numbers that the console has shown on the box */
+    assert(s32_led_reg(&(s32_led_in_t){ MODE_NORMAL, 1, 0, 0, SIDE_OFF, 0 }, 0) == 0x0c);         /* the numbers that the console has shown on the box */
     puts("led: ports A and B right");
     return 0;
 }

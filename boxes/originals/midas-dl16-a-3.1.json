@@ -1,0 +1,30 @@
+{
+  "note": "SHA-256 of the payloads inside the official DL16 updater, those of the Xilinx type. No manufacturer content is stored here.",
+  "name": "Original Midas",
+  "purpose": "For X32, M32",
+  "manufacturer": "Midas",
+  "title": "DL16 Firmware 3.1",
+  "files": [
+    ".zip",
+    ".exe"
+  ],
+  "payloads": {
+    "fpga": {
+      "symbol": "_fpgabin",
+      "size": 510008
+    },
+    "controller": {
+      "symbol": "_mcubin",
+      "size": 16384
+    }
+  },
+  "releases": [
+    {
+      "version": "3.1",
+      "sha256": {
+        "fpga": "8b7072a7adcb65de46ac2820d628402395fc2f8b281ee5993e1b1eab48ef1fb5",
+        "controller": "0b6bb461e5daab1cef472f7690936c0721d6b02b2db150a4bb0a39f5a5780fa6"
+      }
+    }
+  ]
+}

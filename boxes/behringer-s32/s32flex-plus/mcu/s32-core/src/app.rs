@@ -14,7 +14,7 @@ use crate::sched::{self, Assign, Plan};
 use crate::servo::{BeaconOutcome, ClockServo, ServoMode};
 use crate::timebase::{TickClock, TICKS_PER_100MS};
 use soundflex_protocol::clock::ClockEvent;
-use soundflex_protocol::control::{SyncBeacon, ROUTED_RX_FLAGS};
+use soundflex_protocol::control::SyncBeacon;
 use soundflex_protocol::eth::{parse_eth_frame, Mac, ETH_HEADER_LEN, ETH_VLAN_HEADER_LEN};
 use soundflex_protocol::header::{
     CommonHeader, HEADER_LEN, OP_CLOCK_PROPERTY, OP_SYNC_03, OP_SYNC_BEACON, SVC_CLOCK, SVC_SYNC,
@@ -221,6 +221,16 @@ pub struct S32App {
     pub stats: Stats,
 }
 
+/// Samples that the outputs play behind the clock: what the host asks for, but not less than a packet needs to be complete and here, its own samples
+/// and 0.67 ms for the way. Without a wish 1.7 ms, as the SD8 and SD16 do. What the ring of the FPGA cannot hold is cut in `write_rx_stream`.
+pub fn play_wait(asked: u16, fpp: u16, rate: u32) -> u16 {
+    let twice = u16::from(rate > 50_000);
+    match asked {
+        0 => 80 << twice,
+        _ => asked.max(fpp + (32 << twice)),
+    }
+}
+
 impl S32App {
     pub const fn new_const() -> Self {
         Self {
@@ -309,8 +319,7 @@ impl S32App {
         self.programmed_activation = None;
         self.backend.gain_dirty = u32::MAX;
         self.images_valid = false;
-        self.mute = MuteState::MutedNoClock;
-        board.set_mute(self.mute);
+        self.set_mute(MuteState::MutedNoClock, fpga, board);
         self.unmute_since = None;
         self.pending_gain = [None; PREAMP_CHANNELS];
         self.last_analog_ms = 0;
@@ -318,7 +327,7 @@ impl S32App {
     }
 
     pub fn poll<F: FpgaPort, B: Board>(&mut self, fpga: &mut F, board: &mut B) {
-        let now_ms = board.millis();
+        let mut now_ms = board.millis();
         let now_tick = fpga.ticks();
         let now_us = self.clock.advance(now_tick);
         let port = self.mode.primary();
@@ -399,11 +408,17 @@ impl S32App {
             self.on_event(ev, fpga);
         }
 
-        // 2b. Clock rate changes: switch the sample period and mute the outputs
-        // until the new rate has been stable for the normal unmute delay.
+        // 2b. Clock rate changes: mute the outputs, switch the sample period, and stay
+        // muted until the new rate has been stable for the normal unmute delay.
         let rate = self.node.sample_rate();
         if rate != self.rate_hz {
             self.rate_hz = rate;
+            // Before the converters go into reset. This state also waits for the soft mute and opens the relay.
+            if self.mute == MuteState::Running {
+                self.set_mute(MuteState::MutedNoClock, fpga, board);
+            }
+            // The mute has taken its time: the reset and the silence count from here.
+            now_ms = board.millis();
             board.set_rate(rate);
             self.servo.set_sample_rate(rate);
             // Hold the converters in reset across the clock change; release
@@ -416,10 +431,6 @@ impl S32App {
             let st = self.node.sample_time_now(now_us);
             fpga.load_sample_time(now_tick, st);
             self.unmute_since = Some(now_ms);
-            if self.mute != MuteState::Muted {
-                self.mute = MuteState::Muted;
-                board.set_mute(self.mute);
-            }
         }
         if let Some(at) = self.conv_release_at {
             if now_ms.wrapping_sub(at) < 0x8000_0000 {
@@ -480,7 +491,7 @@ impl S32App {
             board.set_identify(on);
         }
 
-        self.update_mute(now_ms, board);
+        self.update_mute(now_ms, fpga, board);
         board.feed_watchdog();
     }
 
@@ -552,7 +563,9 @@ impl S32App {
                         }
                     }
                     let mut rx_slot = 0;
-                    for r in cfg.rx_streams().iter().filter(|r| r.latency_samples != ROUTED_RX_FLAGS) {
+                    // Also those that ask for a longer wait than the device announces, as a computer with a large buffer does: they stay out of the
+                    // tables of the protocol, but their sound plays.
+                    for r in cfg.rx_streams() {
                         if rx_slot >= HW_RX_STREAMS {
                             break;
                         }
@@ -561,7 +574,7 @@ impl S32App {
                         e.src_mac = r.src_mac.0;
                         e.stream_id = r.stream_id;
                         e.fpp = r.fpp;
-                        e.latency = r.latency_samples;
+                        e.latency = play_wait(r.latency_samples, r.fpp, cfg.sample_rate);
                         e.ch_count = r.channel_count.min(MAX_STREAM_MAP as u16) as u8;
                         for (idx, pair) in r.map().iter().enumerate() {
                             if let Some(slot) = e.ch_map.get_mut(idx) {
@@ -722,7 +735,17 @@ impl S32App {
         }
     }
 
-    fn update_mute<B: Board>(&mut self, now_ms: u32, board: &mut B) {
+    /// The only place that mutes and opens the outputs: both kinds of them at once.
+    fn set_mute<F: FpgaPort, B: Board>(&mut self, state: MuteState, fpga: &mut F, board: &mut B) {
+        self.mute = state;
+        fpga.play_stereo(false); // the relay moves in silence on these lines too
+        board.set_mute(state);
+        if state == MuteState::Running {
+            fpga.play_stereo(true);
+        }
+    }
+
+    fn update_mute<F: FpgaPort, B: Board>(&mut self, now_ms: u32, fpga: &mut F, board: &mut B) {
         let clocked = self.node.is_clock_locked();
         let running = clocked && self.node.running_token() != 0;
         let target = if running {
@@ -737,8 +760,7 @@ impl S32App {
             if clocked { MuteState::Muted } else { MuteState::MutedNoClock }
         };
         if target != self.mute {
-            self.mute = target;
-            board.set_mute(target);
+            self.set_mute(target, fpga, board);
         }
     }
 }

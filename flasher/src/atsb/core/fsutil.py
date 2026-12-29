@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -44,18 +47,25 @@ def write_json(path: Path, data) -> None:
     write_bytes(path, json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"))
 
 
-def read_json(path: Path, default):
+def read_json(path: Path, valid=lambda data: True) -> dict:
+    """The object in a state file, empty if there is no file. `valid`: says whether the object has the shape of this file.
+
+    A damaged file must not block the technician: it is kept aside, and the start is clean. A file that only cannot be read now is not
+    damaged. It stays, and OSError goes to the caller, who must not write a new one over it."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not valid(data):
+            raise ValueError("another shape")
+        return data
     except FileNotFoundError:
-        return default
-    except (ValueError, OSError):
-        # A damaged state file must not block the technician: keep it aside, start clean.
+        return {}
+    except ValueError as e:
+        log.warning("%s is damaged and kept aside: %s", path.name, e)
         try:
             path.replace(path.with_suffix(path.suffix + ".damaged"))
         except OSError:
             pass
-        return default
+        return {}
 
 
 def safe_relative(name: str) -> bool:

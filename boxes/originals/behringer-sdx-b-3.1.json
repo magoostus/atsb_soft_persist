@@ -1,0 +1,31 @@
+{
+  "note": "SHA-256 of the payloads inside the official SD8/SD16 updater, those of the Lattice type. No manufacturer content is stored here.",
+  "name": "Original Behringer",
+  "purpose": "For X32, M32",
+  "manufacturer": "Behringer",
+  "title": "SD8/SD16 Firmware 3.1",
+  "files": [
+    ".zip",
+    ".exe"
+  ],
+  "payloads": {
+    "fpga": {
+      "symbol": "_l_fpgabin",
+      "size": 582690
+    },
+    "controller": {
+      "symbol": "_mcubin",
+      "size": 12288
+    }
+  },
+  "releases": [
+    {
+      "version": "3.1",
+      "controller_version": "03.00",
+      "sha256": {
+        "fpga": "525fe39472c87a5ed405a6d72d3fd4b1d66f45c8c600e4b39f1daeb762a9a115",
+        "controller": "97469902e386762f6c50731cfe65b5e270470cce71198097f4f02d9275efb303"
+      }
+    }
+  ]
+}

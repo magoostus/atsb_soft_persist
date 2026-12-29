@@ -18,10 +18,11 @@ All hardware results come from **one** revision A unit. Unit-to-unit and tempera
 
 | | Revision A | Revision B |
 |---|---|---|
-| OpenStagebox support | yes | **no** |
-| FPGA | Xilinx XC3S1400A, FT256 package, speed grade 4 (**Verified** by JTAG) | Lattice LFE5U-25F (**Inferred**) |
-| USB update mode identifier | VID `0x1397`, PID `0x00D5` (**Verified**) | VID `0x1397`, PID `0x00F5` (**Inferred**) |
-| Units tested | 1 | 0 |
+| OpenStagebox support | yes | **no**. ATSB has test versions: [test list](test-list-rev-b.md) |
+| FPGA | Xilinx XC3S1400A, FT256 package, speed grade 4 (**Verified** by JTAG) | Lattice LFE5U-25F (**Inferred**: from the official update, and seen on a photo of one board) |
+| USB update mode identifier | VID `0x1397`, PID `0x00D5` (**Verified**) | VID `0x1397`, PID `0x00F5`, product string `SD8  03.00` (read on one unit by its owner, [issue 4](https://github.com/riegergogi2001/atsb/issues/4)) |
+| Port A LED in USB update mode | red | red (the same owner) |
+| Units tested | 1 | 0. One was recognised in update mode, never written |
 
 The two revisions need different FPGA images and cannot share one. The SD16 is expected to use the same USB
 identifiers as the SD8 (**Inferred**): the USB product string, not the PID alone, tells them apart.

@@ -1,11 +1,11 @@
 # ATSB for AoIP: firmware for the Behringer SD8
 
 > [!CAUTION]
-> **Never run on a real SD8. Not for live use.** An image is built. Everything below was seen in simulations and in tests on a computer only.
+> **Never run on a real SD8. Not for live use.** Everything below was seen in simulations and in tests on a computer only.
 >
 > 1. **48 V can reach the wrong input.** Which physical input gets it is proven only by measuring a real SD8. OpenStagebox measured input 1; the order of inputs 3 to 6 is
 >    inferred. Do part A of the [test list](../docs/test-list.md) before anything is connected to an input.
-> 2. **Only an SD8 revision A, and only an image with `sd8` in its name.** An SD16 has the same FPGA with the same identifier, and a bare image does not say which stagebox it is
+> 2. **This page is for an SD8 revision A, and only for an image with `sd8` in its name.** [Revision B](../docs/test-list-rev-b.md) has an image of its own, with `sd8-b`. An SD16 has the same FPGA with the same identifier, and a bare image does not say which stagebox it is
 >    for. With the image of the other one no word of the preamp chain is latched.
 > 3. **Any input can put out 48 V.** Connect no ribbon microphone, no line output and no output of the SD8 to an input while you test.
 > 4. **There is no password and no safe mode.** Whoever is on the network can switch on 48 V with a browser, in every position of the OUT switch. It is off at every start and needs a
@@ -14,7 +14,7 @@
 >    does not take it away.
 > 6. **Outputs can jump to full scale** when a clock or a bit goes wrong. No loudspeaker and no earphones during tests.
 
-The [AoIP firmware of the SD16](../../behringer-sd16/aoip/README.md) 0.3.1, compatible with Dante, built for the SD8. Both stageboxes have the same main board, so everything but
+The [AoIP firmware of the SD16](../../behringer-sd16/aoip/README.md) 0.3.4, compatible with Dante, built for the SD8. Both stageboxes have the same main board, so everything but
 the numbers below is the same: two networks, clock, latency, OUT switch, what a controller can set, and the limits.
 
 | | |
@@ -27,9 +27,9 @@ the numbers below is the same: two networks, clock, latency, OUT switch, what a 
 
 | | SD16 | SD8 | Where |
 |---|---|---|---|
-| Preamp chain | 144 bits | 72 bits. A word of any other length switches nothing | `CHAIN` in `rtl/top.v` |
-| Transmit channels, gain, 48 V | 16 | 8. A request for a higher one is refused; the message to the original controller carries zeros for 9 to 16 | `fw/box.h` |
-| Receive channels | 12 | 8 | `fw/box.h` |
+| Preamp chain | 144 bits | 72 bits. A word of any other length switches nothing | `boxes/shared/lineup/sd8.h`, `CHAIN` in `rtl/top.v` |
+| Transmit channels, gain, 48 V | 16 | 8. A request for a higher one is refused; the message to the original controller carries zeros for 9 to 16 | `boxes/shared/lineup/sd8.h` |
+| Receive channels | 12 | 8 | `boxes/shared/lineup/sd8.h` |
 | Balls T13, R13, P12, P13 | AES3 outputs 9 to 12 | not offered: they lead to the ULTRANET sockets, which nobody has measured on an SD8. The balls are left alone, as inputs with a pull-down | `AES_PINS_OFF` in `rtl/top.v` |
 | Web page | 16 inputs, 12 outputs | 8 and 8 | [`web.txt`](web.txt) |
 
@@ -40,13 +40,13 @@ Let the box lead then, or connect the computer with a real network port: over a 
 
 ## What was tested
 
-On commit ebd166b, from which the image is built. What came after it changes comments, documents, tests and build scripts: the same program and gateware.
+With 0.3.1, on commit ebd166b. 0.3.2 has the same gateware and one change in the program, for senders that refuse to change a running stream. 0.3.4 has that gateware too, and changes in the program: [what was tested for them](../../behringer-sd16/aoip/docs/state.md#version-034-long-uptimes-and-port-b-under-a-flood-on-a).
 
 | | |
 |---|---|
 | Software | every quick test with the numbers of the SD8: discovery, requests, flows, settings, web page, gain, 48 V, two networks, clock, damaged datagrams. The packed page, run in a stand-in for a browser: 8 inputs, 8 outputs, and requests for gain and 48 V of 1 to 8 only |
 | Simulated | `test-mcu`, the preamp chain: 72 bits are latched bit for bit, 71, 73 and 144 are not. `test-top`, the gateware at its pins. `test-audio-rx-two`, 8 outputs from two networks. `test-system`, one run of gateware and program together. Audio with 8 inputs and 8 outputs over one network (`test-audio-tx`, `test-audio-rx`): on c308814, whose gateware is the same |
-| Image | built, every check of the build passed, 0.497 ns to spare at 100 MHz, the four balls of the digital outputs unused |
+| Image | that of 0.3.1: built, every check of the build passed, 0.497 ns to spare at 100 MHz, the four balls of the digital outputs unused |
 | **Not run for the SD8** | `test-flood`, `test-setup`, `test-switch`, `test-pull`: questions without end, settings while audio plays, the OUT switch, cables pulled while audio plays, all with gateware and program together. Nor `test-audio-tx-two` |
 | **Not done** | anything on a real SD8 |
 

@@ -58,7 +58,7 @@ typedef struct device {
     uint8_t  position;                   /* of the OUT switch at power-up. Turned later it changes nothing */
     uint8_t  preferred;                  /* we want to lead the clock */
     uint32_t latency_ns;                 /* delay of our outputs chosen in the controller; rx.c plays later if a flow needs it */
-    uint32_t identify_until;             /* the LEDs blink until then, ms; 0: no */
+    uint32_t identify_until;             /* the LEDs blink until then, ms; 0: no. net_turn.h sets it back to 0 */
 } device_t;
 extern device_t dev;
 

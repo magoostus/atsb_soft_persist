@@ -15,6 +15,12 @@ module cut_watch (
     input rd,                                            // `q` is read: outputs and longest start again, the count runs on
     output [31:0] q);                                    // [31:20] outputs that had one, [19:10] longest in steps of 16
                                                          // samples, 1023 at most, [9:0] count, wraps
+                                                         // WIDE_AUDIO (audio.v): [31:16] outputs, [15:6] longest, [5:0] count
+`ifdef WIDE_AUDIO
+`define CW_CHANNELS 16
+`else
+`define CW_CHANNELS 12
+`endif
 
     // Of each output: 0 to 15 zeros in a row; 16 to 21 samples since a loud one, stops at 63; 22 the zeros began soon after it
     (* ram_style = "distributed" *) reg [22:0] past [0:15];
@@ -36,14 +42,18 @@ module cut_watch (
                     {1'b0, loud1 ? 6'd0 : &since ? since : since + 1'b1, 16'd0};
     wire cut = v1 && good1 && !zero1 && p1[22] && run[15:5] != 0 && !(&run);
 
+`ifdef WIDE_AUDIO
+    reg [15:0] outs = 0; reg [9:0] longest = 0; reg [5:0] n = 0;
+`else
     reg [11:0] outs = 0; reg [9:0] longest = 0, n = 0;
+`endif
     wire [9:0] len = run[15:14] != 0 ? 10'h3FF : run[13:4];
     assign q = {outs, longest, n};
     always @(posedge c16) begin
         if (rd) begin outs <= 0; longest <= 0; end
         if (cut) begin
             n <= n + 1'b1;
-            for (i = 0; i < 12; i = i + 1) if (c1 == i) outs[i] <= 1;
+            for (i = 0; i < `CW_CHANNELS; i = i + 1) if (c1 == i) outs[i] <= 1;
             if (rd || len > longest) longest <= len;
         end
     end

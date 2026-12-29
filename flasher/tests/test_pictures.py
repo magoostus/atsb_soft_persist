@@ -16,14 +16,18 @@ from simulated import SimulatedStagebox  # noqa: E402
 from simulated_web import WebBox, WebNetwork  # noqa: E402
 
 SD16 = "boxes/behringer-sd16"
+SD8_AOIP = "boxes/behringer-sd8/aoip/0.3.4-b.json"
 
 
 @pytest.fixture
 def gui(resource_copy, make_services, open_window, usb, factory_file):  # noqa: F811
     """The boxes and firmwares of the repository, with every image inside as in a release. Nothing connected."""
-    manifests = [SD8_MANIFEST, "boxes/behringer-sd8/aoip/0.3.2.json", *(p.relative_to(ROOT.parent).as_posix() for p in sorted((ROOT.parent / SD16).glob("*/*.json")))]
-    for i, manifest in enumerate(manifests):
-        pin_placeholder(resource_copy / manifest, json.loads((ROOT.parent / manifest).read_text("utf-8")), bytes([0x5a + i, 0xa5]) * 128)
+    manifests = {m: json.loads((ROOT.parent / m).read_text("utf-8")) for m in (SD8_MANIFEST, *(p.relative_to(ROOT.parent).as_posix() for p in sorted((ROOT.parent / SD16).glob("*/*.json"))
+                                                                                              if not p.stem.endswith("-b")))}         # revision B is refused in these resources
+    sd8 = json.loads((ROOT.parent / SD8_AOIP).read_text("utf-8"))           # a Test version for the SD8 of revision A, also while the repository has none
+    manifests[SD8_AOIP] = sd8 | {"revisions": ["A"], "format": "xilinx-bit", "backend": "sdx-usb-hid"}
+    for i, (manifest, d) in enumerate(manifests.items()):
+        pin_placeholder(resource_copy / manifest, d, bytes([0x5a + i, 0xa5]) * 128)
     write_index(resource_copy)
     usb.devices.clear()
     return open_window(make_services(root=resource_copy))

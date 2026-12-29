@@ -4,6 +4,8 @@
  * The whole program on the computer (s32_main.c and all that it needs but s32_board.c, s32_hal.c and s32_usb.c), with a board that notes what is done to it and when. What must never
  * change: 48 V off, outputs muted until a stream has settled under a locked clock and while MUTE ALL is held, and the order in which converters and PHYs are released, at the start and when the rate changes.
  *
+ * The registers of the gateware do not answer at first, as while its PLL has not locked: nothing may be written then, and the levels, which cannot be read back, must arrive all the same.
+ *
  * Time passes with each register read or written, 20 us as on the box. usage: test_start [-v] */
 #include "clock.h"
 #include "device.h"
@@ -17,12 +19,18 @@
 #include <assert.h>
 #include <setjmp.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 int s32_main(void);                      /* main() of s32_main.c (Makefile) */
 
 static uint64_t us;
-static uint32_t reg[64], end_ms, link = 1;
+static uint32_t reg[64], end_ms, cable = 1;
+static uint32_t deaf_ms = 560;           /* until then a read gives 0 and a write is lost. The program finds the FPGA at 500 ms */
+static unsigned lost;
+static int deaf(void) { return us < 1000ull * deaf_ms; }
 static jmp_buf over;
 static int verbose, muted = 1;
 static unsigned frames;
@@ -79,6 +87,7 @@ int s32_board_mute_all(void)
     return (t >= KNOCK && t < KNOCK + 5) || (t >= PRESS && t < RELEASE);
 }
 uint32_t s32_board_pins(unsigned port) { return port; }
+uint32_t s32_board_memory(void) { return 0x00300100; }
 void s32_console_putc(char c) { if (verbose) putchar(c); }
 /* Asked once a turn of the main loop: what comes from outside comes here. */
 static int silent;
@@ -96,11 +105,21 @@ int s32_console_getc(void)
     if (ms >= PRESS + 60 && ms < RELEASE) { assert(web_mute_all() && muted); for (unsigned ch = 32; ch < 48; ch++) assert(!level[ch]); }
     if (step == 3 && ms >= 60000) { step++; assert(!web_mute_all()); sg_phantom_set(4, 1); }                     /* the web page, confirmed */
     if (step == 4 && ms >= 65000) { step++; sg_phantom_set(4, 0); }
-    if (step == 5 && ms >= 70000) { step++; silent = 1; }                                /* the sender has gone */
+    if (step == 5 && ms >= 70000) { step++; silent = 1; end_ms = UINT32_MAX; }           /* the sender has gone */
+    if (step == 6 && ms >= 72000) { step++; sg_identify(&dev, ms); }                     /* somebody looks for the box: all LEDs for 10 s */
+    /* Then 27 days in steps of 3 with the loop running between them. The LEDs still say what is there, port A alone and nothing received: no date of the start or of that request seems to be in the future. */
+    enum { DAYS_3 = 3 * 86400000, NOTHING_ON_B = 3 << 2 };
+    static uint32_t next = 83000;
+    if (step >= 7 && ms >= next) {
+        assert(reg[R_LED / 4] == NOTHING_ON_B && !dev.identify_until);
+        if (++step > 7 + 9) end_ms = ms;
+        else { us += DAYS_3 * 1000ull; next = ms + DAYS_3 + 1000; }
+    }
     return -1;
 }
 void s32_board_converters_init(int dbl)
 {
+    if (deaf()) return;
     assert(reg[R_CLKCTL / 4] & S32_CLK_CONV);            /* in reset they hear nothing */
     assert(silence() && !(reg[R_CLKCTL / 4] & S32_CLK_DBL) == !dbl);
     note(CONVERTERS, (uint32_t)dbl);
@@ -125,8 +144,9 @@ uint32_t s32_reg_read(unsigned off)
 {
     us += 20;
     uint32_t hz = reg[R_ST / 4] ? reg[R_ST / 4] : 48000;
+    if (deaf()) return 0;
     switch (off) {
-    case R_STATUS: return link | 6u << 16;
+    case R_STATUS: return cable | 6u << 16;
     case R_RX: case R_TX: return 0;
     case R_ST: return (uint32_t)(us * hz / 1000000);
     case R_RATE: return hz;
@@ -140,6 +160,7 @@ uint32_t s32_reg_read(unsigned off)
 void s32_reg_write(unsigned off, uint32_t v)
 {
     us += 20;
+    if (deaf()) { lost++; return; }
     if (off == R_CLKCTL) {
         assert(!(v & S32_CLK_PHY) || reg[R_MAC_LO / 4]);                 /* no PHY before the gateware knows our address */
         assert(silence() || v == reg[off / 4]);
@@ -155,13 +176,32 @@ void s32_reg_write(unsigned off, uint32_t v)
 void s32_frame_read(uint8_t *buf, unsigned len) { (void)buf; (void)len; assert(!"no frame is there"); }
 void s32_frame_write(const uint8_t *buf, unsigned len) { assert(len >= 42 && len <= 1024 && !memcmp(buf + 6, "\x02\x53\x11\x22\x33\x44", 6)); frames++; }
 
+/* Levels of the inputs after the start: 0 dB, and the lowest trim for 17 to 32 (SG_SAFE_FIRST), which goes with relay step 0. */
+static void levels_right(void) { for (unsigned ch = 0; ch < 32; ch++) assert(level[ch] == (ch < 16 ? SG_LEVEL_0DB : 7734)); }
+
+/* A gateware that answers only when the program has stopped waiting for it: written again as soon as it is there. In a process of its own, because the program has one set of variables. */
+static void late_gateware(void)
+{
+    int how = 0;
+    if (!fork()) {
+        deaf_ms = 2500; end_ms = 5000;
+        if (!setjmp(over)) s32_main();
+        assert(lost > 20 && reg[R_MAC_LO / 4] == 0x22115302u && reg[R_CLKCTL / 4] == (S32_CLK_WCLK | S32_CLK_CONV | S32_CLK_PHY) && muted);
+        levels_right();
+        exit(0);
+    }
+    assert(wait(&how) > 0 && how == 0);
+}
+
 int main(int argc, char **argv)
 {
     enum { WCLK = S32_CLK_WCLK, CONV = S32_CLK_CONV, PHY = S32_CLK_PHY, DBL = S32_CLK_DBL };
     (void)argv; verbose = argc > 1;
+    late_gateware();
     end_ms = 75000;
     if (!setjmp(over)) s32_main();
-    assert(notes[0].what == INIT);
+    assert(notes[0].what == INIT && !lost);
+    levels_right();
     /* 48 V has been on for input 5 alone, when it was asked for, and inputs 17 to 32 are at the lowest step, the others at the next one, 0 dB. */
     for (unsigned i = 0; i < n_notes; i++) assert(notes[i].what != PREAMPS || !notes[i].v || (notes[i].v == 1u << 4 && notes[i].ms >= 60000 && notes[i].ms < 65000));
     assert(notes[find(find(0, PREAMPS, 1u << 4), PREAMPS, 0)].ms < 65010);
@@ -190,9 +230,10 @@ int main(int argc, char **argv)
     assert(clk.locked && net.ip && frames > 100);
     unsigned pressed_ms = notes[pressed].ms, released_ms = notes[released].ms, open_ms = notes[open].ms, conv_ms = notes[set].ms - notes[conv].ms;
     /* After a crash the start waits 3 s with everything safe before it goes on. (The variables of the program are used: only the beginning is looked at.) */
-    us = 0; n_notes = 0; end_ms = 3400; crashed = 1; muted = 1;
+    us = 0; n_notes = 0; end_ms = 3400; deaf_ms = 0; crashed = 1; muted = 1;
     if (!setjmp(over)) s32_main();
     assert(n_notes == 1 && notes[0].what == INIT);
+    printf("start: nothing written before the registers answer, and the levels right even when they answer late\n");
     printf("start: MUTE ALL closes the outputs %u ms after the press, they open %.1f s after the release\n", pressed_ms - PRESS, (released_ms - RELEASE) / 1000.0);
     printf("start: outputs open after %.1f s, 48 V off, converters set up %u ms after their reset, PHYs last\n", open_ms / 1000.0, conv_ms);
     return 0;

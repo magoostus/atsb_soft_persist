@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
-"""Scenario `role` of test_top.py: the unit is the clock master and sends its 16 inputs, another device takes the clock over, then the unit gets it
+"""Scenario `role` of test_top.py: the unit is the clock master and sends 16 channels, another device takes the clock over, then the unit gets it
 back. The streams run again a few ms after each change, while the outputs are still muted: every sample sent must come from the
-converters, in order: a converter frame seated again would cost the inputs a sample."""
+converters, in order: a converter frame seated again would cost the inputs a sample. Channels above the inputs of the box (SD8: 9 to 16)
+are sent silent."""
 import struct
 
 import rates
@@ -37,11 +38,14 @@ def check(got, mac):
         for ch, s in enumerate(chans):
             for j, v in enumerate(s):
                 count += 1
-                if v >> 20 != ch:
+                if ch >= rates.INPUTS:
+                    if v:
+                        wrong.append((ch + 1, date + j, hex(v)))
+                elif v >> rates.TAG != ch:
                     wrong.append((ch + 1, date + j, hex(v)))
                 else:
-                    runs[-1].add((v - date - j) & 0xfffff)
-    res.append(('16 inputs through two changes of the clock role: %d samples, %d that no input gave' % (count, len(wrong)),
+                    runs[-1].add((v - date - j) & rates.COUNT)
+    res.append(('%d inputs through two changes of the clock role: %d samples, %d that no input gave' % (rates.INPUTS, count, len(wrong)),
                 count > 16000 and not wrong, wrong[:3]))
     res.append(('streams started %d times, samples in order in each run' % len(runs), len(runs) >= 2 and all(len(r) == 1 for r in runs), [len(r) for r in runs]))
     for name, ok, detail in res:

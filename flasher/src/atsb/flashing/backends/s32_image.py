@@ -15,6 +15,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 
 from . import s32_packing
+from .lattice_bitstream import bitstream_idcode, record
 from .sdx_protocol import CONTROLLER_PAGE_BASE, FPGA_PAGE_BASE, PAGE
 
 MAGIC, VERSION = b"ATSB-S32", 2
@@ -45,19 +46,6 @@ class Part:
     def blocks(self) -> Iterator[tuple[int, bytes]]:
         """(block number, 2048 bytes) in the order of sending."""
         return ((self.first + i // PAGE, self.data[i:i + PAGE]) for i in range(0, len(self.data), PAGE))
-
-
-def bitstream_idcode(bit: bytes) -> int | None:
-    """The FPGA a Lattice bitstream is made for, None if it is none."""
-    start = bit.find(b"\xff\xff\xbd\xb3", 0, 0x400)
-    at = bit.find(b"\xe2\0\0\0", start, start + 0x40) if start >= 0 else -1
-    return struct.unpack_from(">I", bit, at + 4)[0] if 0 <= at <= len(bit) - 8 else None
-
-
-def record(bit: bytes) -> bytes:
-    """A bitstream as the FPGA finds it in the external flash: its length, itself, and 0xFF up to a whole block."""
-    data = struct.pack(">I", len(bit)) + bit
-    return data + b"\xff" * (-len(data) % PAGE)
 
 
 def behind(part: Part) -> int:

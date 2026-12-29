@@ -8,20 +8,28 @@
  *
  *  - sg_id_ionic: Waves IONIC 16 (vendor 21, device 0), driven by the module LV1 already has. The only
  *    identity that shows the 16 inputs;
+ *  - sg_id_stagegrid: DSPro StageGrid 4000 v2 (vendor 19, device 2), for a box with 32 inputs: an IONIC has 16. What of it is known and what assumed:
+ *    boxes/midas-dl32/soundgrid/README.md;
  *  - sg_id_d: DiGiGrid D, values of a real D recorded by WavesProtocol; reference of the tests, test image only
  *    (make fw IDENTITY=D).
  *
- * The normal image contains sg_id_ionic only. The tables stay in ROM (const).
+ * The normal image contains one only, SG_IDENTITY. The tables stay in ROM (const).
  */
 #ifndef IDENTITY_H
 #define IDENTITY_H
+#include "box.h"
 #include <stdint.h>
 
-enum { TUN_NONE = 0, TUN_IONIC = 1 };
+enum { TUN_NONE = 0, TUN_IONIC = 1, TUN_STAGEGRID = 2 };
 
+#if BOX_WIDE                             /* outputs: 16 XLR */
+#define SG_NXLR           16
+#define SG_NOUT           16
+#else
 /* Outputs: XLR 1 to 8, then the four channels of the two AES3 pairs on the ULTRANET sockets. */
 #define SG_NXLR           8
 #define SG_NOUT           12
+#endif
 
 struct sg_identity {
     char name[12];               /* presence name (name_len characters, without a final zero) */
@@ -41,13 +49,19 @@ struct sg_identity {
     uint8_t prop_default;        /* an unknown property read without data is u32 prop_value */
     uint8_t prop_echo;           /* an unknown block (register access) is returned as it is */
     uint8_t prop_gateway;        /* identifier = gateway, flags = sub-command, nothing stored */
-    uint8_t tunnel;              /* TUN_IONIC: 0x45 and 0x46 */
+    uint8_t tunnel;              /* TUN_IONIC: 0x45 and 0x46; TUN_STAGEGRID: 59 and 60 (sg_stagegrid.h) */
     uint8_t mac_mode;            /* byte 2 of the MAC address in safe mode, one less than in normal mode (0: fixed address, sg_id_d) */
     uint8_t hw_limits;           /* 1: stream.get_caps and the results of set_config state the limits
                                     of the audio block (SG_MAX_TX, SG_MAX_RX, sg.h); 0: values of the D */
 };
 
 extern const struct sg_identity sg_id_ionic, sg_id_d;
+#if BOX_WIDE
+extern const struct sg_identity sg_id_stagegrid;
+#define SG_IDENTITY       sg_id_stagegrid
+#else
+#define SG_IDENTITY       sg_id_ionic
+#endif
 
 #define ID_D_MAC          { 0x00, 0x1c, 0xd1, 0xfd, 0x00, 0x01 }
 

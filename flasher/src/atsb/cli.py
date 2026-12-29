@@ -3,17 +3,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import os
 import sys
 from pathlib import Path
 
 from . import APP_NAME, __version__, cli_firmware_files, cli_updates
 from .core.errors import ManagerError
 from .diagnostics import log, report
-from .operations.base import Event, Job, Outcome
-from .operations.firmware import DOWNGRADE, OPERATIONS, POWER, SAFE_AUDIO, UNPROVEN, WAY_BACK, RestoreFactory
+from .operations.base import Event, Job, Outcome, Result
+from .operations.firmware import DOWNGRADE, LARGER, OPERATIONS, POWER, SAFE_AUDIO, UNPROVEN, WAY_BACK, RestoreFactory
 from .operations.services import Services
 from .packages.levels import SIMULATED, WORD
 from .packages.manifest import same_content
+from .platform import system
 from .platform.paths import DataPaths
 
 # The statements that --yes accepts: those of every write. The others say that this write is special, so each has its own option:
@@ -42,6 +45,7 @@ def parser() -> argparse.ArgumentParser:
         else:
             p.add_argument("--accept-way-back", action="store_true",
                            help="with --yes: also write to a box on which nobody has put the original firmware back yet")
+            p.add_argument("--accept-larger", action="store_true", help="with --yes: also write an image larger than any that such a box has had")
             p.add_argument("--accept-downgrade", action="store_true", help="with --yes: also write an older version")
             p.add_argument("--package", metavar="ID", help="firmware to install, an id from “status”. Default: the main one")
     sub.add_parser("terms", help="the disclaimer, with its version")
@@ -68,6 +72,38 @@ def _print_error(e: ManagerError) -> None:
     print(f"\n{e.title} ({e.code})\n{e.what}\n{e.modified}\n{e.next_steps}", file=sys.stderr)
     if e.detail:
         print(f"Technical detail: {e.detail}", file=sys.stderr)
+
+
+def _settle(out) -> None:
+    """Send now what `out` still holds. If nobody takes it any more it goes nowhere: Python would try again at its end, and end with code 120."""
+    try:
+        if out:
+            out.flush()
+    except OSError:
+        with open(os.devnull, "wb") as nowhere:
+            os.dup2(nowhere.fileno(), out.fileno())
+
+
+def _print_result(r: Result) -> None:
+    """How a write ended, on the outputs that are still there. One that went away during the write (| head, a closed terminal) changes nothing
+    of what the stagebox is by now, so it does not change the exit code either."""
+    try:
+        print(flush=True)
+    except OSError:                 # said all the same, on the other one
+        _settle(sys.stdout)
+        sys.stdout = sys.stderr
+    try:
+        print(f"{r.headline} [{r.outcome.word}]")
+        for c in r.components:
+            print(f"  {c.name}: {c.detail}")
+            if c.error:
+                _print_error(c.error)
+        for i, step in enumerate(r.next_steps, 1):
+            print(f"  {i}. {step}")
+    except OSError:
+        logging.warning("both outputs are gone: the result stands only here")
+    _settle(sys.stdout)
+    _settle(sys.stderr)
 
 
 def _package(s: Services, wanted: str | None):
@@ -101,7 +137,7 @@ def _operation(s: Services, a) -> int:
     for ack in plan.acknowledgements:
         print(f"\n{ack.text}")
     if a.yes:
-        extra = {x for x in (UNPROVEN, WAY_BACK, DOWNGRADE) if getattr(a, f"accept_{x.replace('-', '_')}", False)}
+        extra = {x for x in (UNPROVEN, WAY_BACK, LARGER, DOWNGRADE) if getattr(a, f"accept_{x.replace('-', '_')}", False)}
         if missing := [x.id for x in plan.acknowledgements if x.id not in BY_YES | extra]:
             raise ManagerError("ACKNOWLEDGEMENT_MISSING", ", ".join(missing), what="--yes does not accept every statement above.",
                                next_steps=f"If you accept them, add {' '.join(f'--accept-{x}' for x in missing)}.")
@@ -119,14 +155,10 @@ def _operation(s: Services, a) -> int:
             print(f"  {e.stage}" + (f" {e.done}/{e.total}" if e.total else ""), flush=True)
             last[0] = e.stage
 
-    r = op.run(Job(show), {x.id for x in plan.acknowledgements})
-    print(f"\n{r.headline} [{r.outcome.word}]")
-    for c in r.components:
-        print(f"  {c.name}: {c.detail}")
-        if c.error:
-            _print_error(c.error)
-    for i, step in enumerate(r.next_steps, 1):
-        print(f"  {i}. {step}")
+    print("\nThe write cannot be stopped from here, also not with Ctrl+C.")
+    with system.unstoppable():
+        r = op.run(Job(show), {x.id for x in plan.acknowledgements})
+    _print_result(r)
     return EXIT[r.outcome]
 
 

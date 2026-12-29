@@ -19,7 +19,7 @@ sys.path.insert(0, str(SD16))
 from net_bench import *  # noqa: E402,F403
 sys.path.insert(0, str(Path(__file__).parent))
 import version  # noqa: E402
-from box import ANALOGUE, GATE_INPUTS, INPUTS, NAME, OUTPUTS  # noqa: E402
+from box import BOX, ANALOGUE, GATE_INPUTS, INPUTS, NAME, OUTPUTS, SAFE_FIRST, SWITCH  # noqa: E402
 
 V, STAMP = version.version(), version.stamp(Path(EXE).parent / 'build.h')
 BUILD = version.build_text(Path(EXE).parent / 'build.h')
@@ -60,12 +60,13 @@ def test_page():
     assert code == 200 and h['Content-Encoding'] == 'gzip' and h['X-Frame-Options'] == 'DENY' and page.startswith(b'<!doctype html>')
     # The label of the firmware comes from the unit (fw/version.h), the page does not spell it.
     assert b'http:' not in page and b'https:' not in page and b'POST' not in page and b'Dante' not in page
-    assert all(x in page for x in (b"'/s'", b"'/d'", b"'/e'", b"method:'PUT'", b'<title>%b</title>' % NAME.encode(), b'S32 AoIP port contributors' if NAME == 'S32' else b'%b port: Rieger Gerg&#337;' % NAME.encode()))
+    assert all(x in page for x in (b"'/s'", b"'/d'", b"'/e'", b"method:'PUT'", b'<title>%b</title>' % NAME.encode(), b'S32 AoIP port contributors' if BOX == 's32' else b'%b port: Rieger Gerg&#337;' % NAME.encode()))
     # The names of other units are never put in as HTML. Our own name is: device_init() makes it of hexadecimal digits.
     assert b'append(x)' in page and not re.search(rb'innerHTML[^;]*from', page)
     # Nothing of another box: no other name, no sockets of digital outputs where there are none.
-    assert not any(other in page for other in (b'SD16', b'SD8', b'S32') if other != NAME.encode()) and (b'if(n>23)break;' in page) == (NAME == 'SD8') and (b'S.muteall&&' in page) == (NAME == 'S32')
-    assert b'n<%d;' % (GATE_INPUTS + (OUTPUTS if OUTPUTS > 8 else 12)) in page and b'n<%d?' % GATE_INPUTS in page
+    assert not any(other in page for other in (b'SD16', b'SD8', b'S32', b'S16', b'DL32', b'DL16', b'DL8') if other != NAME.encode()) and (b'if(n>23)break;' in page) == (INPUTS == 8) and (b'S.muteall&&' in page) == (BOX == 's32')
+    assert b'n<%d;' % (GATE_INPUTS + (12 if NAME == 'SD8' else OUTPUTS)) in page and b'n<%d?' % GATE_INPUTS in page
+    assert (b"'Switch'" in page) == (b"'Switch gives'" in page) == SWITCH, 'the OUT switch of a box that has none'
     # Nothing of the SoundGrid firmware of the same box.
     assert not any(x in page for x in (b'LV1', b'lv1', b'Events', b'S.silence'))
     for i, path in enumerate((b'/x', b'/ss', b'/S', b'/index.html', b'/?', b'*', b'')):
@@ -78,7 +79,7 @@ def test_after_start():
     u = Unit()
     assert u.does()[0] == 0
     s = u.send(b'GET /s')[1]
-    assert s['p48'] == [0] * INPUTS and s['gain'] == ([0] * 16 + [-3] * 16)[:INPUTS] and s['ref'] == [24] * ANALOGUE and s['locked'] == 0 and 'safe' not in s
+    assert s['p48'] == [0] * INPUTS and s['gain'] == [0] * SAFE_FIRST + [-3] * (INPUTS - SAFE_FIRST) and s['ref'] == [24] * ANALOGUE and s['locked'] == 0 and 'safe' not in s
     assert (s['firmware'], s['label'], s['rate']) == (BUILD, V['LABEL'], 48000) and STAMP == version.sources(), 'fw/version.h'
     assert u.does()[:2] == (0, 0), 'looking changes nothing'
     u.close()
@@ -101,7 +102,7 @@ def test_state():
     for ch in range(first + 4):
         u.ask('P %d %d' % (ch, (1 << 22 >> ch % 12) + 1))
     u.ask('P %d 8388608' % (first + 7))
-    if NAME != 'S32':                                    # channel 24 is an input there; an SD8 has no digital outputs and must not show them
+    if INPUTS != 32:                                     # channel 24 is an input there; an SD8 has no digital outputs and must not show them
         u.ask('P 24 8388608'), u.ask('P 27 4194305')     # the digital outputs, 9 and 12
     u.seconds(1)
     level = (s := u.send(b'GET /s')[1])['in'] + s['out']
@@ -111,7 +112,7 @@ def test_state():
     assert s['aes'][:3] == [0, -94, -94] and -8 <= s['aes'][3] <= -5 if OUTPUTS > ANALOGUE else s['aes'] == [], s
     u.set(identify=u.ms + 10000)
     assert u.send(b'GET /s')[1]['identify'] == 1
-    if NAME == 'S32':                                    # the button MUTE ALL; no other box has the field
+    if BOX == 's32':                                    # the button MUTE ALL; no other box has the field
         assert s['muteall'] == 0 and u.ask('N 1') is not False and u.send(b'GET /s')[1]['muteall'] == 1
     else:
         assert 'muteall' not in s
@@ -193,7 +194,7 @@ def test_lengths():
     for n in range(8):
         u.ask('W %d ffffffff' % n)
     # An input has 9 bytes of the state, an output 4, and 7 more if it is analogue or 4 if it is digital; a source of the details has 37.
-    state = 502 - 9 * (16 - INPUTS) - 4 * (12 - OUTPUTS) + 7 * (ANALOGUE - 8) - (0 if OUTPUTS > ANALOGUE else 15) + (12 if NAME == 'S32' else 0) + len(BUILD) + len(V['LABEL'])
+    state = 502 - 9 * (16 - INPUTS) - 4 * (12 - OUTPUTS) + 7 * (ANALOGUE - 8) - (0 if OUTPUTS > ANALOGUE else 15) + (12 if BOX == 's32' else 0) + len(BUILD) + len(V['LABEL'])
     details = 1041 - 37 * (12 - OUTPUTS) + len(V['LABEL']) + len(V['VERSION']) + len(STAMP[0]) + len(STAMP[1])
     assert details <= 9999, 'web.c says a length in four digits'
     for name in ('N' * 31, 'x'):                         # the length does not depend on the name of the unit
@@ -266,6 +267,28 @@ def test_fixed_address():
     u.ask('G 0 0 0')
     first = [f for _ in range(6) for f in u.tick(500)]
     assert first and first[0].proto == 17 and first[0].src == bytes(4), 'a DHCP server is looked for again'
+    u.close()
+
+
+def test_address_after_weeks():
+    """Up for 30 days, when a date from the start is more than 2^31 ms old. The address that was fixed all that time is given back, and the first cable ever comes into B: both ask for one at once, and
+    without a server take their own."""
+    u = Unit()
+    u.ask('G %s %s %s' % (as_word('198.18.9.9'), as_word('255.255.0.0'), as_word('0.0.0.0')))
+    u.tick(1)
+    for _ in range(300):
+        u.tick(8640000)                                      # in steps, as time goes by
+    assert u.ms > 2 ** 31
+    u.ask('G 0 0 0')
+
+    def finds(own):
+        asked = [s for s, f in u.seconds(20) if f.type == b'\x08\0' and f.src == bytes(4)]
+        assert asked and asked[0] <= 2, 'a DHCP server is looked for at once'
+        assert u.ip() == own
+    finds(bytes((169, 254, US[4], US[5])))
+    own = bytes((172, 31, US[4], US[5]))
+    with on_b(u, own):
+        finds(own)
     u.close()
 
 
@@ -473,15 +496,15 @@ def test_not_released():
         u.close()
 
 
-# What the files of the sd16 target take for granted, for a box with 8 or 32 inputs: the last one there is, the first that is not.
-OTHERS = {'SD16': {}, 'S32': {
-    'test_net.py': (("b'SD16'", "b'S32'"),),
+# What the files of the sd16 target take for granted, for a box with another name, or with 8 or 32 inputs: the last one there is, the first that is not.
+OTHERS = {16: {}, 32: {
     'test_web_api.py': (('/48v/17/on', '/48v/33/on'), ('/gain/17/0', '/gain/33/0'), ('[0] * 16', '[0] * 32'))},
-    'SD8': {
-    'test_net.py': (("b'SD16'", "b'SD8'"),),
+    8: {
     'test_web_api.py': (("/gain/16/-3', 'gain', 15,", "/gain/8/-3', 'gain', 7,"), ("/48v/16/on?confirm=yes', 'p48', 15,", "/48v/8/on?confirm=yes', 'p48', 7,"),
                         ("/48v/16/off', 'p48', 15,", "/48v/8/off', 'p48', 7,"), ('gains[15] == 0', 'gains[7] == 0'), ('/48v/17/on', '/48v/9/on'), ('/gain/17/0', '/gain/9/0'),
-                        ('/gain/9/down', '/gain/8/down'), ('[0] * 16', '[0] * 8'))}}[NAME]
+                        ('/gain/9/down', '/gain/8/down'), ('[0] * 16', '[0] * 8'))}}[INPUTS]
+if NAME != 'SD16':
+    OTHERS['test_net.py'] = (("b'SD16'", f"b'{NAME}'"),)
 
 
 def reused(name, tests, changes=()):

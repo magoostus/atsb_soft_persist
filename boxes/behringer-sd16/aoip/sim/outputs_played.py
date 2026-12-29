@@ -4,7 +4,7 @@ as a receiver finds them on the wires (aes.txt, read by aes3.py of the sd16 targ
 (time in ns, sample), a sample signed."""
 import sys
 
-from box import OUTPUTS
+from box import ANALOGUE, DIGITAL
 from cosim import SD16
 
 sys.path.insert(0, str(SD16 / 'tests' / 'sim'))
@@ -18,16 +18,16 @@ def signed(v):
 
 
 def analogue(folder):
-    """Outputs 1 to 8."""
+    """Those with an XLR."""
     lines = [[int(x) for x in line.split()] for line in open(folder / 'dac.txt')]
-    return [[(line[-1], line[1 + out]) for line in lines] for out in range(8)]
+    return [[(line[-1], line[1 + out]) for line in lines] for out in range(ANALOGUE)]
 
 
 def digital(folder):
     """Outputs 9 to 12, and for each pair the rates that its channel status says, one for each block with its time. The pulses are measured in
     cycles of the PLL: so a fault of the stream is seen also while the rate changes, and the time of a frame is looked up. None where the box
     does not offer them."""
-    if OUTPUTS == 8:
+    if not DIGITAL:
         return [], []
     cycles, mirrored = aes3.wires(folder / 'aes.txt', 5)
     assert mirrored, 'the two wires of a digital output are not opposite'

@@ -165,7 +165,9 @@ module s32_regs #(
 
     always @(posedge clk16) begin
         if (!resetn16) begin
-            req_seen <= 0; wr_seen <= 0; end_seen <= 0; busy <= 0; ack_tgl <= 0;
+            // The SPI front end is not in this reset: what it does meanwhile is passed over, not left for later. A transfer that was still due after the reset kept the bridge one step
+            // behind for good, each value going into the register of the write before (seen on a box: docs/bring-up.md, section 3.2; the reason found by Eq-Libre, public issue 3 of ATSB).
+            req_seen <= req_s[1]; wr_seen <= wr_s[1]; end_seen <= end_s[1]; busy <= 0; ack_tgl <= req_s[1];
             burst_lat <= 0; wr_active <= 0; end_wait <= 0;
             rd_data_hold <= 0; addr_lat <= 0; rw_lat <= 0; rd_cnt <= 0;
             rate <= 18'd48000; trim <= 0; clkctl <= 5'b0; mcu_run <= 0;

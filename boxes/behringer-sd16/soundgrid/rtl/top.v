@@ -22,6 +22,41 @@
 // Outputs 9 to 12 are two AES3 pairs on the balls that lead to the ULTRANET sockets. AES_PINS_OFF (macro, set by AES_PINS=0 of the
 // build script) leaves out those four pads and nothing else: the balls are then inputs with a pull-down, like every unused one.
 // A macro and not a parameter, because a port that exists is never an unused ball.
+// MCU_PLL: what register 0x0B holds while the controller talks to the PLL, 0 on the SD8 and SD16. MAIL_LOCKED: of a message to the controller only the two words of its head get into the
+// mailbox, those with gain and 48 V are always 0: for a board that must never ask for them, whatever the program does.
+// NO_JTAG: nothing for a JTAG adapter, on a board whose gateware leaves no room for it. FEW_BLOCK_RAMS: soc.v, rtl/audio/audio.v.
+// WIDE_AUDIO: a box with 32 inputs and 16 outputs (DL32), rtl/audio/audio.v. The inputs come on four lines, the outputs leave on two, and the converter link is that of the S32
+// (boxes/behringer-s32/s32flex-plus/aoip/rtl/adda_s32.v), whose converter board it has. DAC_SINGLE: the converters on those two lines have been set up for 44.1 and 48 kHz by the
+// original controller, and no line of the FPGA reaches their registers: at 88.2 and 96 kHz they get zeros (adda_s32.v).
+// NO_SWITCH: the box has no OUT switch, and what its controller puts into the two bits of register 0x0E that say its position on an SD16 locks nothing.
+// KSZ_PHYS: two KSZ8081 at the addresses 0 and 3, as on the S32, whose two files take the place of mdio_poll.v (s32_mdio_init.v says why the first one writes). FAULT_MUTES: mcu_bus.v.
+`ifdef NO_SWITCH
+`define ON_17_24 1'b0
+`else
+`define ON_17_24 r0e[15]
+`endif
+`ifdef KSZ_PHYS
+`define SPEED_AT 0
+`else
+`define SPEED_AT 2
+`endif
+`ifdef WIDE_AUDIO
+`define TP_ADC 767
+`define TP_FAR 191
+`define TP_AUD 6
+`else
+`define TP_ADC 383
+`define TP_FAR 95
+`define TP_AUD 4
+`endif
+`ifndef MCU_PLL
+`define MCU_PLL 3'd0
+`endif
+`ifdef MAIL_LOCKED
+`define MCU_MAIL (mb_a < 4'd2 ? mb_wd : 32'd0)
+`else
+`define MCU_MAIL mb_wd
+`endif
 module top #(
     parameter RXPHASE = 1,               // sampling instant of the reception at power-up, of both ports: rtl/eth/rmii_in.v
     parameter PORTW = 26,                // times of the choice of the port, see rtl/eth/port_select.v
@@ -49,6 +84,20 @@ module top #(
 `ifndef AES_PINS_OFF
     // ULTRANET sockets: pair A carries outputs 9 and 10, pair B 11 and 12 (rtl/audio/aes3_tx.v)
     , output aes_a_p, output aes_a_n, output aes_b_p, output aes_b_n
+`endif
+`ifdef DAC_CARD
+    // the converters of the outputs on a board of their own, with clocks and a reset of their own: bit 27 of register 0x0E, as bit 28 for the others
+    , output dac_mclk, output dac_bclk, output dac_fsync, output dac_rst_n
+`endif
+`ifdef WIDE_AUDIO
+    , input adc_d2, input adc_d3, output dac_d1              // inputs 17 to 24 and 25 to 32, outputs 9 to 16
+`endif
+`ifdef SMI_OFF
+    , input smi_off                      // 1: MDC and MDIO stay at 0, as in the original of a board with such a line
+`endif
+`ifdef STEREO_LINES
+    // stereo converters at the outputs, two channels a line (boxes/shared/audio/stereo_out.v)
+    , output st_mclk, output st_bclk, output st_lrck, output [`STEREO_LINES-1:0] st_d
 `endif
 `ifdef SIM
     , input sim_clk100, input sim_clk16, output [1023:0] sim_dbg,
@@ -164,9 +213,15 @@ module top #(
     wire [1:0] q_txd, a_txd;
     // The outputs change when tgl is 1, so on the falling edge of the RMII clock: 10 ns of set-up and 10 ns of
     // hold on the PHY side.
+`ifdef FEW_BLOCK_RAMS
+    wire [8:0] tx_at; wire [31:0] tx_word;               // the frame lies in the RAM of the processor
+`endif
     eth_txq txq (.cclk(clk16), .we(tx_we), .waddr(tx_addr), .wdata(tx_data),
                  .send(tx_send), .len(tx_len), .stamp(tx_stamp), .busy(tx_busy), .mt(mtx), .mtt(mtt),
                  .clk(clk), .en(tgl), .hold(a_hold), .idle(q_idle),
+`ifdef FEW_BLOCK_RAMS
+                 .raddr(tx_at), .rdata(tx_word),
+`endif
                  .txen(q_txen), .txd(q_txd), .n_sent(n_sent));
     // The audio packets leave through the same port: the audio transmitter holds the queue of the processor, waits
     // until it is free, then sends. Only one of the two sources speaks at a time.
@@ -191,10 +246,37 @@ module top #(
     wire [255:0] regs;
     wire [7:0] rounds;
     wire [1:0] phy_link;
+`ifdef KSZ_PHYS
+    wire smi_set, set_mdc, set_mdo, set_mdoe, ask_mdc, ask_mdo, ask_mdoe;
+`ifdef SIM
+    mdio_init #(.WAIT_CYCLES(2000)) mi (
+`else
+    mdio_init mi (
+`endif
+        .clk(clk), .run(n_phyrst), .done(smi_set), .mdc(set_mdc), .mdo(set_mdo), .mdoe(set_mdoe));
+    mdio_poll #(.PHY0_ADDR(5'd0), .PHY1_ADDR(5'd3)) mp (.clk(clk), .enable(smi_set), .mdc(ask_mdc), .mdo(ask_mdo), .mdoe(ask_mdoe), .mdi(mdi),
+                  .regs(regs), .rounds(rounds), .link(phy_link));
+    assign phymdc = smi_set ? ask_mdc : set_mdc, mdo = smi_set ? ask_mdo : set_mdo, mdoe = smi_set ? ask_mdoe : set_mdoe;
     assign phymdio = mdoe ? mdo : 1'bz;
     assign mdi = phymdio;
-    mdio_poll mp (.clk(clk), .mdc(phymdc), .mdo(mdo), .mdoe(mdoe), .mdi(mdi),
-                  .regs(regs), .rounds(rounds), .link(phy_link));
+`else
+`ifdef SMI_OFF
+    // Then nobody can ask the PHYs for their link: both cables count as plugged in.
+    wire mdc_o; wire [1:0] smi_link;
+    assign phymdc = mdc_o & ~smi_off;
+    assign phy_link = smi_link | {2{smi_off}};
+    assign phymdio = smi_off ? 1'b0 : mdoe ? mdo : 1'bz;
+`define SMI_MDC mdc_o
+`define SMI_LINK smi_link
+`else
+    assign phymdio = mdoe ? mdo : 1'bz;
+`define SMI_MDC phymdc
+`define SMI_LINK phy_link
+`endif
+    assign mdi = phymdio;
+    mdio_poll mp (.clk(clk), .mdc(`SMI_MDC), .mdo(mdo), .mdoe(mdoe), .mdi(mdi),
+                  .regs(regs), .rounds(rounds), .link(`SMI_LINK));
+`endif
 
     // Link of each port, brought to 16 MHz.
     reg [1:0] lk0 = 0, lk1 = 0;
@@ -202,12 +284,12 @@ module top #(
     wire link0 = lk0[1], link1 = lk1[1];
     // Speed of each port, bits 4:2 of register 31, for the web page only: it stands still while there is a link.
     reg [5:0] speed = 0;
-    always @(posedge clk16) speed <= {regs[16*15 + 2 +: 3], regs[16*7 + 2 +: 3]};
+    always @(posedge clk16) speed <= {regs[16*15 + `SPEED_AT +: 3], regs[16*7 + `SPEED_AT +: 3]};
     assign link = {link1, link0};
 
     // ---------------------------------------------------------------- MCU bus
     wire [127:0] cdbg;                                   // state words of the firmware
-    wire [383:0] adc_v;                                  // 16 inputs
+    wire [`TP_ADC:0] adc_v;                              // 16 inputs, or 32
     wire [191:0] aud_dac;
     wire adc_new;
     wire [15:0] adda_frames;
@@ -260,10 +342,10 @@ module top #(
     reg pre_lock = 0;
     reg [LOCKW:0] safe_t = 0;
     always @(posedge clk16) begin
-        safe_t <= (pre_ok & r0e[15]) ? safe_t + 1'b1 : {(LOCKW+1){1'b0}};
+        safe_t <= (pre_ok & `ON_17_24) ? safe_t + 1'b1 : {(LOCKW+1){1'b0}};
         if (safe_t[LOCKW]) pre_lock <= 1;
     end
-    wire pre_en = pre_ok & ~r0e[15] & ~pre_lock & (NO_PREAMPS == 0);
+    wire pre_en = pre_ok & ~`ON_17_24 & ~pre_lock & (NO_PREAMPS == 0);
     wire run = (mcu_run & adda_alive) | j0[17];
     mcu_bus #(.CHAIN(CHAIN)) mb (.clk(clk16), .sck(spi_clk), .sel0_n(sel0_n), .sel1_n(sel1_n), .mosi(spi_mosi),
                 .miso(miso), .miso_oe(miso_oe), .run(run), .link(link_used),
@@ -272,7 +354,7 @@ module top #(
                 .last_rval(last_rval), .wcount(wcount), .rcount(rcount), .nframes(nframes),
                 .nbad(nbad), .nspi(nspi), .minlo(), .minhi(), .fptr(), .wptr(), .sptr(),
                 .fra(7'd0), .frd(), .wra(6'd0), .wrd(), .sra(8'd0), .srd(),
-                .mb_we(mb_we), .mb_a(mb_a), .mb_wd(mb_wd), .mb_go(mb_go),
+                .mb_we(mb_we), .mb_a(mb_a), .mb_wd(`MCU_MAIL), .mb_go(mb_go),
                 .mb_full(mb_full), .mb_acks(mb_acks), .mb_reads(mb_reads), .pre_ok(pre_en), .restart(~resetn), .ada_busy(ds_act), .rp_busy(rp_busy), .slat(slat), .nlat(nlat), .chain_len(chain_len),
                 .rp_act(rp_act), .rp_sclk(rp_sclk), .rp_sdo(rp_sdo));
     assign spi_miso = miso_oe ? miso : 1'bz;
@@ -281,7 +363,7 @@ module top #(
     // Configuration port: when the MCU talks on its peripheral bus (SEL1) with register 0x0B at 0, it is talking to
     // the PLL. Its lines are then connected to the PLL as they are; outside a selection, clock and data stay at 0
     // (the PLL does not see the traffic of the register bus).
-    wire pll_sel = ~sel1_n & (r0b[2:0] == 3'd0);
+    wire pll_sel = ~sel1_n & (r0b[2:0] == `MCU_PLL);
     assign pll_cs_n = ~pll_sel;
     assign pll_sck = pll_sel & spi_clk;
     assign pll_din = pll_sel & spi_mosi;
@@ -307,6 +389,11 @@ module top #(
     assign ada_slat = slat_q;
     assign ada_soen_n = soen_q;
     assign adda_rst_n = arst_q;
+`ifdef DAC_CARD
+    reg drst_q = 0;
+    always @(posedge clk16) drst_q <= r0e[27];
+    assign dac_rst_n = drst_q;
+`endif
 
     wire wclk, pll_clk;
     wire [23:0] trim;
@@ -357,7 +444,7 @@ module top #(
 `endif
     reg [1:0] aes_m1 = 0, aes_m2 = 0;                    // the lines of the digital outputs, see below
     wire tick, aud_we, aud_re;
-    wire [4:0] aud_a;
+    wire [`TP_AUD:0] aud_a;
     wire [31:0] aud_wd, aud_rd, spare;
     wire spare_rd;
     wire trap;
@@ -367,6 +454,9 @@ module top #(
              .rx_avail(rx_avail), .rx_len(rx_len), .rx_ts(rx_ts),
              .rx_addr(rx_addr), .rx_data(rx_data), .rx_pop(rx_pop),
              .tx_we(tx_we), .tx_addr(tx_addr), .tx_data(tx_data),
+`ifdef FEW_BLOCK_RAMS
+             .tx_clk(clk), .tx_ra(tx_at), .tx_q(tx_word),
+`endif
              .tx_send(tx_send), .tx_len(tx_len), .tx_stamp(tx_stamp), .tx_busy(tx_busy),
              .mac(mac), .st(st), .link({link_used, use_b, link}), .speed(speed), .aes_state({aes_m2, aes_pins}), .counters({n_lost, n_good}),
              .wclk(wclk), .trim(trim), .clkctl(clkctl), .pll_mon(pll_m),
@@ -390,14 +480,38 @@ module top #(
         if (adc_new) sq <= (sq == 6'd47) ? 6'd0 : sq + 1'b1;
     end
     wire [23:0] sqv = (sq < 6'd24) ? 24'h0CCCCC : 24'hF33334;
+`ifdef WIDE_AUDIO
+    wire [`TP_FAR:0] aud_aes;                            // outputs 9 and up
+    wire [383:0] dac_v = j0[12] ? adc_v[383:0] : j0[13] ? {16{sqv}} : {aud_aes, aud_dac};
+    // The frame clock is one bit long, as in the original image of the DL32, whose controller sets the converters up.
+    adda #(.FS_CELLS(1), .FS_EARLY(1), .ADC_FINDS_SPEED(1)) ad (.aclk(pll_clk), .dbl(clkctl[2]), .cfg({j0[7:4], 1'b1, j0[2:0]} ^ {5'b0, adc_cap, 1'b0}), .mclk(mclk), .bclk(bclk), .fs(fsync), .dout(dac_d0), .dout1(dac_d1),
+             .din(adc_d0), .din1(adc_d1), .din2(adc_d2), .din3(adc_d3), .c16(clk16), .hold(aud_busy), .adc(adc_v), .adc_new(adc_new), .dac(dac_v),
+             .dac_upd(j0[12] | j0[13] ? adc_new_d : tick_d), .seat_t(adda_seat), .mute(~run & ~j0[12] & ~j0[13]), .dac_cell(dac_cell), .spare_n(adc_spare), .frames(adda_frames)
+`ifdef DAC_CARD
+             , .mclk2(dac_mclk), .bclk2(dac_bclk), .fs2(dac_fsync)
+`endif
+             );
+`else
     wire [191:0] dac_v = j0[12] ? adc_v[191:0] : j0[13] ? {8{sqv}} : aud_dac;
     adda ad (.aclk(pll_clk), .dbl(clkctl[2]), .cfg(j0[7:0]), .cap(adc_cap), .mclk(mclk), .bclk(bclk), .fs(fsync), .dout(dac_d0),
              .din(adc_d0), .din1(adc_d1), .c16(clk16), .hold(aud_busy), .adc(adc_v), .adc_new(adc_new), .dac(dac_v),
              .dac_upd(j0[12] ? adc_new_d : j0[13] ? adc_new_d : tick_d), .frames(adda_frames),
              // Muted: "normal operation" withdrawn, and neither the loop nor the test signal of JTAG.
-             .seat_t(adda_seat), .mute(~run & ~j0[12] & ~j0[13]), .dac_cell(dac_cell), .spare_n(adc_spare));
+             .seat_t(adda_seat), .mute(~run & ~j0[12] & ~j0[13]), .dac_cell(dac_cell), .spare_n(adc_spare)
+`ifdef DAC_CARD
+             , .mclk2(dac_mclk), .bclk2(dac_bclk), .fs2(dac_fsync)
+`endif
+             );
+`endif
 
+`ifdef STEREO_LINES
+    stereo_out #(.LINES(`STEREO_LINES)) so (.aclk(pll_clk), .c16(clk16), .dac(dac_v[48*`STEREO_LINES-1:0]), .dac_upd(j0[12] | j0[13] ? adc_new_d : tick_d), .seat_t(adda_seat),
+             .mute(~run & ~j0[12] & ~j0[13]), .mclk(st_mclk), .bclk(st_bclk), .lrck(st_lrck), .d(st_d));
+`endif
+
+`ifndef WIDE_AUDIO
     wire [95:0] aud_aes;
+`endif
     wire [1:0] aes_rate;
     audio au (.aes(aud_aes), .aes_rate(aes_rate),
               .c16(clk16), .tick(tick), .st(st),
@@ -408,8 +522,12 @@ module top #(
               .mtx(mtx), .mtt(mtt));
 
     wire [1:0] aes_p, aes_n, aes_mon;
+`ifdef WIDE_AUDIO
+    assign aes_mon = 2'b00;                              // no digital outputs
+`else
     aes3_tx ax (.aclk(pll_clk), .on(aes_on), .rate(aes_rate), .c16(clk16), .pcm(aud_aes), .upd(tick_d),
                 .mon(aes_mon), .p(aes_p), .n(aes_n));
+`endif
 `ifndef AES_PINS_OFF
     assign {aes_b_p, aes_a_p} = aes_p;
     assign {aes_b_n, aes_a_n} = aes_n;
@@ -440,6 +558,20 @@ module top #(
     // console (1024 characters), serial lines T11 and R11 (256 characters each). Least significant bit first. The
     // console only has 256 characters here: they come 4 times, so that the chain keeps the layout of the SD8
     // (sd8_read.py recognises the repetition).
+`ifdef NO_JTAG
+    // No room for all that, and nothing can be written. The port gives the level of the two serial lines and of the error lines of the PHYs. That is what keeps these four balls inputs:
+    // left out they would get a pull-down, and the last two are straps of the PHYs, their addresses.
+`ifdef SIM_JTAG
+`define JTAG_SHOWN
+`endif
+`else
+`define JTAG_SHOWN
+`endif
+`ifndef JTAG_SHOWN
+    BSCAN_SPARTAN3A bs (.CAPTURE(), .DRCK1(), .DRCK2(), .SEL1(), .SEL2(), .SHIFT(), .TDI(), .UPDATE(), .TDO1(u1tx ^ phy0_err), .TDO2(u1rx ^ phy1_err));
+    assign cap = 1'b0, drck = 1'b0, sel = 1'b0, shift = 1'b0, tdi = 1'b0, tdo = 1'b0;
+    assign x = 14'd0, jregs = {224'h0, 32'h00000003};
+`else
     reg [34:0] jsr = 0;                  // USER2 chain, see below
 `ifdef SIM
     assign sim_dbg = dbg;
@@ -484,4 +616,5 @@ module top #(
         default: lb = 1'b0;
     endcase
     assign tdo = (bc < HDR) ? sr[0] : lb;
+`endif
 endmodule

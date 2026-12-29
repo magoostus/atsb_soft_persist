@@ -1,0 +1,6 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Pads of the old DL16 for check_reports.sh: those of the SD16, which lie on the same balls, and the second set of converter clocks, which has no figures yet.
+#firmware
+dac_mclk     ODDR2     0/0
+dac_bclk     OFF1      0/0
+dac_fsync    ODDR2     0/0

@@ -4,9 +4,12 @@ the outputs, and what the bench wrote down of the audio registers, of the preamp
 import struct
 
 import outputs_played as heard
-from box import INPUTS
+from box import ANALOGUE, CONTROLLER, COUNT, GATE_INPUTS, GATE_OUTPUTS, INPUTS
 from controller import MS, PATCH
 from peers import RATE, STAGE_IP, STAGE_MAC, sample
+
+
+NUMBER = (1 << COUNT) - 1                                 # the count in a sample of the converters
 
 
 def writes(folder, register):
@@ -36,9 +39,9 @@ def check_change(folder, asked, rate):
     closed, then the rate. Returns when the level went down, when the audio closed, and when the rate changed."""
     changed = next(t for t, v in writes(folder, 28) if t > asked)
     closed = next(t for t, v in writes(folder, 0) if not v and t > asked)
-    down = [(t, v) for t, v in writes(folder, 27) if asked <= t < changed and v >> 16 >= 16]
+    down = [(t, v) for t, v in writes(folder, 27) if asked <= t < changed and v >> 16 >= GATE_INPUTS]
     assert closed < changed, 'the rate changes while the audio is open'
-    assert {v >> 16 for t, v in down} == set(range(16, 28)) and not any(v & 0xffff for t, v in down), 'the level of all 12 outputs is not down'
+    assert {v >> 16 for t, v in down} == set(range(GATE_INPUTS, GATE_INPUTS + GATE_OUTPUTS)) and not any(v & 0xffff for t, v in down), 'the level of all outputs is not down'
     assert closed - max(t for t, v in down) >= 192 * 10 ** 9 // rate - 21000, 'the audio closes before the outputs have faded'
     assert next(t for t, v in writes(folder, 0) if v and t > closed) > changed, 'the audio opens before the rate has changed'
     return min(t for t, v in down), closed, changed
@@ -56,8 +59,8 @@ def check_sent(net, packets, rate, silent_after=None):
         assert first < rate and p[0] == 2 and len(v) == 48 and target == STAGE_MAC + STAGE_IP and (before is None or date == before[0] + 16), (date, before)
         for k in range(16):
             one, two, last = v[3 * k:3 * k + 3]
-            n = two & 0xfffff
-            assert (two >> 20, last >> 20) == (1, INPUTS - 1) and last & 0xfffff == n and (before is None or n == before[1] + 1 + k), 'a sample of the converters is lost'
+            n = two & NUMBER
+            assert (two >> COUNT, last >> COUNT) == (1, INPUTS - 1) and last & NUMBER == n and (before is None or n == before[1] + 1 + k), 'a sample of the converters is lost'
             assert one == n or silent_after and at > silent_after, 'input 1 is not what the converter gave'
         silent += bool(silent_after and at > silent_after and not any(v[0::3]))
         before = date, n
@@ -75,8 +78,8 @@ def check_group(packets, rate, inputs, clock=None):
         v = [int.from_bytes(p[k:k + 3], 'big') for k in range(9, len(p), 3)]
         assert p[0] == 2 and len(v) == 16 * wide and (before is None or date == before[0] + 16), (date, before)
         for k in range(16):
-            n = v[wide * k] & 0xfffff
-            assert v[wide * k:wide * (k + 1)] == [ch - 1 << 20 | n for ch in inputs] and (before is None or n == before[1] + 1 + k), 'a sample of the converters is lost'
+            n = v[wide * k] & NUMBER
+            assert v[wide * k:wide * (k + 1)] == [ch - 1 << COUNT | n for ch in inputs] and (before is None or n == before[1] + 1 + k), 'a sample of the converters is lost'
         before = date, n
         if clock:
             assert 0 < clock[1] + at - clock[0] - (date + 15) * 10 ** 9 // rate < 17 * 10 ** 9 // rate, 'not in the time of the Syncs'
@@ -106,7 +109,26 @@ def check_played(net, played, phase, end, latency, name):
         opened, at, date = heard.check(played[out - 1], phase['begin'], end, lambda d, c=channel: sample(d, c))
         delay = net.time_then(at) * rate / 10 ** 9 - (date | first_date & ~0xfffff)
         waited = (opened - first_packet) / MS
-        most = 4 if out <= 8 else 6                          # a digital frame is on the wire from one sample to the next
+        most = 4 if out <= ANALOGUE else 6                          # a digital frame is on the wire from one sample to the next
         assert latency - 1 <= delay <= latency + most, (rate, out, delay)
         assert waited >= 5.5, 'output %d opens %s ms after the first packet, before the flow has settled' % (out, waited)
     return waited, delay
+
+
+def check_controller(folder, asked, off):
+    """What the controller of a DL32 has made of our messages (controller_dl32.v): 48 V of input 1 alone, not before it was `asked` for and not after it was switched `off`, the gain steps of
+    the last message. Its outputs are muted at the start, let go once, muted and let go again by each change of the rate. The stereo lines play what the others play."""
+    if not CONTROLLER:
+        return ''
+    states = [(int(t), int(mask, 16), [int(x) for x in steps]) for t, mask, *steps in (line.split() for line in open(folder / 'preamps.txt'))]
+    on = [t for t, mask, _ in states if mask]
+    assert {mask for _, mask, _ in states} == {0, 1} and states[0][1] == states[-1][1] == 0 and asked < min(on) and max(on) < off + 3 * MS, states
+    assert states[-1][2] == mail(folder)[-1][1], 'the gain steps are not those of the last message'
+    mutes = [int(line.split()[1]) for line in open(folder / 'mute.txt')]
+    assert mutes and mutes == [i % 2 for i in range(len(mutes))], mutes
+    lines = [[int(x) for x in line.split()] for line in open(folder / 'stereo.txt')]
+    dac = [[int(x) for x in line.split()][1:] for line in open(folder / 'dac.txt')]
+    at = [next(i for i, x in enumerate(x) if any(x[:-1])) for x in (dac, lines)]
+    alike = next((i for i, (x, y) in enumerate(zip(dac[at[0]:], lines[at[1]:])) if x[:-1] != y[:-1]), None)
+    assert alike is None or alike > 1000, 'the two kinds of output board part after %d samples' % alike
+    return '; the controller had 48 V on for %.1f ms, let the outputs go %d times' % ((next(t for t, mask, _ in states if t > min(on) and not mask) - min(on)) / MS, mutes.count(0))

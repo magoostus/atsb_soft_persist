@@ -27,6 +27,9 @@ impl Counts {
     }
 }
 
+/// Where a date is in the ring. A date before the beginning of the leader's time has a place too: a leader that has just begun may be that young.
+fn place(date: i64) -> usize { date.rem_euclid(RING) as usize }
+
 /// The audio of all flows by its date.
 pub struct Merge {
     ring: Vec<[f32; INPUTS]>,
@@ -62,7 +65,7 @@ impl Merge {
         for (k, f) in audio.chunks_exact(frame).enumerate() {
             let date = first + k as i64;
             if date < self.played { continue; }
-            let place = (date % RING) as usize;
+            let place = place(date);
             for &(i, at) in &meant[..n] {
                 let v = &f[at..at + 3];
                 if self.filled[place][i] == date { continue; }
@@ -74,13 +77,13 @@ impl Merge {
     }
 
     /// Sample `date` has come before, for every input that is meant.
-    fn has_come(&self, date: i64, inputs: &[Option<usize>; INPUTS]) -> bool { (0..INPUTS).filter(|i| inputs[*i].is_some()).all(|i| self.filled[date.rem_euclid(RING) as usize][i] == date) }
+    fn has_come(&self, date: i64, inputs: &[Option<usize>; INPUTS]) -> bool { (0..INPUTS).filter(|i| inputs[*i].is_some()).all(|i| self.filled[place(date)][i] == date) }
 
     /// Gives everything before `until` to `out`, for the first `n` inputs; the others are silent. After a pause, or with another time, it begins there anew.
     pub fn play(&mut self, until: i64, n: usize, out: &mut Vec<[f32; INPUTS]>) {
         if (until - self.played).abs() > RING / 2 { (self.played, self.last) = (until, [i64::MIN; INPUTS]); }
         for date in self.played..until {
-            let place = (date % RING) as usize;
+            let place = place(date);
             let (filled, there, mut f) = (&self.filled[place][..n], &self.ring[place][..n], [0.0; INPUTS]);
             for i in 0..n { if filled[i] == date { f[i] = there[i]; } else { self.counts.gaps += (self.last[i] > date) as u64; } }
             out.push(f);
@@ -172,6 +175,16 @@ mod tests {
         out.clear();
         m.play(5_016, INPUTS, &mut out);
         assert!(right(&out, 5_000));
+    }
+
+    #[test]
+    fn a_time_before_its_beginning_is_silence_and_goes_on_into_audio() {
+        let (mut m, mut out) = begin();
+        m.play(-100, INPUTS, &mut out);
+        out.clear();
+        m.take(&packet(0, 16), 0, 96000, 2, &MAP);
+        m.play(16, INPUTS, &mut out);
+        assert!(out.len() == 116 && out[..100].iter().all(|f| *f == [0.0; INPUTS]) && right(&out[100..], 0));
     }
 
     #[test]

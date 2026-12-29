@@ -24,11 +24,16 @@ enum { UNIT_NAME = offsetof(device_t, name) };
 enum { PROPERTIES = 27, VALUES = MSG_HEAD + 2 + 4 * PROPERTIES, AT_LATENCY = VALUES + 24, AT_MOST = VALUES + 28 };
 
 /* One answer after the other: code and result in 16 bits each, then the steps of its content, which end with 0. A code of 0 ends the table. */
+#ifdef BOX_RENAME                                        /* found by Eq-Libre (public issue 3 of ATSB): docs/protocol-notes.md */
+#define ABILITIES 0x31
+#else
+#define ABILITIES 0x30
+#endif
 static const uint8_t fixed[] = {
-    /* How much of everything there is, and what it can do: 0x0010, the inputs can be renamed; 0x0020, a controller can make multicast
+    /* How much of everything there is, and what it can do: 0x0001, the unit can be renamed; 0x0010, the inputs can be renamed; 0x0020, a controller can make multicast
      * flows of them (0x2201). No 0x1000: that would be the newer requests for flows (0x2601). */
     STENCIL_16(0x1000), STENCIL_16(MSG_OK),
-    22, 0, 0x30, 0, TX_CHANNELS, 0, RX_CHANNELS, 0, 4, 0, TX_SLOTS, 0, RX_SLOTS, 0, TX_FLOWS, 0, RX_FLOWS, 0, TX_CHANNELS + RX_CHANNELS, 0, 1, 0, 1,
+    22, 0, ABILITIES, 0, TX_CHANNELS, 0, RX_CHANNELS, 0, 4, 0, TX_SLOTS, 0, RX_SLOTS, 0, TX_FLOWS, 0, RX_FLOWS, 0, TX_CHANNELS + RX_CHANNELS, 0, 1, 0, 1,
     STENCIL_ZEROS(24), 0,
     /* 48 bytes of offsets and versions (the same as in the arc record of mdns.c), then the name twice in 32 bytes each, the model (version.h) and the
      * revision. */

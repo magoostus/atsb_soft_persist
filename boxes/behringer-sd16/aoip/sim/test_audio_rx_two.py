@@ -3,13 +3,14 @@
 """The same audio from two networks: every sample written into the output rings, every output sample against the model, and the counters of each port.
 usage: test_audio_rx_two.py prepare|check <scene> <folder>
 The scenes, and what each of them is for: audio_rx_two_scenes.py."""
+import os
 import re
 import sys
 
 from audio_rx_two_scenes import build, word
-from box import BOX, OUTPUTS
+from box import INPUTS, OUTPUTS
 
-OWN = BOX == 's32'                                         # a packet memory for each port (packet_memory.v): A takes nothing from B
+OWN = INPUTS == 32 and '-DFEW_BLOCK_RAMS' not in os.environ.get('BOARD_FWDEFS', '')      # a packet memory for each port (packet_memory.v): A takes nothing from B
 
 
 def written(s, d):

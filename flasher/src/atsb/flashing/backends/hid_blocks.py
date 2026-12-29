@@ -2,8 +2,8 @@
 # Changes: Copyright (c) 2026 Rieger Gergő and the ATSB contributors
 """USB HID transport of the boxes that take their firmware in confirmed blocks of 2 KB (sdx_protocol.py).
 
-What the SD8, SD16 and S32 have in common: finding the unit, opening the one that was identified, sending a block until it is
-confirmed. Which blocks a box may get, in which order, and how a write ends is the matter of its own backend.
+What all of them have in common, SD8, SD16, S16, S32, DL8, DL16 and DL32, old and new: finding the unit, opening the one that was identified, sending a
+block until it is confirmed. Three backends stand on it: sdx_hid.py, lattice_hid.py and s32_hid.py. Which blocks a box may get, in which order, and how a write ends is the matter of its own backend.
 """
 from __future__ import annotations
 
@@ -72,6 +72,10 @@ class BlockHidBackend:
             seen[i["path"]] = RawDevice(i["path"], i["vendor_id"], i["product_id"], i.get("product_string") or "",
                                         i.get("serial_number") or "", i.get("manufacturer_string") or "")
         return list(seen.values())
+
+    def larger_than_proven(self, device: DetectedDevice, image: Image) -> bool:
+        """Only a protocol that knows a size to compare with says otherwise."""
+        return False
 
     def _open_usb(self):
         """The USB library, looked up when the first scan needs it."""

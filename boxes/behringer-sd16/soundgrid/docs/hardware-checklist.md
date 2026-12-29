@@ -58,6 +58,16 @@ interface or an address is wrong; put that right first. The image of 2d51dfb ans
 12. Change 96, 48, 96, 44.1, 88.2 kHz several times, with a sine running: silence for 3 to 5 s each time, no
     bang. Then one hour at 96 kHz watching the LED of port A, which shows any damaged packet or gap.
 
+## Test of a patch
+
+For 1.7.0 and later, on every box that gets them: the gateware that receives is new. **No loudspeaker, no earphones: each output into a meter or a recorder that takes full level.** 48 V off, OUT on 1-8.
+
+1. One hour with a sine at -20 dBFS on every output, nothing changed: no gap, nothing lost, nothing damaged on the page. Then with a network buffer of 40, 80 and 224 in LV1, ten minutes each.
+2. Sine on outputs 1 and 2, recorded, and the meters of LV1 or of the page in view. Patch another channel **in front of** the one of output 2, take it off again; then one behind it, and off. 50 times at 48 kHz, 50 times at 96 kHz where the box has it.
+   In the recording outputs 1 and 2 go on without a step or a dip; the new output fades in; no output and no meter is ever above the level of the sines. Gaps and lost packets on the page do not move.
+3. The same 20 times with a computer sending to two more outputs, and with the box as clock slave.
+4. Stop at the first jump to full level: note the time, keep the recording and the page, and go back to the original firmware.
+
 ## Test of port B
 
 After the tests at 48 kHz above. Outputs on a recorder, no loudspeaker, 48 V off. The record is asked for over the port in use.

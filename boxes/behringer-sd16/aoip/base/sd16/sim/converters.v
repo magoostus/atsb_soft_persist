@@ -8,7 +8,9 @@
 
 // Eight channels of ADC. Channel c of frame f carries {FIRST + c, f[19:0]}: a sample that is lost, repeated, late
 // or from another channel cannot be mistaken for the right one.
-module adc_model #(parameter [3:0] FIRST = 0)(
+// ID: bits of the channel in a sample, 5 in a box with more than 16 inputs. BACKWARDS: the first slot is the highest channel of the line, as on the S32.
+// SET: somebody else sets the converter up, for the speed and the clocks that it gets.
+module adc_model #(parameter [4:0] FIRST = 0, parameter ID = 4, parameter BACKWARDS = 0, parameter SET = 0)(
     input mclk, input sclk, input fs, output reg sdout = 0);
 
     // When the bit changes, after the edges of SCLK at the pin of the ADC. The data sheet gives no more than 0;
@@ -22,8 +24,8 @@ module adc_model #(parameter [3:0] FIRST = 0)(
     reg [19:0] frame = 0;
     realtime trise = 0, tfs = 0, period = 0, tframe = 0, tf0 = 0;
     // Speed found by itself: 256 MCLK a frame up to 54 kHz, 128 from 54 to 108 kHz.
-    wire speed_ok = (ratio == 256 && tframe > 18518) || (ratio == 128 && tframe < 18518 && tframe > 9259);
-    reg [255:0] sh = 0;
+    wire speed_ok = (ratio == 256 && (tframe > 18518 || SET)) || (ratio == 128 && tframe < 18518 && tframe > 9259);
+    reg [255:0] sh = 0; reg [23:0] smp;
     always @(posedge mclk) nmclk = nmclk + 1;
     always @(fs) tfs = $realtime;
     reg nx;
@@ -38,8 +40,10 @@ module adc_model #(parameter [3:0] FIRST = 0)(
             ratio = (nmclk > 253 && nmclk < 259) ? 256 : (nmclk > 126 && nmclk < 130) ? 128 : nmclk;
             nmclk = 0; tframe = $realtime - tf0; tf0 = $realtime;
             bitn = 0; frame = frame + 1;
-            for (c = 0; c < 8; c = c + 1)
-                sh[255 - 32*c -: 32] = speed_ok ? {FIRST + c[3:0], frame, spare} : 32'h55555500;
+            for (c = 0; c < 8; c = c + 1) begin
+                smp = (FIRST + (BACKWARDS ? 7 - c : c)) << (24 - ID) | (frame & (1 << (24 - ID)) - 1);
+                sh[255 - 32*c -: 32] = speed_ok ? {smp, spare} : 32'h55555500;
+            end
         end else bitn = bitn + 1;
         nx = bitn < 256 ? sh[255 - bitn] : 1'b0;         // read by the receiver on the next rising edge
         if (eye == 0) begin sdout <= #5.0 ~nx; if (period > 12) sdout <= #(period - 5.0) nx; end
@@ -48,8 +52,8 @@ module adc_model #(parameter [3:0] FIRST = 0)(
     always @(negedge sclk) if (eye == 2) begin sdout <= ~nx; sdout <= #8.0 nx; end
 endmodule
 
-// The DAC: control port, then the frames it plays (dout, one `strobe` each).
-module dac_model(
+// The DAC: control port, then the frames it plays (dout, one `strobe` each). SET: as above, and nothing comes at the control port.
+module dac_model #(parameter SET = 0)(
     input rst_n, input cs_n, input cclk, input cdin,
     input mclk, input sclk, input fs, input sdin,
     output reg [191:0] dout = 0, output reg strobe = 0);
@@ -77,7 +81,7 @@ module dac_model(
     end
     // Control port enabled, powered up, TDM; speed field: 0 up to 54 kHz with 256 MCLK a frame at least, 1 for
     // 50 to 108 kHz with 128 at least.
-    wire speed_ok = r02 == 8'h80 && ((r03 == 8'hC0 && tframe > 18518 && ratio == 256)
+    wire speed_ok = SET ? rst_n && ratio == 256 : r02 == 8'h80 && ((r03 == 8'hC0 && tframe > 18518 && ratio == 256)
                                   || (r03 == 8'hC1 && tframe < 20000 && tframe > 9259 && ratio == 128));
     always @(posedge mclk) nmclk = nmclk + 1;
     always @(fs) begin

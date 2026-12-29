@@ -55,6 +55,7 @@
 #define AOIP_AGAIN   0xA01Fu                      /* the loader looks for this number: AOIP_AGAIN in s32-boot, loader.rs */
 
 #define UID_BASE     0x1FFFF7E8u
+#define DENSITY      0x1FFFF7E0u
 
 #define PA8_SOFT_MUTE   (1u << 8)
 #define PB0_PREAMP_CS   (1u << 0)
@@ -224,13 +225,19 @@ void s32_board_preamp_safe(void)
     s32_board_preamp_write(settings);
 }
 
+/* With a pause before each command and around its chip select, which the preamps do not need. So it ran on the second kind of S32 (Eq-Libre, public issue 3 of ATSB). */
 void s32_board_converters_init(int dbl)
 {
     struct s32_conv_cmd cmds[S32_CONV_CMDS];
     unsigned n = s32_converter_cmds(dbl, cmds);
     for (unsigned i = 0; i < n; i++) {
-        if (cmds[i].dac) aux_write(GPIOB, PB12_DAC_CS, cmds[i].bytes, cmds[i].len);
-        else aux_write(GPIOC, PC4_ADC_CS, cmds[i].bytes, cmds[i].len);
+        uint32_t port = cmds[i].dac ? GPIOB : GPIOC, cs = cmds[i].dac ? PB12_DAC_CS : PC4_ADC_CS;
+        delay_cycles(120);
+        CLR(port, cs);
+        delay_cycles(12);
+        for (unsigned k = 0; k < cmds[i].len; k++) aux_byte(cmds[i].bytes[k]);
+        delay_cycles(12);
+        SET(port, cs);
     }
 }
 
@@ -292,6 +299,8 @@ void s32_board_delay_ms(uint32_t ms)
     while ((uint32_t)(s32_millis() - start) < ms) __asm__ volatile ("nop");
 }
 
+uint32_t s32_board_memory(void) { return R32(DENSITY); }
+
 uint32_t s32_board_uid_word(unsigned i)
 {
     if (i >= 3) return 0;
@@ -329,6 +338,7 @@ void s32_board_outputs_cut(void)
     SET(GPIOA, PA8_SOFT_MUTE);
     CLR(GPIOB, PB10_RELAY_EN);
 }
+void s32_board_fpga_empty(void) { CLR(GPIOC, PC13_PROGN); }
 
 int s32_board_mute_all(void) { return !(R32(GPIOB + IDR) & PB11_MUTE_ALL); }
 

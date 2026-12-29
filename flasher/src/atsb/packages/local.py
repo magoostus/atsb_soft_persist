@@ -93,7 +93,8 @@ class LocalPackages:
 
         def same_version(p):                # also under the short name of a firmware of the program: they share one row
             one, two = (whole.get((d["device"], name), name) for name in (p.name, d["name"]))
-            return (one, p.device, p.version) == (two, d["device"], d["version"]) and not same_content(p.data, d)
+            return (one, p.device, p.version) == (two, d["device"], d["version"]) and not same_content(p.data, d) and \
+                bool(set(p.revisions) & set(d["revisions"]))
 
         earlier = {path: p for path, p in self._manifests() if isinstance(p, Package) and same_version(p)}
         if any(map(same_version, embedded)) or earlier and not replace:

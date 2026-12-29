@@ -23,7 +23,8 @@ __attribute__((used, noreturn)) static void fault(void)
 {
     unsigned n = s32_faults();
     s32_board_outputs_cut();
-    s32_board_preamp_safe();
+    s32_board_preamp_safe();             /* some 2 ms, in which the relay opens */
+    s32_board_fpga_empty();
     s32_board_start_again_note();         /* or the loader would start SoundGrid */
     kept[0] = KEPT | (n < 255 ? n + 1 : n);
     kept[1] = ~kept[0];

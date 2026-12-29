@@ -2,7 +2,7 @@
 
 > [!CAUTION]
 > Not for live use. A wrong image, a 48 V setting or a clock fault can damage a box,
-> a microphone or a loudspeaker. This folder has no image and no manifest. ATSB Flasher
+> a microphone or a loudspeaker. This folder has no image and no manifest: those are [beside it](../README.md). ATSB Flasher
 > can write an S32, [simulated only](../docs/usb-image.md).
 >
 > **There is no password.** Whoever is on the network can use the web page and
@@ -10,7 +10,7 @@
 
 > **For the Behringer S32 only, not for a Midas DL32.**
 
-S32Flex+ is the firmware for the Behringer S32, in three versions from the same sources:
+S32Flex+ is the firmware for the Behringer S32, in three versions from the same sources. ATSB Flasher has the first two; [why not the third](../README.md#why-the-combined-version-is-gone):
 
 | Version | What is in it | Start |
 |---|---|---|
@@ -23,7 +23,9 @@ Waves, and none of them has approved it. "Dante" is a trademark of Audinate and 
 here only for what the firmware works with.
 
 In the combined version the loader shows port A green for SoundGrid and red for AoIP
-until the program starts; then each program uses the LEDs its own way. A fault in the
+until the program starts, and lets it blink while it changes from one to the other: about 6 s without a
+change, half a minute or more with one (counted, not measured). Keep the power on until then; the
+images that were released, 0.3.2, do the same with all LEDs off. Then each program uses the LEDs its own way. A fault in the
 loader blinks all LEDs and keeps the FPGA in reset. If the AoIP program crashes, the
 box is to start again as AoIP, whatever the button says: tested in parts on the computer, not
 on a box. With USB plugged in it stays in the stock bootloader instead.
@@ -34,7 +36,7 @@ on a box. With USB plugged in it stays in the stock bootloader instead.
 |---|---|
 | SoundGrid at 48 and 96 kHz | Hardware: 48/96 kHz loopback on one S32, channel 2 loopback, meter and level checks. All 32 inputs were checked at both rates for 48 V control |
 | SoundGrid on two ports | Simulated: [how it works](#two-ports-in-soundgrid). Not on a box yet |
-| AoIP at 48 and 96 kHz, port A | Hardware with AoIP 0.2.0: channel 1 loopback on one S32. **AoIP 0.3.2, which is here now, has not been on an S32 yet**: simulated from pin to pin, 32 inputs and 16 outputs |
+| AoIP at 48 and 96 kHz, port A | Hardware with AoIP 0.2.0: channel 1 loopback on one S32. **AoIP 0.3.4, which is here now, has not been on an S32 yet**: simulated from pin to pin, 32 inputs and 16 outputs |
 | AoIP over two networks: the same audio on ports A and B, either cable may go | Simulated. No frame of this gateware has gone through port B yet; its pins are those of the SoundGrid gateware. `PORT_B=0` builds it without |
 | Swap between SoundGrid and AoIP | Hardware with the images before AoIP 0.3.1: the loader swapped the external flash sectors in both directions and booted both modes. The loader has changed since (below) and has not been on an S32. Swap time and power-loss recovery are not measured |
 | Gain and 48 V, all 32 inputs | Software and host tests. Inputs 17-32 start at relay step 0 (-3 dB), 48 V off. An earlier build passed a live on/off state check on all 32 inputs |
@@ -42,7 +44,7 @@ on a box. With USB plugged in it stays in the stock bootloader instead.
 | Web page | AoIP mode: packed page and state endpoints were read on one unit. Gain and 48 V controls are in the page |
 | Going back to the original firmware | Use the [stock Behringer update](../../../docs/restore-original.md). Keep a SoundGrid restore set before any flash; it is not in this repository |
 
-What to test first with AoIP 0.3.2: [hardware test](aoip/docs/hardware-test.md).
+What to test first with AoIP 0.3.4: [hardware test](aoip/docs/hardware-test.md).
 
 ## Two ports in SoundGrid
 
@@ -73,10 +75,15 @@ switch that is set up for it, carries more streams.
 
 ## Limits and gaps
 
+- **[Two kinds](../README.md#two-kinds-of-the-new-revision) of S32 with the Lattice FPGA exist.** From 0.2.2 on SoundGrid is made for both, and AoIP from 0.3.3 on: 20 KB of RAM, and the outputs on two lines of 8 channels and eight of 2 at once.
+  Simulated; the changes come from an owner of the second kind, on whose box their own build with them ran at 48 kHz. **The combined version is not for the second kind**: [why](docs/multiboot.md#the-second-kind-of-the-s32).
+- At most 16 streams for each direction in a patch, of which 8 play. A patch with more is not taken, and the one before it goes on.
+- AES/EBU 1 and 2 carry channels 17/18 and 19/20 of LV1, ADAT 17 to 24. Channels 25 to 28, the phones of the StageGrid 4000, have no socket here.
 - 44.1 kHz and 88.2 kHz are not supported yet. The clock path is fixed to the
   48 kHz family.
 - ADAT is held quiet at 96 kHz. AES3 timing runs at double rate, but its
   channel-status rate bits are not changed yet.
+- In AoIP, AES/EBU 1 and 2 are copies of outputs 13 to 16 (simulated only).
 - AoIP on hardware: port A and channel 1 only, with 0.2.0. [Limits](aoip/README.md)
 - Holding Mute All for 5 s in SoundGrid resets the box. In the combined version the button is
   then still held, so the box comes back as AoIP; so it does if SoundGrid restarts by its
@@ -95,9 +102,10 @@ switch that is set up for it, carries more streams.
 | `mcu/s32-core/` | SoundGrid control plane, preamp/48 V, clock servo and registers |
 | `mcu/s32-fw/` | Bare-metal GD32F303 SoundGrid firmware |
 | `mcu/s32-boot/` | Boot loader library: layout, image checks, sector swap and tests |
+| [`mcu/soundflex-protocol/`](mcu/soundflex-protocol/README.md) | the protocol crate of SoundFlex with tables of 16 streams (MPL-2.0) |
 | `mcu/s32-loader/` | Bare-metal GD32F303 dual-protocol boot loader |
 | `aoip/` | what the S32 needs for AoIP: gateware and program of the board. The network part is built from [`boxes/behringer-sd16/aoip`](../../behringer-sd16/aoip/README.md), as for the SD16 and SD8 |
-| `tools/` | `mcu_image.py` packs a program, `s32flash.py` writes one image, `multiboot_install.py` all five of the combined version |
+| `tools/` | `mcu_image.py` packs a program, `s32flash.py` writes one image, `multiboot_install.py` all five of the combined version, `stack_check.py` says whether the RAM is enough for the stack of a program |
 | `Makefile` | builds and packs the three versions |
 | `docs/multiboot.md` | Layout, image hashes and hardware test notes of the combined version |
 
@@ -111,7 +119,7 @@ The key and compiled images are not in this repository.
 ```sh
 make images VERSION=combined          # or soundgrid, or aoip: build/<version>, with SHA-256
 make pack VERSION=combined KEY=<key>  # the programs, packed for the bootloader
-make test                             # SoundGrid, loader and installer; AoIP: make -C aoip help
+make test                             # SoundGrid, loader and tools; AoIP: make -C aoip help
 ```
 
 Always write images of one build together: the loader accepts only the two bitstreams
@@ -162,14 +170,18 @@ Meters returned to -94 dB after the tone. Full results and limits are in
 Copyright (c) 2026 xiaoyu and the S32Flex+ contributors.
 
 - The SoundGrid gateware, firmware, boot loader and tools are
-  **GPL-3.0-only**; see [LICENSE](LICENSE). They are based on
+  **GPL-3.0-only**; see [LICENSE](LICENSE). Only `mcu/soundflex-protocol/` is SoundFlex's own, under
+  [MPL-2.0](mcu/soundflex-protocol/LICENSE). They are based on
   [S32flex](https://github.com/soundflex-audio/s32flex) and use work from
   WavesProtocol (MIT), SoundFlex (MPL-2.0) and OpenStagebox (GPL-3.0: by its licence that of
   [OpenMixerProject](https://github.com/OpenMixerProject/OpenStagebox), not the project of the same name by Norman Alié).
   **Changed from the original** in December 2026 by TMG0U5BY (one firmware for 48 and
-  96 kHz, the loader) and Rieger Gergő (two ports in SoundGrid, the loader, tests); see the
-  [changelog](CHANGELOG.md). This folder shares no source with the parts of ATSB under
-  another licence. An image of it may only be shared with these sources and this licence.
+  96 kHz, the loader), Rieger Gergő (two ports in SoundGrid, the loader, tests) and Eq-Libre (the second kind
+  of the box: 20 KB of RAM, the eight stereo lines); see the [changelog](CHANGELOG.md). The SoundGrid part shares no
+  source with the parts of ATSB under another licence. An image of it may only be shared with these sources and
+  the licences of both.
+  The programs for 20 KB of RAM, the eight stereo lines, the right byte of the AES3 status and the numbers of the outputs in LV1 come from
+  [Eq-Libre](https://github.com/riegergogi2001/atsb/issues/3), who found and tried them on a real S32.
 - The AoIP mode sources in `aoip/` keep **PolyForm Noncommercial 1.0.0**; see
   [aoip/LICENSE.txt](aoip/LICENSE.txt). They come from S32 AoIP port contributors,
   Rieger Gergő, Norman Alié and the OpenStagebox contributors, with ATSB AoIP

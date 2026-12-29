@@ -24,6 +24,8 @@ impl Service {
         let file = folder.join("settings.json");
         let kept = Settings::load(&file);
         let mut unit = Unit::new(&kept, ports_moved, Some(folder.join("inputs.patches")))?;
+        // Until the app says that it is there: nothing is to be on the network that nobody has asked for.
+        unit.hold(false);
         if card {
             let memory = Shared::create().ok_or_else(|| io::Error::other("no memory for the driver"))?;
             unit.use_card(Card::new(memory));
@@ -38,6 +40,7 @@ impl Service {
     pub fn turn(&mut self) {
         self.unit.turn(&self.panel.descriptors(), if self.panel.is_watched() { 25 } else { 50 });
         let (orders, came) = self.panel.read();
+        self.unit.hold(self.panel.is_held());
         for s in &orders {
             let allowed = |o: Order| if s.admin || o != Order::RemoteAddress(true) { Ok(o) } else { Err("Only an administrator of this Mac can allow that.".to_string()) };
             if let Err(e) = order::parse(&s.order).and_then(allowed).and_then(|o| self.unit.order(o)) { self.panel.tell(Some(s.whom), &json!({ "error": e })); }

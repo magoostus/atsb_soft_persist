@@ -1,0 +1,51 @@
+{
+  "kind": "firmware",
+  "id": "behringer-sd8-soundgrid-1.7.0",
+  "name": "ATSB for SoundGrid",
+  "short": "SoundGrid",
+  "purpose": "For Waves LV1",
+  "version": "1.7.0",
+  "note": "Simulated only, never on a real one of this type",
+  "facts": {
+    "Sample rate": "up to 96 kHz, simulated",
+    "Redundancy": "port A + B",
+    "Live use": "no"
+  },
+  "level": "simulated",
+  "device": "behringer-sd8",
+  "revisions": [
+    "A"
+  ],
+  "controller_versions": [
+    "03.00"
+  ],
+  "format": "xilinx-bit",
+  "backend": "sdx-usb-hid",
+  "path": "behringer-sd8-soundgrid-1.7.0.bit",
+  "size": 552703,
+  "sha256": "5165fc936f7250d8801a015f6e37ac258e73de1131c2b2bd68037234b72f0b1a",
+  "payload_sha256": "7e313326abacb9060859bb4b5e6ac30af66e59a03ead0b39cfb369a6c81f7acc",
+  "minimum_manager_version": "0.10.0",
+  "build": {
+    "name": "top",
+    "commit": "b986b84",
+    "date": "2026-12-29"
+  },
+  "authors": [
+    "Rieger Gergő",
+    "Norman Alié and the OpenStagebox contributors",
+    "shaneyake (WavesProtocol)"
+  ],
+  "licence": "PolyForm-Noncommercial-1.0.0 AND MIT",
+  "source": "boxes/shared and boxes/behringer-sd16/soundgrid of this repository, built for this box from the state b986b84 before it was published here.",
+  "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence and the MIT text of WavesProtocol.",
+  "validation": "Never written to a real SD8. Built with every check of the build passed, 270 pages, 0.248 ns to spare. The start of the compiled circuit was compared with the sources for earlier builds, not for this file. Simulated: what 1.7.0 changes, with every way in which a frame may end and a patch while sound plays. The other scenes of the whole box beside LV1 and a recorder ran with 1.6.0.",
+  "limitations": [
+    "With 1.6.1 of the same sources an output of a real DL32 jumped to full level at the moment of a patch. The likely cause is closed in 1.7.0, shown in the simulation, not on a box: keep loudspeakers and earphones off when you patch for the first time, and watch a meter.",
+    "Never run on a real SD8. That each gain and each 48 V reaches its own input is not proven: measure all 8 inputs before anything is connected to one: test list, part A.",
+    "LV1 shows 16 inputs; 9 to 16 are silent.",
+    "Only for an SD8 revision A. An SD16 has the same FPGA, so the image itself does not tell them apart.",
+    "Without a password: whoever is on the network can switch on 48 V.",
+    "Not for live use."
+  ]
+}

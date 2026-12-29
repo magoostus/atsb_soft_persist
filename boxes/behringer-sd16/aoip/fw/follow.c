@@ -10,6 +10,7 @@
  *
  * Speed first: with 50 ppm of difference the windows would hold values that have aged by 5 samples. */
 #include "follow.h"
+#include "box.h"
 #include "device.h"
 
 enum { SPEED, PLACE, TRACK };
@@ -163,6 +164,12 @@ static void departed(follow_t *f, const ptp1_msg_t *m, uint64_t at, uint32_t ms)
     if (f->state == SPEED) { speed(f, a, ms); return; }
     put(&f->a, FOLLOW_SYNCS, a);
     if (f->state == TRACK) { track(f, ms); return; }
+#ifdef BOX_NO_ANSWER_MS
+    /* A leader that answers nobody, or not us: the way through the network is taken for 0, so our time is behind by it, some 20 us, for which the latency has room. Answers that come later still
+     * put it right (follow_msg()). Seen with a WING as leader, and first done so, by Eq-Libre (public issue 3 of ATSB). The wait begins with the window, so each new leader gets all of it. */
+    if (f->a.n == 1) f->begin = ms;
+    if (f->a.n == FOLLOW_SYNCS && ms - f->begin > BOX_NO_ANSWER_MS) while (f->b.n < FOLLOW_REQS) put(&f->b, FOLLOW_REQS, f->b.n ? extreme(&f->b, -1) : extreme(&f->a, 1));
+#endif
     if (f->a.n == FOLLOW_SYNCS && f->b.n == FOLLOW_REQS) {
         int32_t hi = extreme(&f->a, 1), lo = extreme(&f->b, -1);
         f->delay = (lo - hi) / 2;

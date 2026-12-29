@@ -171,6 +171,8 @@ pub trait FpgaPort {
     fn set_sample_rate(&mut self, hz: u32);
     fn hold_converters(&mut self) {}
     fn release_converters(&mut self) {}
+    /// Sound or zeros on the eight stereo lines. The mute pins of the controller were only measured on a box with the two lines of 8 channels.
+    fn play_stereo(&mut self, on: bool);
     fn read_meters(&mut self, out: &mut [u32; METER_SLOTS]);
     fn rx_fill_error(&mut self) -> Option<i32>;
     fn link_status(&mut self) -> LinkStatus;
@@ -457,6 +459,10 @@ impl<B: SpiBus> FpgaPort for RegFpga<B> {
 
     fn release_converters(&mut self) {
         self.set_ctrl(CTRL_CODEC_NRST, 0);
+    }
+
+    fn play_stereo(&mut self, on: bool) {
+        self.bus.write32(REG_STEREO, u32::from(on));
     }
 
     fn read_meters(&mut self, out: &mut [u32; METER_SLOTS]) {

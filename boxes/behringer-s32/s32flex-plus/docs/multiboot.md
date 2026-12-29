@@ -89,7 +89,7 @@ Both bitstreams fit in 1 MB, aligned to 4 KB sectors:
   it at the size boundary of the record at offset 0.
 - Swap at boot, only when the selected bitstream is not at offset 0:
   1. Read the length word at offset 0 to identify the record there.
-  2. Validate the target MCU slot (SP in RAM and 8-byte aligned, Reset inside the slot,
+  2. Validate the target MCU slot (inside the flash that the controller has, SP in the 20 KB of RAM that every S32 has and 8-byte aligned, Reset inside the slot,
      tag, marker, extent, header CRC) before any flash write.
   3. Check both bitstream records (length + CRC) before erasing anything.
   4. Swap the two areas in place on 4 KB sectors with the cycle rotation (A B -> B A).
@@ -100,7 +100,13 @@ Both bitstreams fit in 1 MB, aligned to 4 KB sectors:
 - Boot with the selected bitstream already at offset 0 checks one record and writes
   nothing.
 - Cost: a mode change erases and programs all of them. The earlier 5-sector hardware
-  test took 246 ms, so expect roughly 8 to 15 s; the full swap has not been timed yet.
+  test took 246 ms, so expect roughly 8 to 15 s for the moving alone; the full swap has not been timed yet.
+- **The whole start takes longer, because the check sums are worked out at 8 MHz:** about 6 s for a start
+  without a change, half a minute or more for one with a change (four checks of about 5 s and the moving).
+  Counted from the program, not measured on a box.
+- Meanwhile the LED of the mode is on, and it blinks while sectors are moved. **A box with only this LED on or
+  blinking must be left alone.** The loader in the released combined version, 0.3.2, does not show it yet: there the
+  LEDs are off for all of that time.
 - Wear: each switch erases each used sector once. The W25Q80 sector endurance is far
   above this need.
 - **Power loss during a swap can damage both bitstreams.** The loader then stops on a
@@ -129,6 +135,18 @@ Both bitstreams fit in 1 MB, aligned to 4 KB sectors:
 - The loader never writes internal flash. It holds `PROGRAMN` low and leaves FPGA
   configuration to the selected app.
 
+### The second kind of the S32
+
+One kind of the S32 has a controller with less RAM ([two kinds](../../README.md#two-kinds-of-the-new-revision)), and how much flash it has is not known. Its owner ran a program of 65,036 bytes from `0x08002000`, so it has more
+than 71 KB. Controllers of this family with 20 KB of RAM are sold with 128 KB of flash at most, so likely it is that. This layout goes on to 0x0803F7FF: the AoIP program begins 12 KB below the end of 128 KB and is longer.
+
+| | What holds |
+|---|---|
+| Loader | needs 20 KB of RAM. Before it reads a program it reads the size of the flash from the controller (`0x1FFFF7E0`, in KB; the same address in GD32F10x, GD32F30x and STM32F1). A program that ends behind it is refused: all LEDs blink, the FPGA stays in reset, nothing is swapped. If the register says nothing, 128 KB count. What it says on a real S32, of either kind, nobody has read |
+| Writing over USB | **no rule protects it.** The update mode gets blocks up to 83 and more before the loader has ever run, and nothing tells it or the computer how much flash there is. What it does with a block that does not exist is not known; in the worst case the write lands somewhere else, in the update mode itself. **So the combined version must not be given to anybody whose S32 may be of the second kind, and nothing outside tells the kinds apart** |
+
+What would solve it: both programs and the loader in the first 128 KB, which needs about 10 KB less than they take now. Or the size, read on a real one of the second kind: SoundGrid 0.2.2 says it at its USB console, key `d`, as `kb=`.
+
 ## 5. Power-on selection
 
 The only user input used is the **Mute All** button (PB11, active low).
@@ -140,8 +158,9 @@ The only user input used is the **Mute All** button (PB11, active low).
   and starts AoIP. After power-on the note does not count, only the button (`choose_mode` in
   `s32-boot`). Without it the box would come back as SoundGrid. Not tried on a box: whether the
   register outlives the way through the stock bootloader is open.
-- LEDs: port A green = SoundGrid, port A red = AoIP. All LEDs blinking = loader
-  stopped on an error; the FPGA stays in reset.
+- LEDs: port A green = SoundGrid, port A red = AoIP, from the choice on; this one blinking = the
+  bitstreams change places, keep the power on. All LEDs blinking = loader stopped on an error; the
+  FPGA stays in reset.
 - A full 5 s hold after boot is still the SoundGrid app reset. The loader runs after it, finds
   the button held and starts AoIP.
 
@@ -150,11 +169,12 @@ The only user input used is the **Mute All** button (PB11, active low).
 1. Minimal init: HSI clock, GPIO (LEDs, PB11, SPI1 pins, `PROGRAMN` low at once),
    USART1 debug output.
 2. Wait 50 ms, read PB11 and the note of a crash: held or noted = AoIP, else SoundGrid.
+   Set the mode LED; it changes at every sector that is written.
 3. Validate the target MCU slot. Stop on error; no fallback.
 4. Read the length word at external flash offset 0 to detect the mode there. If it is
    not the target, check both bitstream records and swap the two areas.
 5. Check the bitstream record(s) again. Stop on error; no fallback.
-6. Set the mode LED. Keep `PROGRAMN` low; disable interrupts, set `VTOR` and `MSP`,
+6. Mode LED on. Keep `PROGRAMN` low; disable interrupts, set `VTOR` and `MSP`,
    and jump to the target MCU slot reset. The selected app configures the FPGA.
 7. On any validation or flash error: blink all LEDs and stay in the loader with the
    FPGA in reset.
@@ -287,12 +307,12 @@ Block list of the images built on 2026-12-26 with Yosys 0.72 and nextpnr 0.11.1:
 
 - `mcu/s32-boot`: layout, image checks, CRC, sector swap and `select_mode`. No config
   page, no menu, no fallback, no internal flash writes.
-  `cargo test -p s32-boot`: 27 tests pass (6 unit, 9 loader integration, 6 archive,
+  `cargo test -p s32-boot`: 29 tests pass (6 unit, 11 loader integration, 6 archive,
   6 picker).
 - `mcu/s32-core`: control-plane, clock servo and 48 V tests pass.
-- FPGA simulation: 10 integrated tests pass, including 48/96 kHz loopback and rate
-  change transients. Synthesis passes.
-- `tools/test_multiboot_install.py`: the right images pass, four kinds of wrong ones do not.
+- FPGA simulation: 14 integrated tests pass, including 48/96 kHz loopback and rate
+  change transients, and a bench of all outputs with 32 inputs at both rates. Synthesis passes.
+- `tools/test_multiboot_install.py`: the right images pass, five kinds of wrong ones do not.
 - Installer refuses a changed bitstream length or record CRC, a bad MCU tag/CRC, or a
   Reset outside the target slot.
 - Remaining risk: a power loss during a swap can damage both bitstreams. The loader
@@ -337,7 +357,7 @@ Done:
 
 Still open:
 
-0. All of the above once more with AoIP 0.3.2 and the new loader, and that a box in AoIP comes
+0. All of the above once more with AoIP 0.3.4 and the new loader, and that a box in AoIP comes
    back as AoIP after a crash.
 1. Record the swap time in each direction.
 2. Optional recovery test: interrupt power during a swap, then enter the stock USB

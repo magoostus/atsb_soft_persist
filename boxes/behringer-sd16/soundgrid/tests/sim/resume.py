@@ -13,7 +13,10 @@ TOKEN = 0x11110001
 OFF, ON, DROP = 0, 1, 2                  # orders to the server of the bench; it notes FIRST by itself
 FIRST = 3
 SETTLE_MS = 24
+WAIT = 80                                # samples that the outputs are asked to wait (sg_play_wait()): the 1.3 ms below come from it
 LEVELS = [8192, 4096, 8192, 8192, 8192, 8192, 8192, 4096] + [8192] * 4       # asked for while the outputs are still silent
+if os.environ.get('INPUTS') == '32':
+    LEVELS = [8192] * 16                 # LV1 has no such setting for a StageGrid
 
 
 def frames(mac, hdr, cfg_body, announce, levels, slave, pause, server):
@@ -21,7 +24,7 @@ def frames(mac, hdr, cfg_body, announce, levels, slave, pause, server):
         return mac + C1 + b'\x89\x08' + hdr(svc, 0x64 + svc, op, 0x02, cookie) + body
     order = lambda n: ('server %d' % n, server, n)
     return [announce, levels,
-            ('set_config', req(1, 0x1e, cfg_body(TOKEN, [(SERV, 0, 1, [0, 1])], [(SERV, 7, [(0xF00 + i, i) for i in range(8)])]), 2), True),
+            ('set_config', req(1, 0x1e, cfg_body(TOKEN, [(SERV, 0, 1, [0, 1])], [(SERV, 7, [(0xF00 + i, i) for i in range(8)])], rx_flags=WAIT), 2), True),
             ('activate_config', req(1, 0x1c, struct.pack('<IH', TOKEN, 0), 3), True), *slave, ('pause', pause, 600),
             order(DROP), ('pause', pause, 60),
             order(OFF), ('pause', pause, 40), order(ON), ('pause', pause, 80),
@@ -49,7 +52,7 @@ def check_outputs(d):
         s = [t] + [x for x in sound if t < x < t + until] + [t + until]
         return ms(max(b - a for a, b in zip(s, s[1:])))
     end = rows[-200:]
-    exact = all(abs((v - (1 << 24) if v >> 23 else v) - ((c << 20 | (r[3] & 0xfffff)) * g / 8192)) <= 1 for r in end for c, (v, g) in enumerate(zip(r[3:], LEVELS)))
+    exact = all(abs((v - (1 << 24) if v >> 23 else v) - ((c << 20 | (r[3] & 0xfffff)) * g / 8192)) <= 1 for r in end for c, (v, g) in enumerate(zip(r[3:11], LEVELS)))
     # The program counts whole ms: a packet late in one of them makes the wait shorter by up to 1 ms (fw/settle.c).
     res = [('three starts of the stream', len(first) == 3 and len(offs) == 2, log),
            ('silent for %.1f ms after its first packet' % wait[0], SETTLE_MS - 1 < wait[0] <= SETTLE_MS + 5, ''),

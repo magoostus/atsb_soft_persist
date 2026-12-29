@@ -7,11 +7,12 @@ import Testing
 
 /// tests/fake_service.py as a process, with every order it gets on its standard output.
 final class FakeService {
-    let path = NSTemporaryDirectory() + "vsc-" + UUID().uuidString.prefix(8) + ".sock"
+    let path: String
     private let process = Process()
     private let output = Pipe()
 
-    init(_ options: String...) throws {
+    init(at path: String = NSTemporaryDirectory() + "vsc-" + UUID().uuidString.prefix(8) + ".sock", _ options: String...) throws {
+        self.path = path
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["python3", URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("fake_service.py").path, path, "--log"] + options
         process.standardOutput = output

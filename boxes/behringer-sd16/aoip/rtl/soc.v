@@ -9,6 +9,8 @@
 //   0x00000000  ROM, 38 KB, program and constants (cpu/prog_rom.v: fw.hex, fw1.hex to fw5.hex, one word per line, looked for in
 //               the build folder)
 //   0x00010000  RAM, 7 KB, data and stack (zero at start-up)
+//               LARGE_MEMORY defined: 48 KB of ROM and 15 KB of RAM, the frame to send at 0x00013C00
+//               FEW_BLOCK_RAMS defined: 38 KB of ROM and 9 KB of RAM, the frame to send at 0x00012400
 //   0x00011C00  frame to send, 1 KB: the last KB of the block RAMs of the RAM, which the transmitter reads through their second port
 //               (0x80020000 and a block RAM of its own up to 0.2.0). Writes are dropped while a frame leaves
 //   0xFFFFF800  registers, 256 bytes: the last 2 KB of the addresses, which the processor reaches from x0 without loading an address
@@ -29,7 +31,11 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     output reg rx_port = 0, input [1:0] rx_waits,
     output [8:0] rx_addr, input [31:0] rx_data, output reg rx_pop = 0,
     // transmit queue: word tx_ra of the frame on tx_q one cycle of tx_clk later (100 MHz domain, ../base/sd16/rtl/eth/eth_txq.v with EXT)
+`ifdef FEW_BLOCK_RAMS
+    input tx_clk, input [7:0] tx_ra, output [31:0] tx_q,
+`else
     input tx_clk, input [7:0] tx_ra, output reg [31:0] tx_q = 0,
+`endif
     output reg tx_send = 0, output reg [10:0] tx_len = 0, input tx_busy,
     output reg tx_port = 0,              // the frame leaves through port B; stands still from the request to the end of the frame
     input tx_on,                         // a frame of the processor is leaving (100 MHz domain): its start is stamped
@@ -95,12 +101,30 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     //   - a write to that KB while a frame leaves (tx_busy, from the request until the whole frame is out) is dropped, so the program
     //     cannot change a frame on its way, whatever it does;
     //   - the transmitter reaches only that KB (the upper address bits are fixed), so nothing else of the RAM can ever leave.
+    // LARGE_MEMORY defined: 16 KB, for a box with 32 inputs. The frame is the last KB there too.
+    // FEW_BLOCK_RAMS defined: 32 inputs on an FPGA with 32 block RAMs, which the rings of the audio need. 10 KB, most of them in LUTs (boxes/shared/xilinx/rtl/cpu_ram.v), the frame last again.
+`ifdef FEW_BLOCK_RAMS
+    wire [11:0] ra = mem_addr[13:2];
+    wire ram_we = wr && sel_ram && !(ra[11:8] == 4'b1001 && tx_busy);
+    wire [31:0] ram_q;
+    cpu_ram ram (.clk(clk), .we({4{ram_we}} & mem_wstrb), .a(ra), .d(mem_wdata), .q(ram_q), .tx_clk(tx_clk), .ta({1'b0, tx_ra}), .tx_q(tx_q));
+`else
+`ifdef LARGE_MEMORY
+    reg [7:0] m0 [0:4095];
+    reg [7:0] m1 [0:4095];
+    reg [7:0] m2 [0:4095];
+    reg [7:0] m3 [0:4095];
+    wire [11:0] ra = mem_addr[13:2];
+    wire ram_we = wr && sel_ram && !(ra[11:8] == 4'b1111 && tx_busy);
+    wire [11:0] ta = {4'b1111, tx_ra};
+`else
     reg [7:0] m0 [0:2047];
     reg [7:0] m1 [0:2047];
     reg [7:0] m2 [0:2047];
     reg [7:0] m3 [0:2047];
     wire [10:0] ra = mem_addr[12:2];
     wire ram_we = wr && sel_ram && !(ra[10:8] == 3'b111 && tx_busy);
+`endif
     reg [31:0] ram_q = 0;
     always @(posedge clk) begin
         if (ram_we && mem_wstrb[0]) m0[ra] <= mem_wdata[7:0];
@@ -109,8 +133,11 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
         if (ram_we && mem_wstrb[3]) m3[ra] <= mem_wdata[31:24];
         ram_q <= {m3[ra], m2[ra], m1[ra], m0[ra]};
     end
+`ifndef LARGE_MEMORY
     wire [10:0] ta = {3'b111, tx_ra};
+`endif
     always @(posedge tx_clk) tx_q <= {m3[ta], m2[ta], m1[ta], m0[ta]};
+`endif
 
     // ---------------------------------------------------------------- time
     // ms: milliseconds since the reset. st: sample counter; with cyc a position to 62.5 ns.

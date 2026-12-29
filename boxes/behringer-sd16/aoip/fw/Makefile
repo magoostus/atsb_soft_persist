@@ -8,13 +8,12 @@ CROSS ?= $(firstword $(foreach p,riscv64-elf- riscv32-unknown-elf- riscv64-unkno
 ifeq ($(CROSS),)
 $(error no RISC-V compiler found: install riscv64-elf-gcc or pass CROSS=<prefix>)
 endif
-# BOX: sd16 (default) or sd8, see box.h. A folder for each, and another page.
+# BOX: sd16 (default) or another one of docs/lineup.md, see box.h. A folder for each, and another page. BOARD_FWDEFS: what its board may not do yet (boxes/shared/lattice/boards).
 BOX ?= sd16
-ifeq ($(filter $(BOX),sd16 sd8),)
-$(error BOX is sd16 or sd8)
-endif
-B ?= ../build/fw$(if $(filter sd8,$(BOX)),-sd8)
-BOX_FLAGS := $(if $(filter sd8,$(BOX)),-DBOX_SD8)
+include ../../../shared/lineup/box.mk.txt
+B ?= ../build/fw$(if $(filter-out sd16,$(BOX)),-$(BOX))
+BOARD_FWDEFS ?=
+BOX_FLAGS := $(BOX_C) $(BOARD_FWDEFS)
 SD16 := ../base/sd16/fw
 REUSED ?= util.c crc32.c mode.c rxphase.c outputs.c settle.c peaks.c sg_gain.c sg_mute.c \
           net.c net_arp.c net_dhcp.c net_linklocal.c net_tcp.c web.c web_api.c web_number.c page_rom.c
@@ -22,12 +21,13 @@ SRC ?= $(wildcard *.c) $(addprefix $(SD16)/,$(REUSED))
 START ?= $(SD16)/start.S
 FWDEFS ?=
 BIN2HEX := ../../../../tools/firmware/bin2hex.py
-# The program memory of the gateware (rtl/cpu/prog_rom.v): four of 8 KB, one of 4 KB and one of 2 KB. Beside them lie PAGE_BESIDE words of
-# the page (shadow.h); what of the page finds no room there goes into the program.
-ROM_BYTES := 38912
+# The program memory of the gateware (rtl/cpu/prog_rom.v): four of 8 KB, one of 4 KB and one of 2 KB, or six of 8 KB (BOX_LARGE_MEMORY: boxes/shared/lineup/box.mk.txt). Beside them
+# lie PAGE_BESIDE words of the page (shadow.h); what of the page finds no room there goes into the program.
+ROM_BYTES := $(if $(BOX_LARGE_MEMORY),49152,38912)
+ROM_LAST_TWO := $(if $(BOX_LARGE_MEMORY),2048 2048,1024 512)
 PAGE_BESIDE := $(shell awk '/^.define PAGE_BESIDE/ { print $$3 }' shadow.h)
-# Without the KB of the frame to send (link.ld).
-RAM_BYTES := 7168
+# RAM without the KB of the frame to send (link.ld).
+RAM_BYTES := $(if $(BOX_LARGE_MEMORY),15360,$(if $(BOX_FEW_BLOCK_RAMS),9216,7168))
 # Kept for the stack. check_stack.py works out from the finished program how deep it can get on any way through it (it prints the number, docs/state.md has that of the version), and the build
 # fails if that is more than this; the rest is room for what is still to be written. Nothing in the unit would notice an overflow.
 STACK_BYTES := 1280
@@ -43,7 +43,7 @@ ifeq ($(MARCH),)
 $(error the processor of ../rtl/soc.v could not be read)
 endif
 
-CFLAGS := -I. -I$(SD16) -I$(B) -include shadow.h $(BOX_FLAGS) -DFW_STAMPED -march=$(MARCH) -mabi=ilp32 -mstrict-align -Os -flto -ffreestanding -fno-builtin -ffunction-sections \
+CFLAGS := -I. -I$(SD16) -I$(B) -include shadow.h $(BOX_FLAGS) -DRAM_BYTES=$(RAM_BYTES) -DFW_STAMPED -march=$(MARCH) -mabi=ilp32 -mstrict-align -Os -flto -ffreestanding -fno-builtin -ffunction-sections \
           -fdata-sections -fno-jump-tables -fno-inline-small-functions -fno-move-loop-invariants -fno-tree-loop-im -fno-reorder-blocks -fno-caller-saves -mbranch-cost=4 \
           -msmall-data-limit=256 -fno-tree-forwprop -fira-region=all -fno-ipa-modref -mno-shorten-memrefs \
           --param=gcse-unrestricted-cost=0 --param=logical-op-non-short-circuit=0 --param=max-inline-insns-size=1 --param=ipa-cp-value-list-size=1 \
@@ -54,17 +54,17 @@ CFLAGS := -I. -I$(SD16) -I$(B) -include shadow.h $(BOX_FLAGS) -DFW_STAMPED -marc
 # trying each option of GCC 16.2 alone, then on top of the best. Measure again when the compiler changes or much code comes.
 # Never -fbuiltin, though it promises 48 bytes more: the compiler then takes the loop of strlen() in util.c for a call of strlen(), an endless loop.
 # -u: the compiler itself calls these two for large copies, after the link-time optimisation has already dropped them.
-LDFLAGS := -nostdlib -static -Wl,-u,memcpy,-u,memset -L$(B) -Wl,-T,link.ld -Wl,--defsym=STACK_BYTES=$(STACK_BYTES) -Wl,--gc-sections -Wl,--no-warn-rwx-segments -Wl,-Map,$(B)/fw.map
+LDFLAGS := -nostdlib -static -Wl,-u,memcpy,-u,memset -L$(B) -Wl,-T,link.ld -Wl,--defsym=STACK_BYTES=$(STACK_BYTES) -Wl,--defsym=ROM_BYTES=$(ROM_BYTES) -Wl,--defsym=RAM_BYTES=$(RAM_BYTES) -Wl,--gc-sections -Wl,--no-warn-rwx-segments -Wl,-Map,$(B)/fw.map
 
 all: $(B)/fw.hex
 
 # The web page, compressed: the one of every firmware of the SD16, with our parts. PAGE_BESIDE words of it lie beside the program,
 # what is left of it goes into the header and so into the program.
 PAGE := ../base/web
-SD8_PAGE := ../../../behringer-sd8/aoip/web.txt
-$(B)/web_page.h: $(PAGE)/pack_page.py ../../web/deflate.py web/aoip.txt $(PAGE)/page.txt $(PAGE)/style.txt $(PAGE)/script.txt $(SD8_PAGE) shadow.h Makefile $(B)/built_with.txt
+PAGE_ARGS := $(call box_page,AOIP) $(if $(filter -DBOX_RATES=2,$(BOARD_FWDEFS)),--at-48)
+$(B)/web_page.h: $(PAGE)/pack_page.py ../../web/deflate.py web/aoip.txt $(PAGE)/page.txt $(PAGE)/style.txt $(PAGE)/script.txt $(call box_page_file,AOIP) $(LINEUP)/lineup.py $(LINEUP)/$(BOX).h shadow.h Makefile $(B)/built_with.txt
 	@mkdir -p $(B)
-	python3 $< $(if $(BOX_FLAGS),--box SD8 --also $(SD8_PAGE)) web/aoip.txt $@ $(B)/web_page.bin $(PAGE_BESIDE)
+	python3 $< $(PAGE_ARGS) web/aoip.txt $@ $(B)/web_page.bin $(PAGE_BESIDE)
 
 # Which sources this is, for version.h. Looked at every time, written only when it changes.
 $(B)/build.h: stamp.sh FORCE
@@ -72,13 +72,13 @@ $(B)/build.h: stamp.sh FORCE
 # What this folder was built with: the box, by which ise/stage.py makes the gateware, and the definitions. Others build again.
 $(B)/built_with.txt: FORCE
 	@mkdir -p $(B)
-	@echo '$(BOX) $(FWDEFS)' | cmp -s - $@ || echo '$(BOX) $(FWDEFS)' > $@
+	@echo '$(strip $(BOX) $(BOARD_FWDEFS) $(FWDEFS))' | cmp -s - $@ || echo '$(strip $(BOX) $(BOARD_FWDEFS) $(FWDEFS))' > $@
 FORCE:
 
 # Linked twice: half of the calls get short, 2 bytes instead of 4, when the functions lie in the right order, and who calls whom is known only when
 # the compiler is done with the whole program (order_functions.py).
 LINK = $(CROSS)gcc $(CFLAGS) $(FWDEFS) $(LDFLAGS) $(START) $(SRC) $(LIBGCC)
-$(B)/fw.elf: $(SRC) $(START) $(wildcard *.h $(SD16)/*.h) link.ld Makefile check_stack.py check_instructions.py order_functions.py ../rtl/soc.v $(B)/web_page.h $(B)/build.h $(B)/built_with.txt
+$(B)/fw.elf: $(SRC) $(START) $(wildcard *.h $(SD16)/*.h) $(LINEUP)/$(BOX).h link.ld Makefile check_stack.py check_instructions.py order_functions.py ../rtl/soc.v $(B)/web_page.h $(B)/build.h $(B)/built_with.txt
 	@mkdir -p $(B)
 	@: > $(B)/order.ld
 	$(LINK) -Wl,--defsym=UNORDERED=1 -o $(B)/unordered.elf
@@ -92,7 +92,7 @@ $(B)/fw.elf: $(SRC) $(START) $(wildcard *.h $(SD16)/*.h) link.ld Makefile check_
 # The six memories, the page beside them.
 $(B)/fw.hex: $(B)/fw.elf $(BIN2HEX)
 	$(CROSS)objcopy -O binary $< $(B)/fw.bin
-	python3 $(BIN2HEX) --beside $(B)/web_page.bin $(B)/fw.bin $(foreach f,fw.hex fw1.hex fw2.hex fw3.hex,$(B)/$(f) 2048) $(B)/fw4.hex 1024 $(B)/fw5.hex 512
+	python3 $(BIN2HEX) --beside $(B)/web_page.bin $(B)/fw.bin $(foreach f,fw.hex fw1.hex fw2.hex fw3.hex,$(B)/$(f) 2048) $(B)/fw4.hex $(word 1,$(ROM_LAST_TWO)) $(B)/fw5.hex $(word 2,$(ROM_LAST_TWO))
 
 # For the tests that need the other tools of the compiler.
 cross:

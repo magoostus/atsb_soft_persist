@@ -123,7 +123,7 @@ static void unit_request(unit_t *u, const letter_t *l)
         while (f < u->flow + UNIT_FLOWS && !(f->on && f->nets == 2 && nets == 2 && f->to[l->side] == to[l->side] && f->port == port)) f++;
         if (f < u->flow + UNIT_FLOWS) {
             for (unsigned s = 0; s < slots; s++) assert(f->id[s] == rd16(d + at_ch + 2 * s));
-            memcpy(f->to, to, sizeof to); f->heard = world.ms; u->again++;
+            memcpy(f->to, to, sizeof to); f->heard = world.ms; f->silent_to = world.ms + u->anew; u->again++;
             if (not_to) f->to[not_to - to] = 0;
             w16(a + 10, (unsigned)(f - u->flow)); w16(a + 12, f->handle >> 16); w16(a + 14, f->handle);
             w16(a + 2, 16); w16(a + 8, 1);
@@ -145,7 +145,7 @@ static void unit_request(unit_t *u, const letter_t *l)
             if (not_to) f->to[not_to - to] = 0;
             if (nets == 2 && u->no_audio_two) f->to[0] = f->to[1] = 0;
             if (u->most_samples && f->samples > u->most_samples) f->samples = u->most_samples;
-            f->from = 40000 + at + ((unsigned)rand() % 100) * 32; f->heard = f->start = world.ms;
+            f->from = 40000 + at + ((unsigned)rand() % 100) * 32; f->heard = f->start = f->silent_to = world.ms;
             assert(f->port >= PORT_RX_MEDIA && f->port < PORT_RX_MEDIA + RX_FLOWS);
             for (unsigned s = 0; s < slots; s++) f->id[s] = rd16(d + at_ch + 2 * s);
             u->started++;

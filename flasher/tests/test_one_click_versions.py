@@ -229,3 +229,22 @@ def test_same_version_embedded_and_local_is_one_line(several, services):
     menu = sound_grid(several).open_versions()
     assert [a.text().split("\t")[0] for a in menu.actions()] == ["1.10.0 (local)", "1.3.0", "1.2.0 (local)"]
     menu.close()
+
+
+def test_a_version_taken_for_one_model_is_not_taken_for_another(gui, services, tmp_path):  # noqa: F811
+    """Two models can each have a firmware of the same name."""
+    add(services, tmp_path, "1.3.0")
+    for n, version in enumerate(("1.2.0", "1.3.0"), 1):
+        bit = tmp_path / f"sd8-{version}.bit"
+        bit.write_bytes(placeholder_bit(bytes([n]) * 256))
+        make_package(services, bit, name="ATSB for SoundGrid", version=version, device="behringer-sd8", revision="A", controller="03.00", purpose="For LV1")
+
+    def shown(model):
+        gui.w.home.pick_model(model)
+        gui.idle()
+        return sound_grid(gui).choice.device, sound_grid(gui).choice.version
+    assert shown("behringer-sd8") == ("behringer-sd8", "1.3.0") and shown("behringer-sd16") == ("behringer-sd16", "1.3.0")
+    pick(gui, "1.2.0")
+    assert shown("behringer-sd8") == ("behringer-sd8", "1.3.0")
+    pick(gui, "1.3.0")
+    assert shown("behringer-sd16") == ("behringer-sd16", "1.2.0"), "nor does the other one forget it"

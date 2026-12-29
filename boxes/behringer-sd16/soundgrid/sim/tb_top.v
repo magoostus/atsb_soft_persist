@@ -44,11 +44,37 @@
 // sent without a question), its length and the cycles of 16 MHz it took, from the start of the turn of the main loop; the
 // longest turns without any as protocol 0. stack.txt: bytes of stack used.
 // SERVER: an audio server sends 8 channels to the SD16, with the token and packet size it is configured for. server.txt: time of
-// each order, and 3 for its first packet after a stop.
+// each order, 3 for its first packet after a stop, 4 when it has sent its last packet of the configuration before a date,
+// and 5 when the program has made that switch.
+// SRV_LATE: every packet of the server comes that many samples later, as through a busy server and a network.
 `ifndef INPUTS
 `define INPUTS 16                       // 8: an SD8, with one ADC and a preamp chain of 72 bits
 `endif
 `define CHAIN (9 * `INPUTS)
+// BOARD_LINES: the file of boxes/shared/bench for a box that is tested behind the pads of its board: the module `board`, with `top` as `unit` inside, and what is watched at its lines.
+// `TOP is where the names of the gateware are found, with a board or without one.
+// AS_BUILT: the gateware as it is in the image, with every lock of the board, and without the state for a JTAG adapter where the board leaves it out (NO_JTAG in rtl/top.v). Without
+// it the locks are open, and the tests can read that state on every board (SIM_JTAG).
+// WIDE_AUDIO: a DL32, 32 inputs and 16 outputs, always on its board; box_dl32.v says what stands around it. FAULT_MUTES, NO_SWITCH: its controller, which sends no word for the
+// preamps through the FPGA, mutes with bit 0 of register 0x0F too, and has other bits in 0x0E: 15:14 are 2 here, and the firmware must not care.
+`ifdef WIDE_AUDIO
+`define W0E(position) 32'h9A048000
+`define PREAMP_WORD(word)
+`define LEVEL_TOP 21
+`define MAIL_WORDS 8
+`else
+`define W0E(position) ((position) << 14) | 32'h18020000
+`define PREAMP_WORD(word) mcu_spi(1, `CHAIN, {`INPUTS{word}})
+`define LEVEL_TOP 20
+`define MAIL_WORDS 4
+`endif
+`ifdef LARGE_MEMORY
+`define RAM_END 32'h00014000
+`elsif FEW_BLOCK_RAMS
+`define RAM_END 32'h00012A00
+`else
+`define RAM_END 32'h00012000
+`endif
 `ifndef SEL_POS
 `define SEL_POS 2
 `endif
@@ -60,6 +86,12 @@
 `endif
 `ifndef NO_PREAMPS
 `define NO_PREAMPS 0
+`ifndef AS_BUILT
+`define LOCKS_OPEN
+`endif
+`endif
+`ifndef AS_BUILT
+`define SIM_JTAG
 `endif
 `ifndef PHY_NS
 `define PHY_NS 8.3                       // delay of the RMII clock from the FPGA to the PHY
@@ -82,8 +114,16 @@
 `ifndef SRV1
 `define SRV1 0
 `endif
+`ifndef SRV_LATE
+`define SRV_LATE 0
+`endif
 `ifndef TAIL_NS
 `define TAIL_NS 30000000
+`endif
+`ifdef BOARD_LINES
+`define TOP dut.unit
+`else
+`define TOP dut
 `endif
 module tb_top;
     reg clk100 = 0; always #5 clk100 = ~clk100;
@@ -97,8 +137,13 @@ module tb_top;
     wire mdio; pullup (mdio);
     // Cables of ports A and B: both plugged in at the start if CABLES is not given; two_ports.v pulls them. `to`: ports that get the frame on the wire.
     reg [1:0] cable = `CABLES, to = 2'b01;
+`ifdef KSZ_PHYS
+`define PHY_B 3
+`else
+`define PHY_B 1
+`endif
     phy_model #(.ADDR(0)) phy_a (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(cable[0]));
-    phy_model #(.ADDR(1)) phy_b (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(cable[1]));
+    phy_model #(.ADDR(`PHY_B)) phy_b (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(cable[1]));
     wire [1023:0] dbg;
 
     // Model of the PLL: 512 times the word clock received.
@@ -127,6 +172,11 @@ module tb_top;
     end
     always begin if (per > 0) begin #(per) pll_out = ~pll_out; nout = nout + 1; end else #1000; end
 
+    wire on_a = to[0] && cable[0], on_b = to[1] && cable[1];
+`ifdef WIDE_AUDIO
+`include "box_dl32.v"
+`else
+    localparam OUTPUTS = 8;
     // Converter board: 7 ns from the FPGA to the converters, 6 ns back.
     wire mclk, bclk, fsync, dac_d0, ada_sclk, ada_sdout, ada_slat, ada_soen_n, cs_ad_n, cs_da_n, adda_rst_n;
     reg mclk_b = 0, bclk_b = 0, fs_b = 0, dac_b = 0, adc0 = 0, adc1 = 0; wire sd0, sd1;
@@ -138,17 +188,31 @@ module tb_top;
     always @(sd1) if (`INPUTS > 8) adc1 <= #6 sd1;
     adc_model #(.FIRST(0)) a0 (.mclk(mclk_b), .sclk(bclk_b), .fs(fs_b), .sdout(sd0));
     adc_model #(.FIRST(8)) a1 (.mclk(mclk_b), .sclk(bclk_b), .fs(fs_b), .sdout(sd1));
-    wire [191:0] played; wire strobe;
+    wire [191:0] played, da_played; wire strobe, da_strobe;
     dac_model da (.rst_n(adda_rst_n), .cs_n(cs_da_n), .cclk(ada_sclk), .cdin(ada_sdout), .mclk(mclk_b), .sclk(bclk_b),
-                  .fs(fs_b), .sdin(dac_b), .dout(played), .strobe(strobe));
+                  .fs(fs_b), .sdin(dac_b), .dout(da_played), .strobe(da_strobe));
+`ifdef STEREO_LINES
+    // A box with stereo converters at its outputs: what they play counts, not the line of 8 channels, which leads nowhere there. The DAC above goes on for its control port.
+    wire st_bclk, st_lrck; wire [`STEREO_LINES-1:0] st_d; reg st_bclk_b = 0, st_lrck_b = 0; reg [`STEREO_LINES-1:0] st_d_b = 0;
+    always @(st_bclk) st_bclk_b <= #7 st_bclk;
+    always @(st_lrck) st_lrck_b <= #8 st_lrck;
+    always @(st_d) st_d_b <= #8 st_d;
+    stereo_dac_model #(.LINES(`STEREO_LINES)) st (.bclk(st_bclk_b), .lrck(st_lrck_b), .d(st_d_b), .played(played), .strobe(strobe));
+    integer st_seen = 0; wire [31:0] st_errors = st.errors - st_seen;
+    always @(posedge clk16) st_seen <= st.errors;
+`else
+    wire [31:0] st_errors = 0;
+    assign played = da_played, strobe = da_strobe;
+`endif
     reg unmuted = 0;                     // MUTEOFF of the controller
     // Timing errors with the outputs open. Not counted from the moment the firmware withdraws "normal operation":
     // the clocks move then, until the controller mutes (up to 1 ms here, 100 ms on the board).
     integer errs = 0;
     always @(posedge clk16) begin
-        if (unmuted && dut.run) errs = errs + a0.errors + a1.errors + da.errors;
+        if (unmuted && `TOP.run) errs = errs + a0.errors + a1.errors + da.errors + st_errors;
         a0.errors = 0; a1.errors = 0; da.errors = 0;
     end
+`endif
     integer fdac, fspi, nbit = 0, q; reg [23:0] sreg = 0;
 `ifdef SEL_BACK
     integer fre; initial fre = $fopen("relock.txt", "w");   // before any file is closed: a number would be used again
@@ -158,10 +222,11 @@ module tb_top;
 `endif
     initial begin fdac = $fopen("dac.txt", "w"); fspi = $fopen("spi.txt", "w"); end
     always @(strobe) begin
-        $fwrite(fdac, "%0d %0d %b", $time, dut.au.mt, unmuted);
-        for (q = 0; q < 8; q = q + 1) $fwrite(fdac, " %0d", played[24*q +: 24]);
+        $fwrite(fdac, "%0d %0d %b", $time, `TOP.au.mt, unmuted);
+        for (q = 0; q < OUTPUTS; q = q + 1) $fwrite(fdac, " %0d", played[24*q +: 24]);
         $fwrite(fdac, "\n");
     end
+`ifndef WIDE_AUDIO
     wire cs_any = cs_ad_n & cs_da_n;
     always @(negedge cs_any) nbit = 0;
     always @(posedge ada_sclk) begin sreg = {sreg[22:0], ada_sdout}; nbit = nbit + 1; end
@@ -172,17 +237,18 @@ module tb_top;
     always @(posedge ada_sclk) chain = {chain[`CHAIN-2:0], ada_sdout};
     always @(posedge ada_slat) begin relays = chain; nslat = nslat + 1; end
     always @(negedge ada_soen_n) non = non + 1;
+`endif
     integer frun, seats = 0; reg run_d = 0; reg [7:0] clo = 255, chi = 0;
     initial frun = $fopen("run.txt", "w");
     integer fresh = 0;                   // samples since the last seat: the cell read is that of 2 samples before
-    always @(dut.adda_seat) if ($time > 0) begin seats = seats + 1; fresh = 0; end
+    always @(`TOP.adda_seat) if ($time > 0) begin seats = seats + 1; fresh = 0; end
     always @(posedge clk16) begin
-        if (dut.tick) fresh = fresh + 1;
+        if (`TOP.tick) fresh = fresh + 1;
         if (fresh < 4) begin clo = 255; chi = 0; end
-        else if (dut.tick) begin if (dut.dac_cell < clo) clo = dut.dac_cell; if (dut.dac_cell > chi) chi = dut.dac_cell; end
-        if (dut.mcu_run != run_d) begin
-            run_d = dut.mcu_run;
-            $fwrite(frun, "%0d %b %0d %0d %0d %0d\n", $time, run_d, seats, dut.dac_cell, clo, chi); $fflush(frun);
+        else if (`TOP.tick) begin if (`TOP.dac_cell < clo) clo = `TOP.dac_cell; if (`TOP.dac_cell > chi) chi = `TOP.dac_cell; end
+        if (`TOP.mcu_run != run_d) begin
+            run_d = `TOP.mcu_run;
+            $fwrite(frun, "%0d %b %0d %0d %0d %0d\n", $time, run_d, seats, `TOP.dac_cell, clo, chi); $fflush(frun);
             seats = 0;
         end
     end
@@ -190,25 +256,33 @@ module tb_top;
     reg [23:0] cells = `LOCK_CELLS; integer lk;
     initial begin
         for (lk = 0; lk < 3; lk = lk + 1) begin
-            wait (!dut.mcu_run); #3000000 @(negedge pll_out);
-            dut.ad.n = dut.ad.n + cells[23:16] - dut.dac_cell; cells = cells << 8;
-            wait (dut.mcu_run);
+            wait (!`TOP.mcu_run); #3000000 @(negedge pll_out);
+            `TOP.ad.n = `TOP.ad.n + cells[23:16] - `TOP.dac_cell; cells = cells << 8;
+            wait (`TOP.mcu_run);
         end
     end
 `endif
-    wire on_a = to[0] && cable[0], on_b = to[1] && cable[1];
     integer misread = -1;                // converter frames misread up to the first "normal operation"
-    always @(posedge dut.run) if (misread < 0) misread = dut.adc_spare;
+    always @(posedge `TOP.run) if (misread < 0) misread = `TOP.adc_spare;
     integer back_on = 0;                 // cycles with the outputs on since it was cleared
     always @(posedge clk16) if (!ada_soen_n) back_on = back_on + 1;
     integer unsafe = 0;                  // cycles with the outputs on and the switch on 17-24 (one: the flip-flop of the pad)
-    always @(posedge clk16) if (dut.r0e[15] && !ada_soen_n) unsafe = unsafe + 1;
+    always @(posedge clk16) if (`TOP.r0e[15] && !ada_soen_n) unsafe = unsafe + 1;
 
     wire [3:0] aes_w;                    // without them, AES_PINS_OFF, aes.txt stays empty
     integer faes, npll = 0; initial faes = $fopen("aes.txt", "w");
     always @(posedge pll_out) npll = npll + 1;
     always @(aes_w) $fwrite(faes, "%0.0f %b %b %b %b %0d\n", $realtime * 1000.0, aes_w[3], aes_w[2], aes_w[1], aes_w[0], npll);
 
+`ifdef BOARD_LINES
+    // One name for each line, in both of these benches
+    wire dv_a = on_a ? dv : 1'b0, dv_b = on_b ? dv : 1'b0; wire [1:0] rxd_a = on_a ? rxd : 2'b00, rxd_b = on_b ? rxd : 2'b00;
+    defparam dut.unit.PORTW = `PORTW, dut.unit.LOCKW = `LOCKW, dut.unit.NET = `NET;
+`ifdef RXPHASE
+    defparam dut.unit.RXPHASE = `RXPHASE;
+`endif
+`include `BOARD_LINES
+`else
     top #(
 `ifdef RXPHASE
         .RXPHASE(`RXPHASE),
@@ -225,8 +299,12 @@ module tb_top;
 `ifndef AES_PINS_OFF
         .aes_a_p(aes_w[3]), .aes_a_n(aes_w[2]), .aes_b_p(aes_w[1]), .aes_b_n(aes_w[0]),
 `endif
+`ifdef STEREO_LINES
+        .st_mclk(), .st_bclk(st_bclk), .st_lrck(st_lrck), .st_d(st_d),
+`endif
         .sim_clk100(clk100), .sim_clk16(clk16), .sim_dbg(dbg),
         .sim_drck(drck), .sim_shift(shift), .sim_tdo(tdo));
+`endif
 
     function [31:0] crc8(input [31:0] c, input [7:0] b);
         integer k; reg [31:0] r;
@@ -294,6 +372,29 @@ module tb_top;
         end
     endfunction
     integer fsv; initial fsv = $fopen("server.txt", "w");
+    // The configuration that it sends: that of the receive set opened last. From the date on that the answer to activate_config names, by the count of the server (`dated`, below), so what the
+    // program does at the switch, and when, moves nothing: the last packets of the old one leave after the date, SRV_LATE later still. Without a date, as for a slave, or when the reception
+    // was off meanwhile, as at another rate: when the program writes register 0 of the audio block.
+    reg sv = 0, opened = 0; wire [31:0] sv0 = `TOP.au.from[{sv, 2'd0}], sv1 = `TOP.au.from[{sv, 2'd1}]; wire [7:0] svlg = sv ? `TOP.au.rlg1 : `TOP.au.rlg0;
+    reg on = 0, dated = 0, answer = 0; reg [31:0] sdate = 0;
+    always @(posedge clk16) if (`TOP.au.reg_we) begin
+        if (`TOP.au.reg_a == 3) opened <= `TOP.au.set;
+        if (`TOP.au.reg_a == 0) begin
+            if (`TOP.au.reg_wd[0]) begin
+                if (on && dated && sv0[31]) $fwrite(fsv, "%0d 5\n", $time); else begin sv = opened; dated = 0; end
+            end
+            on = `TOP.au.reg_wd[0];
+        end
+    end
+    task heard(input integer rank, input [7:0] b);       // each byte that the box sends
+        case (rank)
+            12: answer = b == 8'h89;
+            13: answer = answer && b == 8'h08;
+            24: answer = answer && b == 8'h1c;           // answer to activate_config
+            25: answer = answer && b == 8'h82;
+            40, 41, 42, 43: if (answer) begin sdate = {b, sdate[31:8]}; dated = rank == 43; end
+        endcase
+    endtask
     reg stopped = 1, drop;
     reg [7:0] af [0:1513]; reg [31:0] base, adate, ac, w32, rsl; integer ai, al, afpp, as, achn, sl, nch; reg [3:0] ch;
     initial begin
@@ -301,25 +402,26 @@ module tb_top;
         forever begin
             @(posedge clk16);
             if (server == 0) stopped = 1;
-            if (dut.au.rs0[31] && dut.tick && server != 0) begin
+            if (sv0[31] && `TOP.tick && server != 0) begin
                 @(posedge clk16); @(posedge clk16);
-                base = dut.au.mt;
-                afpp = 8 << dut.au.rlg[1:0];
+                base = `TOP.au.mt - `SRV_LATE;
+                if (dated && opened != sv && $signed(base - sdate) > 0) begin $fwrite(fsv, "%0d 4\n", $time); sv = opened; dated = 0; end
+                afpp = 8 << svlg[1:0];
                 drop = server == 2 && (base & (afpp - 1)) == 0;
                 if (drop) server = 1;
                 else if (stopped && (base & (afpp - 1)) == 0) begin $fwrite(fsv, "%0d 3\n", $time); stopped = 0; end
                 if (!drop && !stopped)
                 for (sl = 0; sl < 2; sl = sl + 1) begin
-                    rsl = sl ? dut.au.rs1 : dut.au.rs0; nch = sl ? `SRV1 : `SRV0;
-                    afpp = 8 << (sl ? dut.au.rlg[3:2] : dut.au.rlg[1:0]);
+                    rsl = sl ? sv1 : sv0; nch = sl ? `SRV1 : `SRV0;
+                    afpp = 8 << (sl ? svlg[3:2] : svlg[1:0]);
                     if (rsl[31] && nch != 0 && (base & (afpp - 1)) == 0) begin
                         adate = base - afpp;
                         al = 48 + nch * 4 * afpp;
                         for (ai = 0; ai < 48; ai = ai + 1) af[ai] = 0;
-                        for (ai = 0; ai < 6; ai = ai + 1) af[ai] = dut.mac >> 8 * ai;
+                        for (ai = 0; ai < 6; ai = ai + 1) af[ai] = `TOP.mac >> 8 * ai;
                         af[6] = 8'h0a; af[9] = rsl[7:0]; af[10] = rsl[15:8]; af[11] = rsl[23:16];
                         af[12] = 8'h89; af[13] = 8'h08; af[14] = 1; af[15] = 5; af[16] = 3; af[18] = 1; af[19] = 8'h10; af[20] = 1; af[22] = 1;
-                        for (ai = 0; ai < 4; ai = ai + 1) begin af[28 + ai] = dut.au.token >> 8 * ai; af[40 + ai] = adate >> 8 * ai; end
+                        for (ai = 0; ai < 4; ai = ai + 1) begin af[28 + ai] = (sv ? `TOP.au.token1 : `TOP.au.token0) >> 8 * ai; af[40 + ai] = adate >> 8 * ai; end
                         af[44] = afpp; af[46] = rsl[30:24];
                         for (achn = 0; achn < nch; achn = achn + 1) for (as = 0; as < afpp; as = as + 1) begin
                             ac = adate + as;
@@ -349,7 +451,7 @@ module tb_top;
     // ---------------------------------------------------------------- from the SD16
     // The whole firmware console: the gateware only keeps its last 256 characters.
     integer fcon; initial fcon = $fopen("console.txt", "w");
-    always @(posedge clk16) if (dut.cpu.con_we) $fwrite(fcon, "%c", dut.cpu.mem_wdata[7:0]);
+    always @(posedge clk16) if (`TOP.cpu.con_we) $fwrite(fcon, "%c", `TOP.cpu.mem_wdata[7:0]);
     integer ftx, fst, nd = 0, ntx = 0;
     wire txen = txen0 | txen1; wire [1:0] txd = txd0 | txd1;      // the port in use, the other one is silent
     integer nsg = 0; reg web = 0;        // SoundGrid frames only: those of IPv4 come on their own and answer nothing
@@ -358,12 +460,15 @@ module tb_top;
         txp <= txen;
         if (txen) begin
             if (!started) begin if (txd == 2'b11) begin       // delimiter: master counter at this instant
-                started <= 1; nd <= 0; $fwrite(fst, "%08x\n", dut.au.mt);
+                started <= 1; nd <= 0; $fwrite(fst, "%08x\n", `TOP.au.mt);
             end end
             else begin
                 cur = {txd, cur[7:2]};
                 nd <= nd + 1;
                 if (nd % 4 == 3) $fwrite(ftx, "%02x", cur);
+`ifdef SERVER
+                if (nd % 4 == 3) heard(nd / 4, cur);
+`endif
                 if (nd == 51) web <= cur == 8'h08;
             end
         end else if (txp) begin $fwrite(ftx, "\n"); started <= 0; ntx = ntx + 1; if (!web) nsg = nsg + 1; end
@@ -373,29 +478,34 @@ module tb_top;
 `else
     always @(posedge clk100) if (txen1 || txd1 != 0) begin $display("ERROR: something sent on port B"); $finish; end
 `endif
-    always @(posedge clk16) if (dut.trap) begin
-        $display("ERROR: processor stopped, pc=%h", dut.cpu.cpu.pc); $finish;
+    always @(posedge clk16) if (`TOP.trap) begin
+        $display("ERROR: processor stopped, pc=%h", `TOP.cpu.cpu.pc); $finish;
     end
 
     // ---------------------------------------------------------------- time spent on the web page
     // A turn of the main loop starts with the read of register 0x10; the frame is handled first, then released.
-    integer fcy = 0, fsp, turn = 0, longest = 0; reg other = 0; reg [31:0] low = 32'h00012000;
-    wire at = dut.cpu.mem_valid && !dut.cpu.ready;
-    wire [9:0] rb = dut.rxq.rbase;
-    wire [31:0] rx3 = dut.rxq.mem[rb + 10'd3], rx5 = dut.rxq.mem[rb + 10'd5];
+    integer fcy = 0, fsp, turn = 0, longest = 0; reg other = 0; reg [31:0] low = `RAM_END;
+    wire at = `TOP.cpu.mem_valid && !`TOP.cpu.ready;
+    wire [9:0] rb = `TOP.rxq.rbase;
+    wire [31:0] rx3 = `TOP.rxq.mem[rb + 10'd3], rx5 = `TOP.rxq.mem[rb + 10'd5];
+`ifdef FEW_BLOCK_RAMS                    // where the frame to send lies
+`define FRAME_TYPE `TOP.cpu.ram.more.third.mem[3][7:0]
+`else
+`define FRAME_TYPE `TOP.txq.mem[3][7:0]
+`endif
     initial if (`NET) fcy = $fopen("cycles.txt", "w");
-    always @(posedge clk16) if (`NET && dut.resetn) begin
+    always @(posedge clk16) if (`NET && `TOP.resetn) begin
         turn <= turn + 1;
-        if (dut.cpu.cpu.x[2] > 32'h00010000 && dut.cpu.cpu.x[2] < low) low <= dut.cpu.cpu.x[2];
-        if (at && dut.cpu.mem_addr == 32'h80000010 && dut.cpu.mem_wstrb == 0) begin
+        if (`TOP.cpu.cpu.x[2] > 32'h00010000 && `TOP.cpu.cpu.x[2] < low) low <= `TOP.cpu.cpu.x[2];
+        if (at && `TOP.cpu.mem_addr == 32'h80000010 && `TOP.cpu.mem_wstrb == 0) begin
             if (!other && turn > longest && ntx > 0) begin longest <= turn; $fwrite(fcy, "0 0 %0d\n", turn); end
             turn <= 0; other <= 0;
         end
-        if (dut.cpu.rx_pop && rx3[7:0] == 8'h08) begin
-            other <= 1; $fwrite(fcy, "%0d %0d %0d\n", rx3[15:8] == 8'h06 ? 255 : rx5[31:24], dut.cpu.rx_len, turn);
+        if (`TOP.cpu.rx_pop && rx3[7:0] == 8'h08) begin
+            other <= 1; $fwrite(fcy, "%0d %0d %0d\n", rx3[15:8] == 8'h06 ? 255 : rx5[31:24], `TOP.cpu.rx_len, turn);
         end
-        if (dut.cpu.tx_send && dut.txq.mem[3][7:0] == 8'h08) begin
-            if (!(dut.cpu.rx_avail && rx3[7:0] == 8'h08)) $fwrite(fcy, "256 %0d %0d\n", dut.cpu.tx_len, turn);
+        if (`TOP.cpu.tx_send && `FRAME_TYPE == 8'h08) begin
+            if (!(`TOP.cpu.rx_avail && rx3[7:0] == 8'h08)) $fwrite(fcy, "256 %0d %0d\n", `TOP.cpu.tx_len, turn);
             other <= 1;
         end
     end
@@ -425,22 +535,28 @@ module tb_top;
             #200 sel1_n = 1; #1600;
         end
     endtask
+`ifndef WIDE_AUDIO
+    task box_boot; ; endtask
     task mcu_converters; begin
         mcu_spi(2, 24, 24'h9E018B);
         mcu_spi(3, 24, 24'h300281); mcu_spi(3, 24, 24'h3003C0); mcu_spi(3, 24, 24'h300280);
     end endtask
+`endif
     integer fr;
     reg mcu_stop = 0, mcu_idle = 0, runs = 0; realtime trun = 0; reg late_done = 0, back_done = 0;
     initial if (`SEL_POS < 0) mcu_idle = 1; else begin
-        #500000;
+        #500000 box_boot;
         mcu_wr(32'h0E, 32'h0);                           // reg_init
         // Bits 28 and 27: converters out of reset, preamp outputs allowed.
         #(`POS_LATE_NS);
-        #500000 mcu_wr(32'h0E, (`SEL_POS << 14) | 32'h18020000);
+        #500000 mcu_wr(32'h0E, `W0E(`SEL_POS));
         mcu_converters;
-        mcu_spi(1, `CHAIN, {`INPUTS{9'h101}});                   // before the mode is known
+        `PREAMP_WORD(9'h101);                   // before the mode is known
         while (!mcu_stop) begin
             #700000 mcu_rd(32'h0F, r0f);
+`ifdef FAULT_MUTES
+            if (r0f[0] == r0f[31]) begin $display("ERROR: a fault and normal operation do not say the same: %h", r0f); $finish; end
+`endif
             if (r0f[31] != runs) begin
                 runs = r0f[31]; trun = $realtime;
                 if (!runs) unmuted = 0;
@@ -452,12 +568,12 @@ module tb_top;
 `endif
 `ifdef SEL_LATE
             if (!late_done && $time > `BOOT_NS + 3000000) begin
-                late_done = 1; mcu_wr(32'h0E, (`SEL_LATE << 14) | 32'h18020000);
+                late_done = 1; mcu_wr(32'h0E, `W0E(`SEL_LATE));
             end
 `endif
 `ifdef SEL_BACK
             if (!back_done && $time > `BOOT_NS + 7000000) begin
-                back_done = 1; mcu_wr(32'h0E, (`SEL_BACK << 14) | 32'h18020000);
+                back_done = 1; mcu_wr(32'h0E, `W0E(`SEL_BACK));
             end
 `endif
         end
@@ -469,23 +585,23 @@ module tb_top;
     reg full16 = 0;
     reg mu_stop = 0, silent16 = 0;       // over; the last level written for the last input is 0
     initial fmu = $fopen("mute.txt", "w");
-    always @(posedge clk16) if (dut.resetn && !mu_stop) begin
-        if (dut.aud_we && dut.aud_a == 5'd27 && dut.aud_wd[20:16] == `INPUTS - 1) silent16 = dut.aud_wd[15:0] == 0;
-        if (dut.aud_we && dut.aud_a == 5'd27 && !dut.aud_wd[20]) $fwrite(fmu, "%0d %0d %0d\n", $time, dut.aud_wd[19:16], dut.aud_wd[15:0]);
+    always @(posedge clk16) if (`TOP.resetn && !mu_stop) begin
+        if (`TOP.aud_we && `TOP.aud_a == 5'd27 && `TOP.aud_wd[`LEVEL_TOP:16] == `INPUTS - 1) silent16 = `TOP.aud_wd[15:0] == 0;
+        if (`TOP.aud_we && `TOP.aud_a == 5'd27 && !`TOP.aud_wd[`LEVEL_TOP]) $fwrite(fmu, "%0d %0d %0d\n", $time, `TOP.aud_wd[`LEVEL_TOP-1:16], `TOP.aud_wd[15:0]);
         // From its first 0 dB after a change of the sample rate, where every input is silent
-        if (dut.adc_quiet) full16 = 0; else if (dut.au.lv.used[`INPUTS-1] == 0) full16 = 1;
-        if (full16 && (16'd8192 ^ dut.au.lv.used[`INPUTS-1]) < low16) low16 = 16'd8192 ^ dut.au.lv.used[`INPUTS-1];
+        if (`TOP.adc_quiet) full16 = 0; else if (`TOP.au.lv.used[`INPUTS-1] == 0) full16 = 1;
+        if (full16 && (16'd8192 ^ `TOP.au.lv.used[`INPUTS-1]) < low16) low16 = 16'd8192 ^ `TOP.au.lv.used[`INPUTS-1];
     end
 
     // Access to a register of soc.v in place of the processor, which waits meanwhile.
     task bus(input [7:0] off, input w, input [31:0] v, output [31:0] r);
         begin
-            @(negedge clk16); while (dut.cpu.mem_valid) @(negedge clk16);
-            force dut.cpu.mem_ready = 1'b0; force dut.cpu.mem_valid = 1'b1; force dut.cpu.mem_addr = {24'h800000, off};
-            force dut.cpu.mem_wdata = v; force dut.cpu.mem_wstrb = {4{w}};
-            @(negedge clk16) r = dut.cpu.mem_rdata; force dut.cpu.mem_valid = 1'b0;
-            @(negedge clk16) release dut.cpu.mem_ready; release dut.cpu.mem_valid; release dut.cpu.mem_addr;
-            release dut.cpu.mem_wdata; release dut.cpu.mem_wstrb;
+            @(negedge clk16); while (`TOP.cpu.mem_valid) @(negedge clk16);
+            force `TOP.cpu.mem_ready = 1'b0; force `TOP.cpu.mem_valid = 1'b1; force `TOP.cpu.mem_addr = {24'h800000, off};
+            force `TOP.cpu.mem_wdata = v; force `TOP.cpu.mem_wstrb = {4{w}};
+            @(negedge clk16) r = `TOP.cpu.mem_rdata; force `TOP.cpu.mem_valid = 1'b0;
+            @(negedge clk16) release `TOP.cpu.mem_ready; release `TOP.cpu.mem_valid; release `TOP.cpu.mem_addr;
+            release `TOP.cpu.mem_wdata; release `TOP.cpu.mem_wstrb;
         end
     endtask
 
@@ -512,7 +628,7 @@ module tb_top;
             end else if (n == 16'hFFFE) begin
                 // not rx[] in the wait itself: Icarus would watch every byte of it, and takes minutes to work that out
                 n = rx[pos] | rx[pos + 1] << 8;
-                wait (dut.st[8:0] != n[8:0]); wait (dut.st[8:0] == n[8:0]);
+                wait (`TOP.st[8:0] != n[8:0]); wait (`TOP.st[8:0] == n[8:0]);
                 pos = pos + 2;
             end else if (n == 16'hFFFD) begin
 `ifdef PORTS
@@ -520,7 +636,7 @@ module tb_top;
 `else
                 if (rx[pos] == 3) begin
                     fp = $fopen("restart.txt", "w"); $fwrite(fp, "%0d %0d\n", ntx, $time); $fclose(fp);
-                    force dut.cr = 0; #10000 release dut.cr;
+                    force `TOP.cr = 0; #10000 release `TOP.cr;
                 end else server = rx[pos];
 `endif
 `ifdef SERVER
@@ -545,33 +661,40 @@ module tb_top;
         for (k2 = 0; k2 < 2; k2 = k2 + 1) begin
             mcu_rd(32'h43002, mw);
             if (mw[0]) begin
-                for (i = 2; i < 6; i = i + 1) begin mcu_rd(32'h42000 + i, mw); $fwrite(fp, "%08x ", mw); end
+`ifdef WIDE_AUDIO
+                take_mail;
+`endif
+                for (i = 2; i < 2 + `MAIL_WORDS; i = i + 1) begin mcu_rd(32'h42000 + i, mw); $fwrite(fp, "%08x ", mw); end
                 $fwrite(fp, "\n");
                 mcu_wr(32'h43002, 32'h1); $fwrite(fmu, "%0d -1 0\n", $time);
-                mcu_spi(1, `CHAIN, {`INPUTS{9'h180 + k2[8:0]}}); // the word that follows: 48 V everywhere
+                `PREAMP_WORD(9'h180 + k2[8:0]);         // the word that follows: 48 V everywhere
             end
             #3000000;
         end
         $fclose(fp);
         for (t = 0; t < 250 && silent16; t = t + 1) #100000;         // its 48 V: silent until the message is read, and MUTE_MS on
         #1000000;                        // then its ramp, 10.7 ms from silence to 0 dB: the levels below are read at rest
-        for (t = 0; t < 150 && dut.au.lv.used[`INPUTS-1] != dut.au.lv.want[`INPUTS-1]; t = t + 1) #100000;
+        for (t = 0; t < 150 && `TOP.au.lv.used[`INPUTS-1] != `TOP.au.lv.want[`INPUTS-1]; t = t + 1) #100000;
         mu_stop = 1; $fwrite(fmu, "%0d\n", low16); $fclose(fmu);
-        fp = $fopen("adclink.txt", "w"); $fwrite(fp, "%0d %0d\n", misread, dut.adc_spare); $fclose(fp);
+        fp = $fopen("adclink.txt", "w"); $fwrite(fp, "%0d %0d\n", misread, `TOP.adc_spare); $fclose(fp);
         fp = $fopen("pre.txt", "w"); $fwrite(fp, "%0d %0d %b %036x %0d\n", nslat, non, ada_soen_n, relays, unsafe);
-        for (k2 = 0; k2 < 28; k2 = k2 + 1) $fwrite(fp, "%0d ", 16'd8192 ^ (k2 < 16 ? dut.au.lv.used[k2] : dut.au.lv.want[k2]));
+        for (k2 = 0; k2 < (`INPUTS > 16 ? 48 : 28); k2 = k2 + 1) $fwrite(fp, "%0d ", 16'd8192 ^ (k2 < (`INPUTS > 16 ? 32 : 16) ? `TOP.au.lv.used[k2] : `TOP.au.lv.want[k2]));
         $fwrite(fp, "\n%0d\n", errs); $fclose(fp);
         mcu_rd(32'h0F, r0f);
         fr = $fopen("r0f.txt", "w"); $fwrite(fr, "%08x\n", r0f); $fclose(fr);
         // read of the JTAG chain
         fj = $fopen("jtag.txt", "w");
         shift = 0; #100 drck = 1; #100 drck = 0; shift = 1;
+`ifdef AS_BUILT                          // the state itself: there may be no chain. The console: console.txt
+        for (i = 0; i < 13312; i = i + 1) $fwrite(fj, "%b", i < 1024 ? `TOP.dbg[i[9:0]] : 1'b0);
+`else
         for (i = 0; i < 13312; i = i + 1) begin #50 $fwrite(fj, "%b", tdo); drck = 1; #50 drck = 0; end
+`endif
         $fwrite(fj, "\n"); $fclose(fj); $fclose(ftx); $fclose(fst); $fclose(fdac); $fclose(fspi); $fclose(faes);
 `ifdef SEL_BACK
         ftx = $fopen("after.txt", "w"); fst = ftx; fdac = ftx; fspi = ftx; faes = ftx;   // no part of the record any more
         $fwrite(fre, "%0d %0d ", pre_there, pre_back);
-        dut.jr[63:32] = 32'h05030085;                    // command 5: input 4, step 5, 48 V
+        `TOP.jr[63:32] = 32'h05030085;                    // command 5: input 4, step 5, 48 V
         for (k2 = 0; k2 < 2; k2 = k2 + 1) begin          // the message that follows, before and after the restart
             #12000000;
             mcu_rd(32'h43002, mw); $fwrite(fre, "%0d ", mw[0]);
@@ -580,21 +703,21 @@ module tb_top;
             mcu_spi(1, `CHAIN, {`INPUTS{k2 == 0 ? 9'h1A5 : 9'h005}}); #1000000;
             if (k2 == 0) begin
                 $fwrite(fre, "%b ", ada_soen_n);
-                dut.jr[63:32] = 32'h06050085; #5000000;  // command 6, which nobody reads in time: its message waits
+                `TOP.jr[63:32] = 32'h06050085; #5000000;  // command 6, which nobody reads in time: its message waits
                 mcu_rd(32'h43002, mw); $fwrite(fre, "%0d ", mw[0]);
-                force dut.cr = 0; #10000 release dut.cr; back_on = 0;
+                force `TOP.cr = 0; #10000 release `TOP.cr; back_on = 0;
                 // the controller was reading it: the end comes after the restart, and the word that follows from it
                 #2000000 mcu_wr(32'h43002, 32'h1); mcu_spi(1, `CHAIN, {`INPUTS{9'h1A6}});
-                #9000000 $fwrite(fre, "%0d %0d ", dut.pre_ok, back_on);
+                #9000000 $fwrite(fre, "%0d %0d ", `TOP.pre_ok, back_on);
             end
         end
-        $fwrite(fre, "%0d %b %0d %0d %036x\n", dut.pre_ok, ada_soen_n, nslat, unsafe, relays); $fclose(fre);
+        $fwrite(fre, "%0d %b %0d %0d %036x\n", `TOP.pre_ok, ada_soen_n, nslat, unsafe, relays); $fclose(fre);
 `endif
 `ifdef PHASES
         // Per line: PHY, phase read back, whether the instant lies in the promised window, right CRCs of 4 frames, starts.
         bus(8'h74, 0, 0, mw); $fwrite(fph, "%0d ", mw);   // at power-up
         bus(8'h74, 1, 2, mw); bus(8'h74, 1, 7, mw);      // port A, which is in use, then port B
-        force dut.cr = 0; #10000 bus(8'h74, 0, 0, mw); $fwrite(fph, "%0d %0d\n", mw, dut.rxphase[3:2]);
+        force `TOP.cr = 0; #10000 bus(8'h74, 0, 0, mw); $fwrite(fph, "%0d %0d\n", mw, `TOP.rxphase[3:2]);
         pos = 2; n = rx[0] | rx[1] << 8;                 // the first frame again; the processor stays in reset
         for (k2 = 0; k2 < 8; k2 = k2 + 1) begin
             ideal = k2[2];
@@ -608,7 +731,7 @@ module tb_top;
         end
         // Seat of the converter frame, moved away from where the firmware has put it: place of the DAC samples before, after a request in "normal operation", which is
         // dropped, and after one without.
-        @(negedge pll_out) dut.ad.n = dut.ad.n + 8'd60; #100000;
+        @(negedge pll_out) `TOP.ad.n = `TOP.ad.n + 8'd60; #100000;
         bus(8'h54, 0, 0, mw); $fwrite(fph, "%0d ", mw[23:16]);
         for (k2 = 1; k2 >= 0; k2 = k2 - 1) begin
             bus(8'h58, 1, k2, mdummy); #10000 bus(8'h54, 1, 0, mdummy);
@@ -616,13 +739,14 @@ module tb_top;
         end
         // Misread frames of the ADC link in 0.5 ms, right then with a spare bit at 1; capture instant.
         for (k2 = 0; k2 < 2; k2 = k2 + 1) begin
-            a1.spare = k2; #100000 bus(8'h7C, 0, 0, mdummy); #500000 bus(8'h7C, 0, 0, mw);
+            if (`INPUTS > 8) a1.spare = k2; else a0.spare = k2;            // the last converter that the box has
+            #100000 bus(8'h7C, 0, 0, mdummy); #500000 bus(8'h7C, 0, 0, mw);
             $fwrite(fph, "%0d ", mw[15:0] - mdummy[15:0]);
         end
-        bus(8'h7C, 1, 2, mw); #1000 bus(8'h7C, 0, 0, mw); $fwrite(fph, "%0d %h\n", mw[17:16], dut.ad.cf);
+        bus(8'h7C, 1, 2, mw); #1000 bus(8'h7C, 0, 0, mw); $fwrite(fph, "%0d %h\n", mw[17:16], `TOP.ad.cf);
         $fclose(fph);
 `endif
-        if (`NET) begin fsp = $fopen("stack.txt", "w"); $fwrite(fsp, "%0d\n", 32'h00012000 - low); $fclose(fsp); $fclose(fcy); end
+        if (`NET) begin fsp = $fopen("stack.txt", "w"); $fwrite(fsp, "%0d\n", `RAM_END - low); $fclose(fsp); $fclose(fcy); end
         $display("tb_top: %0d frames given, %0d sent", nsent, ntx);
         $finish;
     end

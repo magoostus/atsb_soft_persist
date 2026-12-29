@@ -43,6 +43,7 @@ AOIP_MCU_BASE = 0x0801D000
 AOIP_MCU_SIZE = 0x22800
 LOADER_BASE = 0x08002000
 LOADER_SIZE = 0x4000
+RAM_END = 0x20005000        # RAM_END in mcu/s32-boot/src/layout.rs
 
 
 def crc_words(data: bytes) -> int:
@@ -86,7 +87,9 @@ def load_mcu(path: Path, key: bytes, base: int, size: int) -> bytes:
     tag = plain[mcu_image.TAG_OFF:mcu_image.TAG_OFF + 4]
     if tag != b"S32 ":
         sys.exit(f"error: {path}: bad tag {tag!r}")
-    reset = struct.unpack_from("<I", plain, 4)[0]
+    stack, reset = struct.unpack_from("<II", plain)
+    if stack > RAM_END:
+        sys.exit(f"error: {path}: stack at {stack:#010x}, for more RAM than every S32 has; the loader would refuse it")
     if not base <= reset < base + len(cipher):
         sys.exit(f"error: {path}: Reset {reset:#010x} not in slot {base:#010x}")
     stored = struct.unpack_from("<I", plain, mcu_image.CRC_OFF)[0]

@@ -2,6 +2,41 @@
 
 Copyright (c) 2026 xiaoyu and the S32Flex+ contributors.
 
+## 2026-12-29, SoundGrid 0.2.2 and the loader: for both kinds of the S32
+
+What the second kind of the S32 with the Lattice FPGA needs was found by [Eq-Libre](https://github.com/Eq-Libre) on a real one, with images of their own made from an earlier version of
+these sources: [issue 3](https://github.com/riegergogi2001/atsb/issues/3). Their changes are taken over here, some in another form. **These images have not been on any S32, of either kind:** simulated only.
+
+- **The programs and the loader need no more than 20 KB of RAM**, in place of 48. The SoundGrid program uses 16,924 bytes, and 1,932 of the 3,556 left are the most that its stack can need: every build checks that
+  (`tools/stack_check.py`).
+- **The price: a patch may have 16 streams for each direction, in place of 32.** Only 8 play in either version. With 9 to 16 it is as before: the first 8 play. With 17 to 32 the first 8 played; now the whole patch is
+  not taken, and the one before it goes on. All 32 inputs in one stream and all outputs in another one are not touched by this.
+- **The 16 outputs leave on eight stereo lines too**, beside the two lines of 8 channels, at 48 and 96 kHz. The official image, the same for both kinds, drives all these pins as well. The new lines carry zeros until the
+  program opens them together with its mute pins, on a fault, while the converters are in reset, and a third of a second after the program has come to a stop. They open and
+  close between two words, so that no word is cut in two: the rest of one can be as loud as full scale.
+- The box silences its outputs before it starts again by **Mute All** held for 5 s, as it does on a fault.
+- **AES/EBU:** LV1 numbers its 28 outputs without gaps, and channels 17 to 28 were thrown away. Now the two sockets carry channels 17/18 and 19/20 of LV1, and ADAT 17 to 24. The four of the phones, 25 to 28, have no socket on
+  an S32. Four pins that the official image holds at a fixed level are held high, and byte 0 of the channel status is `0x85`: the `0x91` of before carried a reserved code for the emphasis.
+- The key `d` of the USB console says the type of the controller and the size of its memories, `chip=` and `kb=` (flash in the last four digits, hexadecimal): both are still unknown for the second kind.
+- The converters get 1 microsecond between two messages.
+- **At a change of the rate the outputs are muted, and their relay is open, before the converters go into reset.** The mute came last.
+- **The relay of the outputs closes 20 ms before the soft mute lets go.** Both moved at once when a box that follows a clock found it. Neither was heard or measured on a box.
+- **The loader shows that it works:** the LED of the mode is on from the choice on, and blinks while the bitstreams change places. All LEDs were off for all of that time, half a minute or more, and whoever switched
+  off then lost both bitstreams.
+- **The loader starts only programs for 20 KB of RAM**, and reads the size of the flash from the controller before it looks at a program. With 128 KB it starts SoundGrid and refuses AoIP, whose place goes on behind that.
+  This does not make it right to write the combined version to such a box: [why](docs/multiboot.md#the-second-kind-of-the-s32).
+- Gateware and program belong together (`REG_ID` is new).
+
+## 2026-12-27, SoundGrid 0.2.1: how long the outputs wait
+
+Simulated, not on an S32 yet.
+
+- **A computer beside LV1 is heard with every buffer.** With a driver buffer of 1024 its stream was dropped, with 288 and 512 it played: the value 896 was taken for a
+  mark, and is only [the time to wait](../../behringer-sd16/soundgrid/docs/architecture.md#how-long-the-outputs-wait).
+- The outputs still wait as long as the host asks for, but no longer less than a packet needs: its own samples and 0.67 ms. Without a wish
+  80 samples, 1.7 ms, in place of 64: the SD8 and SD16 [do the same](../../behringer-sd16/soundgrid/docs/architecture.md#how-long-the-outputs-wait), so that boxes play together.
+  Above 50 kHz the S32 cannot hold those 1.7 ms: its memory ends at about 1.1 ms.
+
 ## 2026-12-26, a record of each build
 
 - `make images` writes `BUILD`: commit, uncommitted changes, version, port B and the raw files. `make pack`

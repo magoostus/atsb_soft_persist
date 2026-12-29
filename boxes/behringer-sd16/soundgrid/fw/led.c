@@ -77,7 +77,7 @@ void led_state(struct led_in *in, const sg_t *s, const struct led_src *r, uint32
     /* Faults of the unit itself, shown whether a controller has claimed it or not (LV1 does not always): converters
      * without a clock, a configuration that runs at 88.2 or 96 kHz without its audio (sg_audio_program), locked preamps, a
      * master whose beacons do not come. */
-    int broken = silent || (s->token && s->running == s->token && sg_hi(s) && s->mode != SG_NORMAL) || locked ||
+    int broken = silent || (s->token && s->running == s->token && sg_hi(s) && !sg_fast(s)) || locked ||
                  still(&beacon, s->beacon_ms, !slave, ms) >= BEACON_MS;
     in->port.attached = (uint8_t)attached;
     in->port.in_net = attached && (s->is_master || st == 1);
@@ -98,6 +98,30 @@ int led_pattern(const struct led_in *in, int port)
     return LED_IN_USE;
 }
 
+#ifdef BOX_FAULT_MUTES
+/* What the four bits mean to a controller that takes bit 0 for a fault, which silences the outputs and has the converters set up again: only these codes are known
+ * (boxes/midas-dl32/docs/preamps-of-the-old-revision.md), and none of them has it. Bit 2 stops the controller from reading gain and 48 V, so it is only there without a link. */
+enum { BOTH_GREEN = 0, A_GREEN = 10, A_RED_B_GREEN = 8, BOTH_RED = 12 };
+
+unsigned led_reg(const struct led_in *in, uint32_t ms)
+{
+    if (in->error || !in->port.link) return BOTH_RED;
+    unsigned links = in->other_link ? BOTH_GREEN : in->used ? A_RED_B_GREEN : A_GREEN;
+    unsigned other = links == A_RED_B_GREEN ? A_GREEN : A_RED_B_GREEN;           /* what every message blinks with */
+    switch (led_pattern(in, in->used)) {
+    case LED_IDENTIFY: return ms % 500 < 250 ? links : other;
+    case LED_FAULT: return ms % 1000 < 500 ? links : other;
+    case LED_HEARS_NOTHING: return ms % 2000 < 250 ? links : other;
+    case LED_LINKED_IDLE: return ms % 2000 < 250 ? other : links;
+    default: return links;
+    }
+}
+
+unsigned led_mode(unsigned n, uint32_t t)
+{
+    return t < n * MODE_FLASH_MS && t % MODE_FLASH_MS < MODE_FLASH_MS / 2 ? BOTH_GREEN : A_GREEN;
+}
+#else
 enum { CODE_GREEN = 0, CODE_OFF = 3 };
 
 unsigned led_code(int pattern, int link, uint32_t ms)
@@ -130,6 +154,7 @@ unsigned led_mode(unsigned n, uint32_t t)
 {
     return t < n * MODE_FLASH_MS && t % MODE_FLASH_MS < MODE_FLASH_MS / 2 ? 0 : 15;
 }
+#endif
 
 const char *led_name(int pattern)
 {

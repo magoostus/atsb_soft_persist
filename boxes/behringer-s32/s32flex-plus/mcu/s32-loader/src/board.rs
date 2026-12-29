@@ -260,12 +260,18 @@ pub fn flash_write_sector(sector: u32, buf: &[u8; 4096]) -> bool {
 
 // ---- internal MCU flash (read only) ----
 
+/// First address behind the flash that this controller has.
+pub fn int_end() -> u32 {
+    s32_boot::layout::flash_end(r16(FLASH_SIZE_REG))
+}
+
+/// False for anything that is not in the flash of this controller.
 pub fn int_read(addr: u32, out: &mut [u8]) -> bool {
     let end = match (addr as usize).checked_add(out.len()) {
         Some(e) => e,
         None => return false,
     };
-    if addr < 0x0800_0000 || end > 0x0804_0000 {
+    if addr < 0x0800_0000 || end > int_end() as usize {
         return false;
     }
     // SAFETY: main flash is memory mapped and read-only here.

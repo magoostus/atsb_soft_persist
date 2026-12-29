@@ -1,7 +1,7 @@
 # The window of ATSB VSC
 
 The app with the window and the menu bar icon. It shows and sets what the service of [ATSB AoIP for the Mac](../README.md) does, over the socket of section 2 of
-[interfaces.md](../interfaces.md), and does nothing else: no audio, no network. Closing the window keeps the icon; quitting the app leaves the service and the audio running. Only one copy runs: a second one brings the first to the front and ends.
+[interfaces.md](../interfaces.md), and does nothing else: no audio, no network. Closing the window keeps the icon and the audio. Quitting the app takes the device off the network, unless **Stay On without This App** is chosen in the menu of the icon; the service itself waits in the background. Only one copy runs: a second one brings the first to the front and ends.
 
 Swift 6 and SwiftUI, macOS 14 and later, no packages of others, no Xcode project.
 
@@ -30,6 +30,7 @@ The fake service speaks the contract with moving levels and obeys orders; `--out
 |---|---|
 | `src/Control/` | the contract: the state line, the orders, the connection, and what counts as a fault. No user interface; this is what the unit tests cover |
 | `src/App/ServiceModel.swift` | what the window knows, and when it talks to the service |
+| `src/App/Presence.swift` | holds the device on the network while the app runs, over a connection of its own |
 | `src/App/Visibility.swift` | whether anybody can see the window or a menu |
 | `src/App/MeterBank.swift`, `MeterLevels.swift` | the meters, their scale and their levels |
 | `src/App/ChannelList.swift`, `ChannelColumn.swift`, `ScrollWindow.swift` | the list of channels of one direction: roomy up to 4, compact from 5, scrolling under a fixed scale above 16 |
@@ -43,8 +44,9 @@ The fake service speaks the contract with moving levels and obeys orders; `--out
 
 ## How it stays light
 
-- While the window is seen or a menu is open, the app stays connected and gets ten states a second. Otherwise it lets go of the socket and looks once every 5 seconds,
+- While the window is seen or a menu is open, the app stays connected and gets ten states a second. Otherwise it lets go of that socket and looks once every 5 seconds,
   for the menu bar icon. A covered or minimised window counts as not seen.
+- The connection that holds the device carries one line at its start and nothing after it.
 - The app has no timer for drawing. It waits in the kernel for the next line of the service.
 - Levels, Mbit/s and everything else are kept apart, so ten new levels a second redraw the two meter drawings and nothing else. Figures of the meters are renewed
   every third line, Mbit/s once a second.

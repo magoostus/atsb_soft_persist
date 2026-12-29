@@ -24,8 +24,9 @@ from simulated import SimulatedStagebox
 
 BOXES = SOURCE / "boxes"
 # What real units of every enabled box say on USB. A new box adds its line.
-# That of an S32 is not known yet: its USB ids alone have to do, whatever it says.
-PRODUCTS = {"behringer-sd8": ("SD8  03.00",), "behringer-sd16": ("SD16 03.00", "SD16 01.02"), "behringer-s32": ("", "S32", "S32  03.10", "?")}
+# That of the S32, S16 and the Midas boxes is not known yet: their USB ids alone have to do, whatever they say.
+PRODUCTS = {"behringer-sd8": ("SD8  03.00",), "behringer-sd16": ("SD16 03.00", "SD16 01.02"), "behringer-s32": ("", "S32", "S32  03.10", "?"),
+            "behringer-s16": ("", "S16"), "midas-dl8": ("", "DL8"), "midas-dl16": ("", "DL16"), "midas-dl32": ("", "DL32")}
 REQUIRED = ("level", "payload_sha256", "authors", "licence", "source")
 
 
@@ -45,12 +46,52 @@ def test_every_manifest_says_who_and_how_sure(registry):
         assert not p.file.exists(), "no image in the repository"
 
 
+# What is sent of the images of the old DL32 and S32 whose memory the compiler had built wrongly: SoundGrid 1.6.0 and AoIP 0.3.2 of each. A real DL32 stayed dark.
+FAULTY = {"53f76e73a86ca165bacab87218d336d9c52ead1e1160e87263522f50f8dec483", "1f604e8d3dd35e25e3486da191a02a8ff3755f0c4613f415cf53108ab5a6622e",
+          "fe083d9219a201b449660ba721bd2636442c8e5a2ef97963c192d9e0a95ac033", "1fe9076bf79a0c28ead1047df6dc62ce30c45c226206ec4492500fc2d1c5fb87"}
+
+
+def test_no_manifest_names_a_faulty_image_again(registry):
+    """The build takes only what a manifest names, and the program offers nothing else: so these stay unknown."""
+    assert not FAULTY & {p.payload_sha256 for p in registry.firmware}
+
+
+def test_every_soundgrid_tells_of_the_jump_to_full_level(registry):
+    """An output of a real DL32 jumped to full level at a patch. Every version before 1.7.0 has the likely cause: of these only the one of the SD16 that has run on a real one
+    may stay, with the fault beside its button. 1.7.0 closes it in the simulation only, so it keeps the advice. The S32 of revision B has other gateware."""
+    seen = [p for p in registry.firmware if p.name == "ATSB for SoundGrid" and (p.device, p.data["revisions"]) != ("behringer-s32", ["B"])]
+    assert seen
+    for p in seen:
+        limits = p.data["limitations"][0]
+        assert "to full level at the moment of a patch" in limits and "loudspeakers" in limits and "likely cause" in limits, p.id
+        if version_key(p.version) < (1, 7, 0):
+            assert p.id == "behringer-sd16-soundgrid-1.4.0" and p.data["fault"] == {"text": "Full level at a patch", "fixed_in": "1.7.0"}
+        else:
+            assert "not on a box" in limits and p.data["level"] == SIMULATED and p.data["facts"]["Live use"] == "no", p.id
+
+
+def test_images_of_the_older_boxes_say_that_they_are_larger_than_the_original(registry):
+    """The way back was done over the 271 pages of SoundGrid 1.6.2 on a DL32 only, never over a larger file or on another of these boxes."""
+    for p in (p for p in registry.firmware if p.data["format"] == "xilinx-bit" and p.device not in ("behringer-sd8", "behringer-sd16")):
+        limits = " ".join(p.data["limitations"])
+        assert "Larger than the original firmware" in limits, p.id
+        assert "way back may not work" in limits or (p.device, p.name) == ("midas-dl32", "ATSB for SoundGrid"), p.id
+
+
+def test_the_combined_s32_firmware_stays_out(registry):
+    """A part of it lies behind 116 KB of a flash whose size is not known on one kind of this box, and nothing tells the kinds apart."""
+    s32 = [p for p in registry.firmware if p.device == "behringer-s32" and p.data["revisions"] == ["B"]]
+    assert {p.name for p in s32} == {"ATSB for SoundGrid", "ATSB for AoIP"}
+    assert all("Eq-Libre" in " ".join(p.data["authors"]) and "both kinds" in p.data["limitations"][0] for p in s32)
+
+
 def test_version_is_the_top_one_of_the_changelog(registry):
+    """A version whose heading says "not released" has no image yet, so no manifest either."""
     for p in registry.firmware:
         changelog = p.root / "CHANGELOG.md"
         if changelog.exists():
             newest = max((x for x in registry.firmware if x.root == p.root), key=lambda x: version_key(x.version))
-            assert re.search(r"^## ([\d.]+)", changelog.read_text("utf-8"), re.M)[1] == newest.version
+            assert re.search(r"^## ([\d.]+)(?!.*not released)", changelog.read_text("utf-8"), re.M)[1] == newest.version
 
 
 def test_table_of_the_boxes(registry):
@@ -98,6 +139,21 @@ def test_official_updates_have_no_content(registry):
     assert all(len(h) == 64 for u in registry.originals.values() for h in u.hashes)
     assert registry.originals["behringer-sdx-3.1"].targets == {("behringer-sd8", "A"), ("behringer-sd16", "A")}
     assert registry.originals["behringer-s32-3.1"].targets == {("behringer-s32", "B")}
+    assert registry.originals["behringer-sdx-b-3.1"].targets == {("behringer-sd8", "B"), ("behringer-sd16", "B")}
+    assert all(len({box for box, _ in u.targets}) == 1 for u in registry.originals.values() if "sdx" not in u.id), "one box, one controller program"
+
+
+def test_what_was_never_measured_is_not_called_a_fact(registry):
+    """The lock of gain and 48 V of the newer types was read from the original firmware."""
+    for p in registry.firmware:
+        limits = " ".join(p.data["limitations"])
+        fact = p.data["facts"].get("Gain and 48 V", "")
+        if "locked off" in limits or "locked off" in fact:
+            assert "not measured: measure 0 V" in limits and fact == "locked off, not measured", p.id
+
+
+def test_every_box_says_what_to_do_after_a_write_that_broke_off(registry):
+    assert all(d.interrupted.startswith("Write it again before you use the stagebox.") for d in registry.devices if d.enabled)
 
 
 SD16 = json.loads((BOXES / "behringer-sd16/box.json").read_text("utf-8"))
@@ -124,6 +180,7 @@ def without(key):
     lambda d: d.update(product_pattern="SD16"), lambda d: d.update(usb_vid="1397"), lambda d: d.update(update_mode=["x"] * 5),
     lambda d: d.update(controller_versions=[3]), lambda d: d.update(revisions=[]), lambda d: d.update(revisions=["A"]),
     lambda d: d["revisions"][1].update(id="A"), lambda d: d["revisions"][0].update(suported=True),
+    lambda d: d["revisions"][0].update(untested_pages=290), lambda d: (d["revisions"][1].pop("max_pages"), d["revisions"][1].update(untested_pages=290)),
     lambda d: d["revisions"][0].update(max_pages=True), lambda d: d["revisions"][0].update(fpga_idcode="big"),
     lambda d: d["revisions"][0]["original"].update(level="sure"), lambda d: d["revisions"][0]["original"].pop("update"),
     lambda d: d.update(firmware_choices=[{"name": "x"}])])

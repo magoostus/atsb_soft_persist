@@ -4,11 +4,13 @@
  * An output without a flow asks for the record of its channel, after 0, 1, 2, 4, 8 and then every 16 s; an answer to anybody else's
  * question will do too. If the channel is in a multicast bundle, the record of that is asked for next, else a flow is requested
  * (rx_flow.c). Whatever goes wrong afterwards leads back here through rx_again(). */
+#include "is_time.h"
 #include "rx_parts.h"
 #include "side.h"
 #include "util.h"
 
 #define SEARCH_MS 1000                   /* first pause of the search, doubled four times */
+_Static_assert(SEARCH_MS << 4 <= LONGEST_WAIT, "is_time.h");
 
 rx_out_t rx_out[RX_CHANNELS];
 uint8_t rx_changes;
@@ -124,7 +126,7 @@ int rx_tick(uint32_t ms)
      * found together: one look at one output a turn took too long for twelve. */
     for (unsigned tried = 0; tried < RX_CHANNELS; tried++) {
         rx_out_t *o = &rx_out[turn = (uint8_t)(turn + 1 < RX_CHANNELS ? turn + 1 : 0)];
-        if ((o->state != RX_SEARCH && o->state != RX_REFUSED) || (int32_t)(ms - o->next) < 0) continue;
+        if ((o->state != RX_SEARCH && o->state != RX_REFUSED) || !is_time(ms, o->next)) continue;
         if (o->bundle[0] && !o->asked) {
             o->asked = 1;
             o->next = ms + SEARCH_MS;

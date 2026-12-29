@@ -6,6 +6,7 @@
 #include "platform.h"
 #include "rx_parts.h"
 #include "rx_world.h"
+#include "side.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -306,6 +307,26 @@ static void latency_of_packets(void)
     world_hz = 48000;
 }
 
+/* No network at all for weeks, as main.c tells it: everything ends when the last one goes, and starts when one comes back. The dates from before are older than 24.86 days then, and lie neither in the way of the
+ * search nor of the places of the flows that were being stopped. */
+static void weeks_without_a_network(void)
+{
+    static const unsigned days[] = { 1, 24, 25, 40, 49 };
+    for (unsigned i = 0; i < sizeof days / sizeof *days; i++) {
+        world_reset(40 + i);
+        unit_t *a = world_unit(0, "Mixer", 1), *b = world_unit(1, "Box-2", 2);
+        world_patch(0, "05", "Mixer"); world_patch(1, "03", "Box-2"); world_patch(2, "01", "Nobody"); world_run(2000);
+        assert(plays(0, a, 5) && plays(1, b, 3));
+        world_cable(SIDE_A, 0); rx_reset(); world_run(1000);
+        world.ms += days[i] * 86400000u;
+        world_cable(SIDE_A, 1); rx_reset(); world_run(3000);
+        assert(plays(0, a, 5) && plays(1, b, 3) && !world.wrong);
+        unsigned taken = 0;
+        for (unsigned f = 0; f < RX_FLOWS; f++) taken += rx_flow[f].state != FLOW_OFF;
+        assert(taken == 2);
+    }
+}
+
 /* Everything at random for a minute, then quiet: all must be right in the end. */
 static void anything(unsigned seed)
 {
@@ -364,9 +385,9 @@ static void anything(unsigned seed)
 int main(int argc, char **argv)
 {
     unsigned seeds = argc > 1 ? (unsigned)atoi(argv[1]) : 20, first = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
-    patch_and_play(); all_at_once(); eight_senders(); multicast(); sender_comes_and_goes(); refusals(); lost_answers(); old_audio(); no_clock(); asked_twice(); made_twice(); smaller_packets(); rates_of_all(); latency_of_packets();
+    patch_and_play(); all_at_once(); eight_senders(); multicast(); sender_comes_and_goes(); refusals(); lost_answers(); old_audio(); no_clock(); asked_twice(); made_twice(); smaller_packets(); rates_of_all(); latency_of_packets(); weeks_without_a_network();
     static const unsigned hz[] = { 48000, 44100, 48000, 88200, 96000 };
     for (unsigned s = first; s < first + seeds; s++) { world_hz = hz[s % 5]; anything(s); }
-    printf("rx: 14 scenes and %u random ones right, at 44.1, 48, 88.2 and 96 kHz\n", seeds);
+    printf("rx: 15 scenes and %u random ones right, at 44.1, 48, 88.2 and 96 kHz\n", seeds);
     return 0;
 }

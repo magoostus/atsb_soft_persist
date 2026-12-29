@@ -60,6 +60,9 @@ pub fn clr(port: u32, mask: u32) {
     w32(port + BRR, mask);
 }
 
+/// Size of the internal flash in KB, 16 bits, written by the maker of the controller.
+pub const FLASH_SIZE_REG: u32 = 0x1FFF_F7E0;
+
 pub const SPI1_CR1: u32 = 0x4001_3000;
 pub const SPI1_SR: u32 = 0x4001_3008;
 pub const SPI1_DR: u32 = 0x4001_300C;

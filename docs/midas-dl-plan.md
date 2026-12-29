@@ -2,19 +2,21 @@
 
 Copyright (c) 2026 Rieger Gergő and the ATSB contributors.
 
-**Status: planned. Nothing has been built, and ATSB Flasher writes none of these boxes.** They cost more than an SD8 or SD16, and a wrong image can damage what is connected to them. So this page
+**Status: one real DL32 of the old revision ran our SoundGrid 1.6.2 on 2026-12-28, a [test version](../boxes/midas-dl32/soundgrid/README.md), and its owner went back to the original from it. Nothing else of ours has run on one of these boxes.** For the DL8 and both revisions of the DL16 and the DL32 there is firmware, level Test, simulated only: [which images are ready](../boxes/README.md). They cost more than an SD8 or SD16, and a wrong image can damage what is connected to them. So this page
 comes before the first line of firmware: what is known, in which order, and where to stop.
+
+They are built from the sources of the SD8 and SD16: [one source for the whole lineup](lineup.md).
 
 ## Which box first
 
 | Order | Box | Why |
 |---|---|---|
 | 1 | [DL32](../boxes/midas-dl32/README.md), old revision (Xilinx) | the FPGA is the one of the SD16, and Julian Ruppel has a SoundGrid port of his own running on a real one |
-| 2 | [DL16](../boxes/midas-dl16/README.md), old revision (Xilinx) | the same FPGA. Pins and preamp chain are not known |
+| 2 | [DL16](../boxes/midas-dl16/README.md), old revision (Xilinx) | the same FPGA. Its pins are read from the official image, not measured; the FPGA has no part in gain and 48 V |
 | 3 | The new revisions of both (Lattice) | the FPGA of the S32 with the Lattice FPGA. First that firmware has to run well on a real S32 |
-| 4 | [DL8](../boxes/midas-dl8/README.md) | exists with the Lattice FPGA only. Related to the SD8 revision B but with other pins, and there is no firmware for that one either |
+| 4 | [DL8](../boxes/midas-dl8/README.md) | exists with the Lattice FPGA only. Sources for it and for the SD8 revision B are here, simulated only |
 
-The Behringer S16 is related to the DL16 and follows it.
+The [Behringer S16](../boxes/behringer-s16/README.md) has the FPGA images of the DL16 and the old [S32](../boxes/behringer-s32/README.md#old-revision-with-the-xilinx-fpga) that of the old DL32: each follows that box.
 
 The large boxes for the PRO, XL8 and Heritage-D consoles are another matter: [touring boxes](midas-touring-plan.md).
 

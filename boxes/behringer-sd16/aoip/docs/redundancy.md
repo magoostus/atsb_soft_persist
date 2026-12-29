@@ -252,7 +252,7 @@ Sources and marks: [protocol-notes.md](protocol-notes.md). No capture of two net
 | Request with two targets | inferred, no capture | from us: refused, asked again with one, 1 s later on A. To us: section 6, one network. **A plays in both cases** |
 | Results in the answer, 1 for both | guess | the receiver may complain about B |
 | A sender takes a second target that is not there at the moment | guess | refused: A alone, tried again once a minute |
-| Signs of life or the request over B keep a real sender sending | guess | a sender that wants them on A stops some seconds after **our** A is out: a gap. The first thing to try with a real redundant unit |
+| Signs of life or the request over B keep a real sender sending | guess | a sender that wants them on A stops some seconds after **our** A is out: a gap. The first thing to try with a real redundant unit. Tried by Eq-Libre with a WING on 2026-12-27: it stopped 0.8 s after our A was out, and the request made a hole. With signs of life on both networks from the begin no gap was heard, one attempt. So the S32 does it (`BOX_LIFE_ON_BOTH`), the other boxes not yet |
 | Real receivers do one of the two over B | guess | covered by ARP, section 6 |
 | Clock: address of A and port 2 on B; a leader with steps 1 is followed | inferred from IEEE 1588-2002 | on B others follow nobody or somebody else; on A it concerns only the case that A has lost its leader, where 0.2.0 led with its own rank |
 | Same group on B, 239.254 for others | guess | multicast plays from A only |

@@ -44,6 +44,7 @@
     "Redundancy was tested with our own software only, not with a genuine redundant device.",
     "Inputs with sound, gain and 48 V were not tried on a real unit.",
     "It may not lock to a clock leader whose timing is unsteady, such as a computer behind a USB network adapter; the outputs then stay silent.",
+    "After 24.86 days without a break the outputs or the network can fail until it is switched off and on. Mended in 0.3.4, which has not been on a real SD16.",
     "Port B needs 100 Mbit/s. After a cable is back, wait until the outputs say A and B before pulling the other one.",
     "Not for live use. Without a password: whoever is on the network can switch on 48 V with a browser."
   ]

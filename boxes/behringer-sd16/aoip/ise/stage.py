@@ -3,16 +3,20 @@
 """Puts everything that ../base/sd16/ise/build.sh needs into one flat folder: our gateware and the files of the sd16 target that it uses, the
 program, the constraints, the checks. The build itself needs ISE 14.7 on a Linux computer: bash <folder>/build.sh <folder>
 
-usage: stage.py <folder of the program: fw.hex to fw5.hex> <folder>
+usage: stage.py <folder of the program: fw.hex to fw5.hex> <folder> [<folder of the boards>]
 
-The box is the one that the program was built for (built_with.txt of its folder), so the two can never be mixed. For an SD8 the preamp chain has 72 bits, and
-the digital outputs are left out: first line of top.v, which check_reports.sh looks for, and their four lines of the constraints. Without a constraint a ball is an
+The box is the one that the program was built for (built_with.txt of its folder), so the two can never be mixed; its numbers come from its description in boxes/shared/lineup.
+The preamp chain has the length of the box, and where no digital outputs are offered
+they are left out: first line of top.v, which check_reports.sh looks for, and their four lines of the constraints. Without a constraint a ball is an
 input with a pull-down (build.sh). Nothing in the finished image says which box it is for but the program inside. build.sh calls every one top.bit, so the name that it has to
 get is in image_name.txt.
 
 What of the sd16 target does not hold here is left out on the way:
   - the area group that keeps the block RAMs of its program in one column (19 of them do not fit there), and the check that they are there.
-The pins, the clocks and the pads stay the same, those of both Ethernet ports and, of an SD16, of the digital outputs 9 to 12."""
+The pins, the clocks and the pads stay the same, those of both Ethernet ports and, of an SD16, of the digital outputs 9 to 12.
+
+The SD16 and the SD8 have the same board, that of top.v. Another box brings its own in boxes/shared/xilinx/boards; on_board.py there puts it around top. A program that was built without the
+locks of that board is refused."""
 import re
 import shutil
 import sys
@@ -20,6 +24,13 @@ from pathlib import Path
 
 OURS = Path(__file__).resolve().parent.parent
 SD16 = OURS / 'base/sd16'
+SHARED = OURS.parents[1] / 'shared'
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(SHARED / 'lineup'))
+import lineup  # noqa: E402
+sys.path.insert(0, str(SHARED / 'xilinx'))
+import on_board  # noqa: E402
+
 CRYSTAL = 'TIMESPEC "TS_fpgaclk" = PERIOD "fpgaclk" 62.5 ns'
 
 
@@ -31,23 +42,30 @@ def without(path, pattern, count):
     return text
 
 
-def for_sd8(out):
-    """Makes the gateware in `out`, that of the SD16, one for an SD8."""
+def for_box(out, box):
+    """Makes the gateware in `out`, that of the SD16, one for a box with other numbers: the length of its chain, no digital outputs."""
     top, ucf = out / 'top.v', out / 'top.ucf'
-    text, n = re.subn(r'(parameter CHAIN = )144,', r'\g<1>72,', top.read_text())
+    text, n = re.subn(r'(parameter CHAIN = )144,', rf'\g<1>{box["CHAIN"] or 144},', top.read_text())
     lines = ucf.read_text().splitlines(keepends=True)
-    kept = [line for line in lines if not line.startswith('NET "aes_')]
-    if n != 1 or len(lines) - len(kept) != 4:
+    kept = [line for line in lines if box['DIGITAL'] or not line.startswith('NET "aes_')]
+    if n != 1 or len(lines) - len(kept) != (0 if box['DIGITAL'] else 4):
         sys.exit('top.v or sd16.ucf has changed: the length of the chain or the digital outputs are not where they were')
-    top.write_text('`define AES_PINS_OFF\n' + text)
+    top.write_text(('' if box['DIGITAL'] else '`define AES_PINS_OFF\n') + text)
     ucf.write_text(''.join(kept))
 
 
 def main():
     program, out = Path(sys.argv[1]), Path(sys.argv[2])
     box = (program / 'built_with.txt').read_text().split()[0]
-    if box not in ('sd16', 'sd8'):
+    boards = Path(sys.argv[3]) if len(sys.argv) > 3 else SHARED / 'xilinx/boards'
+    if box not in lineup.BOXES:
         sys.exit(f'{program}: a program for {box}?')
+    numbers, own_board = lineup.read(box), box not in ('sd16', 'sd8')
+    if own_board and not (boards / f'{box}.mk.txt').is_file():
+        sys.exit(f'{program}: a program for {box}? There is no board of it with the Xilinx FPGA in {boards}')
+    asked, built = on_board.settings()['BOARD_FWDEFS'] if own_board else [], (program / 'built_with.txt').read_text().split()[1:]
+    if not set(asked) <= set(built):
+        sys.exit(f'{program}: built without {asked}, which the board of {box} asks for')
     out.mkdir(parents=True, exist_ok=True)
     for name in re.findall(r'"(.*)"', (OURS / 'ise/top.prj').read_text()):
         found = list((OURS / 'rtl').rglob(name)) or list((SD16 / 'rtl').rglob(name))
@@ -64,10 +82,12 @@ def main():
         sys.exit('sd16.ucf has changed: the period of the crystal is not where it was')
     (out / 'top.ucf').write_text(ucf.replace(CRYSTAL, CRYSTAL.replace('62.5', '60')))
     (out / 'check_reports.sh').write_text(without(SD16 / 'ise/check_reports.sh', r'^    least=14;.*?top_map\.mrp \|\| exit 1\n', 1))
-    if box == 'sd8':
-        for_sd8(out)
+    if box != 'sd16':
+        for_box(out, numbers)
+    if own_board:
+        on_board.put(out, boards)
     version = '.'.join(re.findall(r'#define FW_(?:MAJOR|MINOR|PATCH)\s+(\d+)', (OURS / 'fw/version.h').read_text()))
-    image = f'behringer-{box}-aoip-{version}.bit'
+    image = f'{numbers["FOLDER"]}{"-a" if own_board else ""}-aoip-{version}.bit'       # the box has another image for its new revision, with a b in the name
     (out / 'image_name.txt').write_text(image + '\n')
     print(f'for ISE: {out}, box {box}. The image that comes out as top.bit has to be called {image}')
 

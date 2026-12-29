@@ -45,10 +45,12 @@ An `.s32image` ([format](../boxes/behringer-s32/docs/usb-image.md#the-image-file
 gateware (PolyForm Noncommercial). They stay **separate programs, only stored side by side**: each has its own processor program and its own bitstream, none links code of the
 other, and only one runs at a time. The build of the AoIP bitstream reads one list of the board from the other folder, `fpga/board.txt`: which pin of the chip goes where. The manifest names the licence of every part. ATSB Flasher copies the file to the box, and the code that makes and reads it was written new for it. The facts about the format (places, head, check sum) are on that page and in the GPL tools of `s32flex-plus/`; no code was taken from those.
 
+**Now ATSB Flasher has two single files, one of SoundGrid and one of AoIP, and no combined one.** What is said here about both in one file holds for that of the versions 0.13.0 and 0.13.1.
+
 Whoever passes such a file on, alone or inside ATSB Flasher, adds the texts that its manifest names in `redistribution`, and for the GPL parts the complete source of exactly that build.
 
-**SoundFlex.** The [README of the SoundGrid sources](../boxes/behringer-s32/s32flex-plus/README.md#authors-and-licence) says that they use work of SoundFlex under MPL-2.0, but no file there is marked with that licence, so the `licence` of a manifest does not list it and its
-`redistribution` says why.
+**SoundFlex.** The [README of the SoundGrid sources](../boxes/behringer-s32/s32flex-plus/README.md#authors-and-licence) says that they use work of SoundFlex under MPL-2.0. The SoundGrid program holds two crates of it. From SoundGrid 0.2.2 on the protocol crate stands in this repository, with that licence and one change:
+[`mcu/soundflex-protocol`](../boxes/behringer-s32/s32flex-plus/mcu/soundflex-protocol/README.md). The device crate, unchanged, comes from the project itself, commit `893f080`, while the program is built. The image says MPL-2.0 in its `licence`, and ATSB Flasher has the text of it (`licenses/soundflex/LICENSE`). No other file in `s32flex-plus/` is marked with that licence.
 
 **Open:** which files hold that work is a question for the author of the port. The images hold the programs as the published source builds them, without a key or a program of the manufacturer: none is needed to make them ([how a box takes them](../boxes/behringer-s32/docs/usb-image.md#no-key-and-no-program-of-the-manufacturer-in-our-files)).
 

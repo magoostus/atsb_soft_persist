@@ -64,7 +64,7 @@ fn build_set_config_body(token: u32) -> Vec<u8> {
         b.extend_from_slice(&local_ch.to_le_bytes());
     }
 
-    // RX[1]: routed host stream (ROUTED_RX_FLAGS = 0x0380) must be filtered out of FPGA RX table
+    // RX[1]: routed host stream (ROUTED_RX_FLAGS = 0x0380) of a computer with buffer 1024: not in the tables, but it plays
     b.extend_from_slice(&HOST_MAC.0);
     b.extend_from_slice(&9u16.to_le_bytes());
     b.extend_from_slice(&4u16.to_le_bytes());
@@ -131,10 +131,12 @@ fn app_stream_config_swap_meters_and_sync03_t3_patch() {
     assert_eq!(&fpga.tx_streams[0].ch_map[..2], &[3, NO_CHANNEL]);
     assert!(fpga.rx_streams[0].enable);
     assert_eq!(fpga.rx_streams[0].stream_id, 5);
+    assert_eq!(fpga.rx_streams[0].latency, 48);
     assert_eq!(fpga.rx_streams[0].ch_map[0], 0);
     assert_eq!(fpga.rx_streams[0].ch_map[1], 16);
     assert_eq!(fpga.rx_streams[0].ch_map[2], 24);
-    assert!(!fpga.rx_streams[1].enable, "ROUTED_RX_FLAGS stream must not be programmed into FPGA");
+    assert!(fpga.rx_streams[1].enable, "a computer plays whatever its buffer is");
+    assert_eq!((fpga.rx_streams[1].stream_id, fpga.rx_streams[1].latency), (9, 896), "cut to the ring in write_rx_stream");
 
     let mut act_body = Vec::new();
     act_body.extend_from_slice(&cfg_token.to_le_bytes());
@@ -474,4 +476,15 @@ fn reg_fpga_register_serialization_mdio_and_preamp_bitmap() {
     assert_ne!(img_on, img_off);
     assert_eq!(img_off[1] & 1, 0);
     assert_ne!(img_on[1] & 1, 0);
+}
+
+#[test]
+fn outputs_wait_as_asked_but_never_too_short() {
+    use s32_core::app::play_wait;
+    for (asked, fpp, rate, want) in [
+        (0, 16, 48_000, 80), (0, 16, 96_000, 160), (32, 8, 48_000, 40), (32, 16, 48_000, 48), (32, 32, 48_000, 64), (48, 16, 48_000, 48),
+        (49, 16, 48_000, 49), (100, 16, 48_000, 100), (32, 16, 96_000, 80), (81, 16, 96_000, 81), (90, 32, 96_000, 96),
+    ] {
+        assert_eq!(play_wait(asked, fpp, rate), want, "{asked} asked, {fpp} a packet, {rate} Hz");
+    }
 }

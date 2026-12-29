@@ -8,7 +8,9 @@ usage: test_flood.py <folder of the bench>
 Four floods: as Dante Controller did it with version 0.1.0 (the next question 0.17 ms after each answer, never two at a time), then 660, 2,000
 and 10,000 questions a second whether they are answered or not. Meanwhile a follower asks for the time every few ms. What must hold:
 no sample is lost or changed at the outputs or in our packets, every follower gets its answer with the right time, our Syncs keep their pace,
-what cannot be answered is dropped and counted, nothing waits longer than a full queue takes, and afterwards everything is as before."""
+what cannot be answered is dropped and counted, nothing waits longer than a full queue takes, and afterwards everything is as before.
+
+Then the last flood once more with a cable in B, where somebody asks who has our address: he gets an answer each time, although the queue of A is never empty."""
 import json
 import struct
 import sys
@@ -28,6 +30,7 @@ FLOWS = 0x3200
 FROM_THE_FIRST = bytes.fromhex('000100010000')
 FLOODS = (('as the controller asks', 0, 40), ('660 a second', 660, 40), ('2,000 a second', 2000, 30), ('10,000 a second', 10000, 30))   # name, rate, ms
 FOLLOWER = 5 * MS                                            # between two questions for the time; a real follower asks every few seconds
+KNOCK = 3 * MS                                               # between two questions on B
 PAUSE = 170_000                                              # from an answer to the next question of the controller, ns
 
 
@@ -74,6 +77,28 @@ class Flood:
         self.sim.each.remove(self.feed)
 
 
+class NeighbourOnB:
+    """Somebody in the network of port B who asks for the Ethernet address of our unit there."""
+
+    def __init__(self, sim):
+        self.sim, self.asked, self.answered, self.due = sim, 0, 0, None
+        sim.hear_b.append(self.hear)
+        sim.each.append(self.feed)
+
+    def ip(self):
+        """Our address on B, once the unit has announced it."""
+        return next((f[28:32] for _, f in self.sim.sent_b if f[12:14] == b'\x08\x06' and f[28:32] == f[38:42] != bytes(4)), None)
+
+    def hear(self, at, f):
+        self.answered += f[12:14] == b'\x08\x06' and f[20:22] == b'\0\2' and f[28:32] == self.ip()
+
+    def feed(self):
+        if self.due is not None and self.sim.now >= self.due:
+            self.sim.send(nb.arp(1, nb.HOST, nb.IP_HOST, bytes(6), self.ip()), side=1)
+            self.asked += 1
+            self.due += KNOCK
+
+
 def flow_list(a):
     """The answer to 0x3200, taken apart: (number, rate, address, bits of the outputs for each slot, state). Every 32-bit value lies on a multiple
     of 4, which the controller seems to want (docs/protocol-notes.md)."""
@@ -113,13 +138,17 @@ def run(folder):
     assert bits == [want[c] if c else 0 for c in flow['channels']], (bits, flow)
     say('controller: 0x3200 lists flow %d, %d Hz, slots for the outputs %s' % (number, rate, bits))
 
-    floods, port = [], 1040
-    for name, rate, ms in FLOODS:
+    floods, port, on_b = [], 1040, NeighbourOnB(sim)
+    for name, rate, ms in (*FLOODS, ('10,000 a second, B in', 10000, 30)):
+        if len(floods) == len(FLOODS):
+            sim.cables(1, 1)
+            wait(sim, 'have an address on B', on_b.ip, 200 * MS)
+            on_b.due = sim.now
         good, lost = counters(port)
         f = Flood(sim, net, rate, 0x2000 + 0x1000 * len(floods))
         start = sim.now
         sim.until(start + ms * MS)
-        stop = sim.now
+        stop, on_b.due = sim.now, None
         f.end()
         good, lost = ((b - a) & 0xffff for a, b in zip((good, lost), counters(port + 1)))
         port += 2
@@ -128,6 +157,8 @@ def run(folder):
         say('flood %s: %d questions in %d ms, %d answered (%d a second), slowest after %.1f ms, %d frames dropped'
             % (name, len(f.asked), ms, len(f.answered), len([1 for at in f.answered.values() if at <= stop]) * 1000 // ms, slowest, lost))
 
+    assert on_b.asked >= 9 and on_b.answered == on_b.asked, 'on B %d of %d questions answered' % (on_b.answered, on_b.asked)
+    say('on B meanwhile: all %d questions for our address answered' % on_b.asked)
     after = ask(sim, net, FLOWS, FROM_THE_FIRST)[1]
     assert after == before, 'the answer has changed'
     sim.end()

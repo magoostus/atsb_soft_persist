@@ -27,6 +27,7 @@ gate map
 step par.log par -w ${PAR_SEED:+-t $PAR_SEED} top_map.ncd top.ncd top.pcf
 gate par
 gate aes
+gate balls
 step trce.log trce -a -v 50 top.ncd -o top.twr
 gate pins
 # CCLK 25 MHz, DONE driven, compressed bitstream, unused pins pulled down. SAFETY: so L2, the output enable of the 48 V switches, active low, must

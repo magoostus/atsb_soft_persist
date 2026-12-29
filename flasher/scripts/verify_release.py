@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Verify a packaged build, then write SHA256SUMS and release-manifest.json next to it.
+"""Verify a packaged build, then write SHA256SUMS and the release manifest next to it.
+
+    verify_release.py dist/ATSB-Flasher.app ATSB-Flasher-macos.zip           Apple silicon: release-manifest.json
+    verify_release.py dist/ATSB-Flasher.app ATSB-Flasher-macos-intel.zip     Intel: release-manifest-intel.json
+    verify_release.py dist/ATSB-Flasher.exe                                  Windows: release-manifest.json
+
+The .zip lies beside the .app and is made from it. A name that does not fit the processor of the program stops the build.
 
 The program is copied alone to an empty folder and started with a minimal environment, so that a
 dependency on this repository or on Python would show up.
@@ -10,6 +16,7 @@ import json
 import os
 import platform
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,7 +29,36 @@ from atsb import APP_NAME, __version__  # noqa: E402
 from atsb.core.fsutil import sha256_file, write_json  # noqa: E402
 from atsb.flashing.factory import holds_manufacturer_content  # noqa: E402
 from atsb.packages.registry import Registry  # noqa: E402
+from atsb.platform import mac_software  # noqa: E402
 from atsb.platform.paths import resource_root  # noqa: E402
+
+# {published name: (processor in the head of the program, name of the release manifest)}. The page of the release has both files, so neither name is used twice.
+MAC = {"ATSB-Flasher-macos.zip": (0x0100000C, "release-manifest.json"), "ATSB-Flasher-macos-intel.zip": (0x01000007, "release-manifest-intel.json")}
+
+
+def published_file(program: Path, name: str | None) -> tuple[Path, Path]:
+    """(the file that is published, its release manifest). `name`: of the .zip of a .app. Stops if it is not the name for the processor of the program."""
+    if program.is_file():
+        return program, program.parent / "release-manifest.json"
+    if name not in MAC:
+        sys.exit(f"ERROR: say under which name the .app is published: {' or '.join(MAC)}")
+    processor, manifest = MAC[name]
+    with (program / "Contents/MacOS/ATSB-Flasher").open("rb") as f:
+        head = f.read(8)
+    if head != struct.pack("<II", 0xFEEDFACF, processor):               # a program for one processor, 64 bits
+        sys.exit(f"ERROR: {program.name} is not a program for the processor that {name} stands for")
+    return program.parent / name, program.parent / manifest
+
+
+def packed_mac_software(program: Path) -> str | None:
+    """Version of the installer of ATSB VSC inside, None without one. Stops if it is damaged."""
+    facts = next(program.rglob(Path(mac_software.FACTS).name), None) if program.is_dir() else None
+    if not facts:
+        return None
+    package = mac_software.MacPackage.read(facts.with_suffix(".pkg"))
+    if not package.intact():
+        sys.exit("ERROR: the installer of ATSB VSC inside is damaged")
+    return package.version
 
 
 def self_test(program: Path) -> dict:
@@ -72,34 +108,37 @@ def no_manufacturer_content(program: Path) -> int:
 
 
 def main() -> None:
+    if len(sys.argv) not in (2, 3):
+        sys.exit(__doc__)
     program = Path(sys.argv[1]).resolve()
+    published, manifest = published_file(program, sys.argv[2] if len(sys.argv) == 3 else None)
     result = self_test(program)
     names = content(program)
     # What has to go with the images: the licence with its Required Notice lines, the texts of WavesProtocol and
     # Inferno-FPGA, the notices of the SD8 firmware, the licences of the S32 firmwares.
     for wanted in ("LICENSE", "DISCLAIMER.md", "THIRD_PARTY_NOTICES.md", "resource-index.json", "WavesProtocol-MIT.txt",
-                   "Apache-2.0.txt", "Inferno-FPGA-NOTICE.txt", "user-guide.md", "original-firmware.md", "OpenStagebox-THIRD_PARTY_NOTICES.md", "GPL-3.0.txt", "s32-aoip/LICENSE.txt",
+                   "Apache-2.0.txt", "Inferno-FPGA-NOTICE.txt", "user-guide.md", "original-firmware.md", "OpenStagebox-THIRD_PARTY_NOTICES.md", "GPL-3.0.txt", "s32-aoip/LICENSE.txt", "soundflex/LICENSE",
                    "MIT-RadioFoundry.txt"):
         if not any(n.endswith(wanted) for n in names):
             sys.exit(f"ERROR: {wanted} is not in the package")
     checked = no_manufacturer_content(program)
     reg = Registry(resource_root())
     images = [p.id for p in reg.firmware if any(n.endswith(p.data["path"]) for n in names)]
-    published = program if program.is_file() else program.parent / "ATSB-Flasher-macos.zip"
+    mac = packed_mac_software(program)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True) \
         if shutil.which("git") else None
-    write_json(program.parent / "release-manifest.json", {
+    write_json(manifest, {
         "application": APP_NAME, "version": __version__,
         "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source_commit": os.environ.get("ATSB_COMMIT") or (commit.stdout.strip() if commit else None) or None,
         "build_system": platform.platform(), "python": platform.python_version(),
         "file": {"name": published.name, "size": published.stat().st_size, "sha256": sha256_file(published)},
         "known_firmware": [{"id": p.id, "version": p.version, "sha256": p.sha256} for p in reg.firmware],
-        "images_inside": images, "self_test": result["checks"]})
-    files = [published, program.parent / "release-manifest.json"]
-    (program.parent / "SHA256SUMS").write_bytes("".join(f"{sha256_file(f)}  {f.name}\n" for f in files).encode())
+        "images_inside": images, "atsb_vsc_inside": mac, "self_test": result["checks"]})
+    (program.parent / "SHA256SUMS").write_bytes("".join(f"{sha256_file(f)}  {f.name}\n" for f in (published, manifest)).encode())
     print(json.dumps(result["checks"], indent=2))
-    print(f"ok  {published.name}: {published.stat().st_size / 1e6:.1f} MB, {checked} packaged files checked, {len(images)} firmware images inside")
+    print(f"ok  {published.name}: {published.stat().st_size / 1e6:.1f} MB, {checked} packaged files checked, {len(images)} firmware images inside, "
+          f"{f'ATSB VSC {mac}' if mac else 'no ATSB VSC'}")
 
 
 if __name__ == "__main__":

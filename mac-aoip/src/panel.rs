@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Rieger Gergő and the ATSB contributors
 //! The socket on which the window sees the service and gives orders: lines of JSON (interfaces.md, section 2). Nobody is waited for: a client that is slow gets fewer lines, and one that
-//! does not read at all is let go.
-use serde_json::Value;
+//! does not read at all is let go. A client may also hold the unit on the network: that ends with its connection, however the client ends.
+use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::PermissionsExt;
@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 /// Longest line.
 const LINE: usize = 1 << 16;
 const CLIENTS: usize = 16;
+/// So many of them may hold: a holder is never let go, so two places stay for whoever comes to look or to give an order, Off for one.
+const HOLDERS: usize = CLIENTS - 2;
 
 /// So many lines passed over, some 10 s, and a client is let go.
 const PATIENCE: u32 = 100;
@@ -19,8 +21,8 @@ const PATIENCE: u32 = 100;
 #[derive(PartialEq, Debug)]
 pub struct Said { pub whom: RawFd, pub order: Value, pub admin: bool }
 
-/// `rest`: what the system had no room for yet; `missed`: lines that were passed over since it had.
-struct Client { stream: UnixStream, admin: bool, got: Vec<u8>, rest: Vec<u8>, missed: u32 }
+/// `rest`: what the system had no room for yet; `missed`: lines that were passed over since it had; `holds`: it is here to hold the unit, and gets no states.
+struct Client { stream: UnixStream, admin: bool, holds: bool, got: Vec<u8>, rest: Vec<u8>, missed: u32 }
 
 impl Client {
     /// Gives as much as there is room for. False: it is gone.
@@ -56,14 +58,20 @@ impl Panel {
     pub fn descriptors(&self) -> Vec<RawFd> { std::iter::once(self.listener.as_raw_fd()).chain(self.clients.iter().map(|c| c.stream.as_raw_fd())).collect() }
 
     /// Somebody looks.
-    pub fn is_watched(&self) -> bool { !self.clients.is_empty() }
+    pub fn is_watched(&self) -> bool { self.clients.iter().any(|c| !c.holds) }
+
+    /// Somebody holds the unit on the network.
+    pub fn is_held(&self) -> bool { self.clients.iter().any(|c| c.holds) }
 
     /// Takes new clients and what they say. True: somebody has come.
     pub fn read(&mut self) -> (Vec<Said>, bool) {
         let (mut orders, mut came) = (vec![], false);
         while let Ok((stream, _)) = self.listener.accept() {
-            if self.clients.len() < CLIENTS && stream.set_nonblocking(true).is_ok() { let admin = is_admin(&stream); self.clients.push(Client { stream, admin, got: vec![], rest: vec![], missed: 0 }); came = true; }
+            // The app has to get in, however many look on: the one that has looked longest makes room.
+            if self.clients.len() == CLIENTS { if let Some(i) = self.clients.iter().position(|c| !c.holds) { self.clients.remove(i); } }
+            if self.clients.len() < CLIENTS && stream.set_nonblocking(true).is_ok() { let admin = is_admin(&stream); self.clients.push(Client { stream, admin, holds: false, got: vec![], rest: vec![], missed: 0 }); came = true; }
         }
+        let mut holders = self.clients.iter().filter(|c| c.holds).count();
         self.clients.retain_mut(|c| {
             let mut d = [0; 4096];
             let open = loop {
@@ -78,7 +86,13 @@ impl Panel {
             while let Some(end) = c.got.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = c.got.drain(..=end).collect();
                 // What cannot be read is an order that nobody knows, and is answered as such.
-                orders.push(Said { whom: c.stream.as_raw_fd(), order: serde_json::from_slice(&line).unwrap_or(Value::Null), admin: c.admin });
+                let order = serde_json::from_slice(&line).unwrap_or(Value::Null);
+                if order == json!({ "hold": true }) {
+                    if c.holds { continue; }
+                    // One too many is told by the end of its connection, and may come again.
+                    if holders == HOLDERS { return false; }
+                    (c.holds, holders) = (true, holders + 1);
+                } else { orders.push(Said { whom: c.stream.as_raw_fd(), order, admin: c.admin }); }
             }
             open
         });
@@ -89,7 +103,7 @@ impl Panel {
     pub fn tell(&mut self, whom: Option<RawFd>, v: &Value) {
         let line = format!("{v}\n");
         self.clients.retain_mut(|c| {
-            if whom.is_some_and(|w| w != c.stream.as_raw_fd()) { return true; }
+            if whom.map_or(c.holds, |w| w != c.stream.as_raw_fd()) { return true; }
             if !c.flush() { return false; }
             // Half a line is still on its way: the next state says it all anyway.
             if !c.rest.is_empty() {
@@ -128,7 +142,6 @@ impl Drop for Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use std::io::{BufRead, BufReader};
 
     #[test]
@@ -159,6 +172,41 @@ mod tests {
         for _ in 0..3 { let _ = UnixStream::connect(&path).unwrap(); }
         drop(p);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_client_holds_until_its_connection_ends_and_gets_no_states() {
+        let path = std::env::temp_dir().join(format!("atsb-panel-hold-{}.sock", std::process::id()));
+        let mut p = Panel::open(&path).unwrap();
+        let mut a = UnixStream::connect(&path).unwrap();
+        a.write_all(b"{\"hold\":true}\n").unwrap();
+        assert_eq!(p.read(), (vec![], true), "it is no order to the unit");
+        assert_eq!((p.is_held(), p.is_watched()), (true, false));
+        p.tell(None, &json!({"state": 1}));
+        a.set_nonblocking(true).unwrap();
+        assert_eq!(a.read(&mut [0; 9]).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        let crowd: Vec<_> = (0..CLIENTS + 4).map(|_| UnixStream::connect(&path).unwrap()).collect();
+        p.read();
+        assert!(p.is_held(), "a crowd does not push the holder out");
+        let mut b = UnixStream::connect(&path).unwrap();
+        b.write_all(b"{\"hold\":true}\n").unwrap();
+        p.read();
+        assert_eq!((p.clients.iter().filter(|c| c.holds).count(), p.clients.len()), (2, CLIENTS), "and one more gets in");
+        drop((a, b, crowd));
+        p.read();
+        assert!(!p.is_held());
+        let strangers: Vec<_> = (0..CLIENTS).map(|_| {
+            let mut s = UnixStream::connect(&path).unwrap();
+            s.write_all(b"{\"hold\":true}\n{\"hold\":true}\n").unwrap();
+            s
+        }).collect();
+        p.read();
+        assert_eq!(p.clients.iter().filter(|c| c.holds).count(), HOLDERS);
+        let mut window = UnixStream::connect(&path).unwrap();
+        window.write_all(b"{\"on\":false}\n").unwrap();
+        assert_eq!(p.read().0.iter().map(|o| o.order.clone()).collect::<Vec<_>>(), [json!({"on": false})], "whoever holds, an order gets in");
+        assert!(p.is_watched() && p.is_held());
+        drop(strangers);
     }
 
     #[test]

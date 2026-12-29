@@ -29,11 +29,12 @@ One folder with plain files, served over HTTPS: the files of a GitHub release, o
  "format": 1,
  "serial": 7,
  "flasher": {
-  "version": "0.13.0",
+  "version": "0.14.0",
   "notes": ["One short line for each change."],
   "files": {
-   "macos-arm64": {"file": "ATSB-Flasher-0.13.0-macos.zip", "size": 61234567, "sha256": "..."},
-   "windows-x64": {"file": "ATSB-Flasher-0.13.0.exe", "size": 51234567, "sha256": "..."}
+   "macos-arm64": {"file": "ATSB-Flasher-0.14.0-macos.zip", "size": 61234567, "sha256": "..."},
+   "macos-x64": {"file": "ATSB-Flasher-0.14.0-macos-intel.zip", "size": 61234567, "sha256": "..."},
+   "windows-x64": {"file": "ATSB-Flasher-0.14.0.exe", "size": 51234567, "sha256": "..."}
   }
  },
  "firmware": [
@@ -45,7 +46,7 @@ One folder with plain files, served over HTTPS: the files of a GitHub release, o
 | Field | Rule |
 |---|---|
 | `format` | 1. A program refuses a format it does not know |
-| `serial` | grows with every list. A program refuses one that is lower than the last it accepted or than `MIN_SERIAL` in `config.py`, or the same with other content. Raise `MIN_SERIAL` with each release |
+| `serial` | grows with every list. A program refuses one that is lower than the last it accepted or than `MIN_SERIAL` in `config.py`, or the same with other content. Each release raises `MIN_SERIAL` to the serial of the list that comes out with it |
 | `flasher` | the newest program, or `null`. `notes`: up to 6 lines of up to 100 characters. Platforms: `macos-arm64`, `macos-x64`, `windows-x64` |
 | `firmware` | one entry for each package. `manifest`: the whole manifest as in `boxes/<box>/<firmware>/`, with `payload_sha256`. Its `path` and `size` are the same as `file` and `size` |
 | `file` | a plain name of letters, digits, `.`, `_` and `-`, up to 100 characters. Never a path or another address |
@@ -99,10 +100,13 @@ hold its public key get no more updates; if it is stolen, somebody else can sign
 
 ```bash
 python flasher/scripts/make_feed.py --key <private folder>/atsb-update-key --images <folder with the images> --out <folder> \
-    --program macos-arm64=ATSB-Flasher-0.13.0-macos.zip --version 0.13.0 --note "One short line."
+    --program macos-arm64=ATSB-Flasher-0.14.0-macos.zip --program macos-x64=ATSB-Flasher-0.14.0-macos-intel.zip \
+    --version 0.14.0 --note "One short line."
 ```
 
 If the script was stopped in the middle, the next run can end with "holds other files too" and a name: delete that file in the output folder and run it again.
+
+Name every program that the release has: a Mac or PC without a file in the list is not told of the new version, and goes on with the old one.
 
 Every manifest in `boxes/` goes into the list, with its image. The serial is one more than that of the list in `--out`; without that folder, give `--serial`. The
 script opens the result with the code of the program and checks every file. If anything is wrong, the last folder stays. New files come first, the list last, then the files that it no longer names are
@@ -115,12 +119,16 @@ server too if the folder can be browsed.
 
 The release `updates` is a pre-release, so that it is never shown as the newest version. Its files are those of the folder of `make_feed.py`, which stays with the owner of the key: the next list takes its serial from there.
 
-1. Publish the release of ATSB Flasher first. Give its files in the folder a name with the version, such as `ATSB-Flasher-0.12.1-macos.zip`: a name is never used twice.
-2. Upload the new files, then `feed.json` and `feed.json.sig`: `gh release upload updates <files>`, for these two with `--clobber`.
-3. Try it with the released program: `ATSB-Flasher updates`.
-4. Only then delete the files that the list no longer names.
+The list belongs to the release of the program: [both in one sitting](releasing.md#atsb-flasher), the list made and signed before.
 
-Between the two files of step 2 the signature does not fit for some seconds. A program that asks just then keeps its last list and asks again at its next start.
+1. Publish the release of ATSB Flasher first, with its tag on the public commit. Give its files in the folder a name with the version, such as `ATSB-Flasher-0.14.0-macos.zip`: a name is never used twice.
+2. **The source link.** The text of the release `updates` names the sources of the S32 files, which are GPL-3.0. When the list brings a new S32 file, set the link to the tag that the `source` of its manifest names, such as
+   `tree/flasher-0.14.0/boxes/behringer-s32/s32flex-plus`, and open it once: the tag has to be there before the files are.
+3. Upload the new files, then `feed.json` and `feed.json.sig`: `gh release upload updates <files>`, for these two with `--clobber`.
+4. Try it with the released program: `ATSB-Flasher updates`.
+5. Only then delete the files that the list no longer names.
+
+Between the two files of step 3 the signature does not fit for some seconds. A program that asks just then keeps its last list and asks again at its next start.
 
 ## Try it
 

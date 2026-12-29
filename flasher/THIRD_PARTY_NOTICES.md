@@ -22,8 +22,9 @@ Only in a release that holds firmware for the S32, separate programs that ATSB F
 
 | Component | Licence |
 |---|---|
-| S32Flex+ SoundGrid and boot loader, © 2026 xiaoyu and the S32Flex+ contributors | GPL-3.0-only (`GPL-3.0.txt`), with WavesProtocol as above. Based on S32flex; its README also names work of SoundFlex under MPL-2.0 and of OpenMixerProject/OpenStagebox under GPL-3.0. Complete source: `boxes/behringer-s32/s32flex-plus/` of <https://github.com/riegergogi2001/atsb> at the tag that the manifest of the image names in `source` |
-| S32 AoIP, © 2026 S32 AoIP port contributors, Rieger Gergő, Norman Alié and the OpenStagebox contributors | PolyForm Noncommercial 1.0.0 (`s32-aoip/LICENSE.txt`), with Inferno-FPGA as above and the USB stub of RadioFoundry (`MIT-RadioFoundry.txt`) |
+| S32Flex+ SoundGrid and boot loader, © 2026 xiaoyu and the S32Flex+ contributors, with changes by Eq-Libre | GPL-3.0-only (`GPL-3.0.txt`), with WavesProtocol as above. Based on S32flex; its README also names work of OpenMixerProject/OpenStagebox under GPL-3.0. Complete source: `boxes/behringer-s32/s32flex-plus/` of <https://github.com/riegergogi2001/atsb> at the tag that the manifest of the image names in `source` |
+| [SoundFlex](https://github.com/soundflex-audio/soundflex), two crates inside the SoundGrid program | MPL-2.0 (`soundflex/LICENSE`). The protocol crate with tables of 16 streams in place of 32, source: `boxes/behringer-s32/s32flex-plus/mcu/soundflex-protocol/` at the same tag. The device crate unchanged, source: the project at commit `893f080` |
+| S32 AoIP, with findings and changes by Eq-Libre, © 2026 S32 AoIP port contributors, Rieger Gergő, Norman Alié and the OpenStagebox contributors | PolyForm Noncommercial 1.0.0 (`s32-aoip/LICENSE.txt`), with Inferno-FPGA as above and the USB stub of RadioFoundry (`MIT-RadioFoundry.txt`) |
 
 **Qt under the LGPL.** Qt and PySide6 are unmodified and dynamically loaded. Their sources are available from
 <https://download.qt.io> and <https://code.qt.io>. To use another Qt build, replace it in a Python environment and

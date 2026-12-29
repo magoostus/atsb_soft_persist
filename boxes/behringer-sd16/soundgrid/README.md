@@ -3,13 +3,13 @@
 > [!CAUTION]
 > **Not for live use.** [What was seen on a real SD16](#state), and what was not.
 >
-> **The sources here are 1.5.0: 1.4.0, which runs on one real SD16, and a recorder beside LV1 at 96 kHz, which was simulated only.** 1.3.0 and every version before have a known fault: a packet that arrives almost too late can, in rare
+> **The sources here are 1.7.0. It closes a fault of every version before: an output can jump to full level at the moment of a patch in LV1.** 1.7.0 was simulated only; 1.4.0 runs on one real SD16 and has the fault: mute the amplifiers before you patch. 1.3.0 and every version before have a known fault: a packet that arrives almost too late can, in rare
 > cases, give one loud click on an output. In 1.4.0 it is closed, which was seen in the simulation only. Do not use any of them on a large system.
 >
 > 1. **Any input can put out 48 V.** Connect no ribbon microphone, no line output and no output of the SD16 to an input while you test.
 > 2. **Plug nothing into the ULTRANET sockets.** They carry a supply that nobody has [measured](../docs/ultranet-measurements.md).
 > 3. **There is no password.** Whoever is on the network can switch on 48 V with a browser, on 1-8 as long as LV1 does not use the unit. Safe mode, OUT switch on 17-24, is the only lock.
-> 4. **Outputs can jump to full scale** when a clock or a bit goes wrong. No loudspeaker and no earphones during tests.
+> 4. **Outputs can jump to full scale** when a clock or a bit goes wrong. No loudspeaker and no earphones during tests. With 1.6.1 of the same sources an output of a real DL32 jumped to full level at the moment of a patch, and the likely cause is closed in 1.7.0, in the simulation only: **keep loudspeakers and earphones off when you patch.**
 > 5. **Only an SD16 revision A, and only an image with `sd16` in its name.** An SD8 has the same FPGA, and a bare image does not say which box it is for.
 > 6. **Going back to the original firmware** worked on a real SD16 after an earlier version, not yet tried from 1.4.0: see [restoring the original firmware](../../../docs/restore-original.md#sd16).
 

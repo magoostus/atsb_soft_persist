@@ -1,13 +1,13 @@
 # Test list for a real SD8
 
-For **ATSB for SoundGrid 1.4.0** and **ATSB for AoIP** (Dante compatible). Neither has ever run on an SD8: both come from the SD16, where they run, and were
-only simulated with 8 inputs. This list finds out whether they are right on a real one. Part A is needed for both. Stop at the first result that is wrong, and write down what you saw.
+For **ATSB for SoundGrid** 1.7.0 and **ATSB for AoIP** 0.3.4 (Dante compatible). Neither has ever run on an SD8, and both were only simulated with 8 inputs. They come from the SD16, where AoIP 0.3.2 runs, and SoundGrid up to 1.4.0;
+these two have not run there yet. This list finds out whether they are right on a real one. Part A is needed for both. Stop at the first result that is wrong, and write down what you saw.
 
 > [!CAUTION]
 > - **Nothing on the XLRs** unless a step says so. No microphone, no earphones, no loudspeaker: outputs can jump to full scale. Use a meter or a recorder.
 > - **48 V could reach the wrong input.** Until step A6 is passed, connect nothing to any input.
 > - **Nothing in the ULTRANET sockets.**
-> - Only an **SD8 revision A**, and only a file with `sd8` in its name. An SD16 file fits the same FPGA and is wrong here.
+> - Only an **SD8 revision A** ([revision B](test-list-rev-b.md) has its own list), and only a file with `sd8` in its name. An SD16 file fits the same FPGA and is wrong here.
 > - Have the official Behringer update 3.1 at hand before you start: it is the way back.
 
 You need: a multimeter, a sine generator or a second interface, an XLR cable, a network switch, a recorder. For SoundGrid an LV1 with a server; for AoIP a Dante device or
@@ -48,6 +48,7 @@ router the stagebox chooses one itself, 169.254.x.y. Dante Controller shows the 
 | B5 | Port A and port B in the network of LV1. Pull A, put it back, pull B, 10 times | it goes on over the other port after a short gap, gain still works |
 | B6 | OUT on 9-16, power off and on | page at `192.168.10.100` |
 | B7 | One hour at 96 kHz, recorded | "Lost", "Damaged" and "Output gaps" on the page do not move, no click in the recording |
+| B8 | The [test of a patch](../../behringer-sd16/soundgrid/docs/hardware-checklist.md#test-of-a-patch), on a recorder or a meter | no output and no meter ever jumps to full level |
 
 ## C. AoIP (Dante compatible)
 

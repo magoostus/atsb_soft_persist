@@ -17,6 +17,7 @@ from pathlib import Path
 from ..core.errors import ManagerError
 from ..core.fsutil import sha256_bytes
 from .backends.s32_image import contents
+from .backends.sdx_protocol import possible_starts
 from .base import Image
 
 MAX_FILE = 64 << 20
@@ -129,20 +130,29 @@ def _candidates(data: bytes):
 
 def holds_manufacturer_content(data: bytes, updates: Iterable[OfficialUpdate]) -> bool:
     """A file is an official update, a part of one, or an archive with one: opened as `load` opens what the user selects. One known part
-    is enough. For the build, which must never pack any of it."""
+    is enough, also with something behind it, or in front of a Xilinx one: an FPGA skips both, so a few bytes more change the hash and nothing else.
+    A Lattice one with something in front is known by the name of its design: backends/lattice_hid.py.
+    For the build and the update list, which must never hold any of it, and for the packages of the user."""
     updates = tuple(updates)
     known = {h for u in updates for h in u.hashes}
-    if sha256_bytes(data) in known:
+    sizes = {part["size"] for u in updates for part in u.payloads.values() if "size" in part}
+
+    def begins_with_a_part(x: bytes) -> bool:
+        return any(sha256_bytes(x[at:at + n]) in known for at in possible_starts(x) for n in {len(x) - at, *sizes} if n <= len(x) - at)
+
+    if begins_with_a_part(data):
         return True
     try:
         for inner in (x for file in _candidates(data) for x in (file, *contents(file))):       # also what an S32 image holds
+            if begins_with_a_part(inner):
+                return True
             for update in updates:
                 try:
-                    if any(sha256_bytes(x) in known for x in (inner, *update.cut(inner).values())):
-                        return True
-                except (LookupError, ValueError, struct.error):     # built in another way: only the file itself counts
-                    if sha256_bytes(inner) in known:
-                        return True
+                    parts = update.cut(inner).values()
+                except (LookupError, ValueError, struct.error):     # built in another way
+                    continue
+                if any(sha256_bytes(x) in known for x in parts):
+                    return True
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile):         # no archive after all
         pass
     return False

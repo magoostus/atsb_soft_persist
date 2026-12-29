@@ -6,6 +6,7 @@
 #include "hal.h"
 #include "igmp.h"
 #include "info.h"
+#include "is_time.h"
 #include "names.h"
 #include "net.h"
 #include "platform.h"
@@ -85,7 +86,7 @@ void world_post(int unit, unsigned side, int to_us, uint32_t ip, unsigned port, 
 {
     /* Switches keep the order between two units, and a repeated frame follows at once. */
     uint32_t due = world.ms + 1 + (world.slow ? (unsigned)rand() % world.slow : 0), *before = &last[unit][to_us][side];
-    if ((int32_t)(due - *before) < 0) due = *before;
+    if (!is_time(due, *before)) due = *before;           /* a letter of weeks ago is none that waits */
     *before = due;
     for (int copies = world_chance(world.twice) ? 2 : 1; copies--; ) {
         if (world_chance(world.lose)) continue;
@@ -120,8 +121,8 @@ static void audio(void)
         for (unsigned k = 0; k < UNIT_FLOWS; k++) {
             unit_flow_t *f = &u->flow[k];
             if (!f->on) continue;
-            if (!u->no_expiry && world.ms - f->heard > 4000) { f->on = 0; u->expired++; continue; }
-            if (world.ms - f->start < u->late) continue;
+            if (!u->no_expiry && world.ms - f->heard > (u->patience ? u->patience : 4000)) { f->on = 0; u->expired++; continue; }
+            if (world.ms - f->start < u->late || (int32_t)(f->silent_to - world.ms) > 0) continue;
             unsigned at = f->port - PORT_RX_MEDIA, packets = 0;
             for (f->filled += world.ms % 10 ? dev.rate->hz / 1000 : dev.rate->hz / 1000 + dev.rate->hz / 100 % 10; f->filled >= f->samples; f->filled -= f->samples) packets++;
             for (unsigned side = 0; side < NET_PORTS; side++) if ((f->nets < 2 || world.ms - f->start >= u->late_on[side]) && f->to[side] == net.ips[side] && f->to[side] && hw_flow[side][at].slots && !hw_flow[side][at].group)

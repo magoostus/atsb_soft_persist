@@ -44,6 +44,9 @@ void con_putc(char c) { R_CONSOLE = (uint8_t)c; }
 void aud_write(unsigned n, uint32_t v) { AUD(n) = v; }
 uint32_t aud_read(unsigned n) { return AUD(n); }
 void arp_answered(uint32_t ip, const uint8_t *mac) { txflow_arp(ip, mac); rx_arp(ip, mac); }
+#if BOX_INPUTS > 16
+#include "peaks_wide.h"
+#else
 /* Outputs 9 to 12 share the addresses of 1 to 4: AUD_PEAK_SEL chooses. */
 uint32_t peaks_take(unsigned ch)
 {
@@ -53,6 +56,7 @@ uint32_t peaks_take(unsigned ch)
     AUD(AUD_PEAK_SEL) = 0;
     return v;
 }
+#endif
 
 #include "port_look.h"
 
@@ -168,7 +172,7 @@ static void slow_tick(uint32_t ms, uint32_t links)
         if (other != now) R_RXPHASE = other;
     }
     look_at(SIDE_A);
-    led_in_t in = { mode, links & 3, dev.identify_until && (int32_t)(dev.identify_until - ms) > 0, clk.locked, side_state(SIDE_A), side_state(SIDE_B) };
+    led_in_t in = { mode, links & 3, dev.identify_until != 0, clk.locked, side_state(SIDE_A), side_state(SIDE_B) };
     R_LED = led_reg(&in, ms);
     R_DBG(0) = 0x44410000u | (ms >> 8 & 0xffff);
     R_DBG(1) = (uint32_t)mode | (links & 3) << 4 | (uint32_t)clk.role << 8 | (uint32_t)clk.locked << 12;
@@ -188,7 +192,7 @@ int main(void)
         uint32_t ms = R_MS, links = R_STATUS;
         if ((links >> 19 & 3) == 1) links &= ~2u;        /* B at 10 Mbit/s, which the gateware does not speak: as if there was no cable, or others would count on it */
         if (mode == MODE_WAIT) {
-            int m = mode_step(&switch_, R_MCU_CTRL_N & 0xffff, R_MCU_CTRL, ms);
+            int m = mode_step(&switch_, R_MCU_CTRL_N & 0xffff, BOX_OUT_SWITCH ? R_MCU_CTRL : 0, ms);        /* without a switch these bits mean nothing */
             if (m != MODE_WAIT) enter_mode(m, switch_.pos > OUT_17_24 ? OUT_1_8 : switch_.pos);     /* 3 does not exist */
         }
         if (mode_network(mode)) {

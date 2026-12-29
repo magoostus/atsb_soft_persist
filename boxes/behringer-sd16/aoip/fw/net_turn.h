@@ -6,6 +6,9 @@
  * 300 bytes left, and another one than that which ran on a box. */
 #ifndef NET_TURN_H
 #define NET_TURN_H
+#include "is_time.h"
+
+_Static_assert(BLINK_MS + 1 <= LONGEST_WAIT, "is_time.h");
 
 #define ROW         3                    /* frames of A one after the other while one of B waits */
 
@@ -77,10 +80,12 @@ static void net_turn(uint32_t ms, uint32_t links)
     if (dev.next_rate) change_rate(ms);  /* here nothing waits in the transmitter, and no departure is missing */
     side_step(links | (hal_read(R_STATUS) & ST_RX_B), links & 2 ? hal_steady(R_PORT) >> 8 & 0xff : 0, ms);
     restart_step(ms);
-    int side = waiting(), any = side_used(SIDE_A) || side_used(SIDE_B);
+    if (is_time(ms, dev.identify_until)) dev.identify_until = 0;     /* here, in the loop of every box: forgotten, or in 24.86 days it would lie in the future again */
+    /* The queues are asked only on a turn that takes a frame: waiting() counts, and with the count going on in the other turns too the one of B fell on these for ever. */
+    int side = frame_was_last ? -1 : waiting(), any = side_used(SIDE_A) || side_used(SIDE_B);
     /* In turns, so that a flood of frames does not stop the clock, nor our own jobs the frames. */
-    if (side >= 0 && !frame_was_last) { frame_was_last = 1; net_received((unsigned)side, ms); return; }
-    frame_was_last = 0;
+    frame_was_last = side >= 0;
+    if (frame_was_last) { net_received((unsigned)side, ms); return; }
     int sent = any ? clock_tick(ms, hal_read(R_ST)) : 0;
     leaving = sent == 2;
     if (!sent) net_job(ms, links);

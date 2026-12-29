@@ -5,9 +5,10 @@ use s32_boot::crc::WordCrc;
 use s32_boot::image::{mcu_crc_mem, MCU_MARKER, MCU_TAG};
 use s32_boot::layout::*;
 use s32_boot::loader::{bitstream_base_sector, choose_mode, detect_at_zero, select_mode, AOIP_AGAIN};
+use s32_boot::progress::ShownFlash;
 use s32_boot::{InternalFlash, SectorFlash, SECTOR};
 
-const BASE_SP: u32 = 0x2000_8000;
+const BASE_SP: u32 = RAM_END;
 
 struct MemExt {
     sectors: Vec<[u8; SECTOR]>,
@@ -207,6 +208,24 @@ fn switch_to_aoip_and_back() {
     assert_eq!(int.bytes, before_int);
 }
 
+/// The lamp is on before the first look at the flash, stays on through the checks, and changes at every sector that is moved.
+#[test]
+fn the_lamp_shows_the_work() {
+    let (ext, mut int, _sg, _aoip, crcs) = setup();
+    let (mut b1, mut b2) = ([0u8; SECTOR], [0u8; SECTOR]);
+    let lamp = std::cell::RefCell::new(Vec::new());
+    let mut flash = ShownFlash::new(ext, |on| lamp.borrow_mut().push(on));
+    assert_eq!(*lamp.borrow(), [true]);
+
+    select_mode(&mut flash, &mut int, Mode::SoundGrid, crcs, &mut b1, &mut b2).unwrap();
+    assert_eq!(*lamp.borrow(), [true], "nothing is moved, nothing blinks");
+
+    select_mode(&mut flash, &mut int, Mode::Aoip, crcs, &mut b1, &mut b2).unwrap();
+    let seen = lamp.borrow();
+    assert_eq!(seen.len(), 1 + BITSTREAM_TOTAL_SECTORS as usize);
+    assert!(seen.windows(2).all(|two| two[0] != two[1]));
+}
+
 #[test]
 fn bad_bitstream_crc_is_rejected() {
     let (mut ext, mut int, _sg, _aoip, crcs) = setup();
@@ -252,9 +271,38 @@ fn bad_mcu_slot_stops_no_fallback() {
 fn bad_sp_is_rejected() {
     let (mut ext, mut int, _sg, _aoip, crcs) = setup();
     let sg_sp = (SG_MCU_BASE - INT_BASE) as usize;
-    int.bytes[sg_sp..sg_sp + 4].copy_from_slice(&0x2000_8004u32.to_le_bytes()); // not 8-byte aligned
+    int.bytes[sg_sp..sg_sp + 4].copy_from_slice(&(BASE_SP - 4).to_le_bytes()); // not 8-byte aligned
     let (mut b1, mut b2) = ([0u8; SECTOR], [0u8; SECTOR]);
     assert!(select_mode(&mut ext, &mut int, Mode::SoundGrid, crcs, &mut b1, &mut b2).is_none());
+}
+
+/// 48 KB of RAM are only in one kind of the S32.
+#[test]
+fn a_program_for_more_ram_than_every_s32_has_is_rejected() {
+    let (mut ext, mut int, _sg, _aoip, crcs) = setup();
+    let slot = (SG_MCU_BASE - INT_BASE) as usize;
+    let image = &mut int.bytes[slot..slot + SG_MCU_SIZE as usize];
+    image[..4].copy_from_slice(&0x2000_C000u32.to_le_bytes());
+    let crc = mcu_crc_mem(image, MCU_TAG, MCU_MARKER).unwrap();
+    image[0x24..0x28].copy_from_slice(&crc.to_le_bytes());
+    let (mut b1, mut b2) = ([0u8; SECTOR], [0u8; SECTOR]);
+    assert!(select_mode(&mut ext, &mut int, Mode::SoundGrid, crcs, &mut b1, &mut b2).is_none());
+}
+
+/// With 128 KB the AoIP program would end behind the flash: it is refused before a sector is moved, SoundGrid starts.
+#[test]
+fn a_controller_with_less_flash_starts_soundgrid_only() {
+    for (register, kb) in [(128, 128), (0, 128), (0xFFFF, 128), (256, 256), (512, 256), (64, 64)] {
+        assert_eq!(flash_end(register), INT_BASE + kb * 1024, "register {register}");
+    }
+    for register in [128, 0xFFFF] {
+        let (mut ext, mut int, _sg, _aoip, crcs) = setup();
+        int.bytes.truncate((flash_end(register) - INT_BASE) as usize);
+        let (mut b1, mut b2) = ([0u8; SECTOR], [0u8; SECTOR]);
+        assert!(select_mode(&mut ext, &mut int, Mode::Aoip, crcs, &mut b1, &mut b2).is_none());
+        assert_eq!(ext.writes, 0);
+        assert!(select_mode(&mut ext, &mut int, Mode::SoundGrid, crcs, &mut b1, &mut b2).is_some());
+    }
 }
 
 #[test]

@@ -121,7 +121,7 @@ The SD8. The SD16 announces and handles 4 streams each way, up to 16 channels in
 A stream that the hardware will not take gets the result `0x27` in the reply to `stream.set_config`, instead of 0: a
 fifth stream in either direction, a block size other than 8, 16 or 32, a sent stream with more than 8 channels. The
 streams are counted in the order of the configuration. `0x27` is our choice; how LV1 reacts to a non-zero per-stream
-result is **Unknown**. A received stream with stream flags `0x0380` that is accepted still gets `0x0b`, as on the
+result is **Unknown**. A received stream that asks for a wait of more than 496 samples (`0x0380`: [what it means](../../../boxes/behringer-sd16/soundgrid/docs/architecture.md#how-long-the-outputs-wait)) and is accepted still gets `0x0b`, as on the
 commercial device described by WavesProtocol.
 
 Received packets are stored before their checksum is verified, so a corrupted packet can be heard. An output that

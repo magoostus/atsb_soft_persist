@@ -15,7 +15,7 @@ void device_default_name(void)
     }
 }
 
-ONE_COPY const rate_t *device_default_rate(void) { return &rates[dev.position == OUT_1_8 ? RATE_48 : RATE_96]; }
+ONE_COPY const rate_t *device_default_rate(void) { return &rates[dev.position == OUT_1_8 ? RATE_48 : RATE_TOP]; }
 
 void device_init(const uint8_t mac[6], unsigned position)
 {

@@ -30,11 +30,23 @@
     {
       "id": "B",
       "name": "Revision B (Lattice FPGA)",
-      "supported": false,
+      "supported": true,
       "usb_pid": "0x00F5",
       "fpga": "LFE5U-25F",
       "fpga_idcode": "0x41111043",
-      "note": "No firmware exists for this revision, and no unit has been tested."
+      "max_pages": 285,
+      "note": "One real unit was recognised by its owner, none has been written.",
+      "backend": "lattice-usb-hid",
+      "original": {
+        "update": "behringer-sdx-b-3.1",
+        "level": "simulated",
+        "validation": "Simulated only. The official update was read and recognised, and how its updater writes was read from its machine code. ATSB Flasher has not written it to a real SD8 of this type.",
+        "note": "Not tried on a real one with ATSB Flasher",
+        "caution": "ATSB Flasher has never written a real SD8 of this type. The official updater of Behringer, for Windows, does the same job: have it at hand.",
+        "startup_checks": [
+          "Connect your console to AES50 port A, with the outputs still disconnected, and check that it finds the stagebox."
+        ]
+      }
     }
   ],
   "firmware_choices": [
@@ -63,15 +75,14 @@
   ],
   "connect_line": "Connect USB, then power on",
   "done_line": "Disconnect USB, then restart",
-  "recovery": "The USB update mode always remains available.",
+  "recovery": "On revision A the USB update mode always remains available; on revision B nobody has tried.",
+  "interrupted": "Write it again before you use the stagebox. If you switch it on without USB, it may stay dead or start with a part of the firmware. ATSB Flasher does not write to the USB update mode, so a write can be repeated.",
   "startup_checks": [
-    "Set the rear output selector to A1-8 (SD8 mode), or to A17-24 without the LV1 driver (IOX mode). A9-16 is reserved.",
-    "Connect AES50 port A to the SoundGrid network switch.",
-    "The LED of port A must turn green within 15 seconds. It flashes red briefly until LV1 takes the stagebox."
+    "Keep all outputs disconnected until the stagebox has started and its levels are right.",
+    "Check that 48 V is off at every input before you connect sources."
   ],
   "limitations": [
-    "Audio at 44.1 and 48 kHz only.",
-    "The network connection uses AES50 port A.",
-    "Controller firmware 3.0 and 3.1 report the same version over USB; only 3.1 has been tested."
+    "Controller firmware 3.0 and 3.1 report the same version over USB; only 3.1 has been tested.",
+    "Newer type: only one box of this model with this file on one network. Both would have the same address."
   ]
 }

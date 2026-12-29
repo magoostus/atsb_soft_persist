@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors */
 /* The receive side with two networks, against the senders of rx_world.c: no flow ends by a single cable, wherever it is; and a sender that does not understand a request with
  * two targets, in whatever way, plays over A all the same, and soon. */
+#include "box.h"
 #include "clock.h"
 #include "hal.h"
 #include "msg.h"
@@ -13,6 +14,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* A sender that takes only the request over B for a sign of life is spared nothing with BOX_LIFE_ON_BOTH: strict() has it. */
+#ifdef BOX_LIFE_ON_BOTH
+enum { LIFE_ON_A = 1 };
+#else
+enum { LIFE_ON_A = 2 };
+#endif
 /* Packets come at least every other millisecond, at every rate: longer, and something has stopped. */
 enum { STEADY = 3 };
 
@@ -44,7 +51,7 @@ static unit_t *begin(unsigned seed)
 /* Every cable out for a second and for ten minutes: ours and that of the sender, on A and on B. */
 static void cables(void)
 {
-    for (unsigned group = 0; group < 3; group++) for (unsigned life_on_a = 0; life_on_a < 2; life_on_a++) {
+    for (unsigned group = 0; group < 3; group++) for (unsigned life_on_a = 0; life_on_a < LIFE_ON_A; life_on_a++) {
         unit_t *a = begin(1 + group);
         a->life_on_a = (int)life_on_a;                   /* a sender that takes only the request over B for a sign of life */
         if (group) { a->bundle = 32; a->group = IPV4(239, 255, 201, 92); a->group_b = group == 2 ? IPV4(239, 254, 201, 92) : 0; }
@@ -72,13 +79,48 @@ static void cables(void)
     }
 }
 
-/* While A brings audio nothing is said on B but the question for an Ethernet address. */
+/* While A brings audio nothing is said on B but the question for an Ethernet address; with BOX_LIFE_ON_BOTH signs of life too, but never a request. */
 static void quiet_on_b(void)
 {
     unit_t *a = begin(4);
     world_patch(0, "01", "Mixer"); world_run(60000);
-    assert(plays(0, a, 1) && !world.alive_b && !a->again && a->asked == 1 && world.alive_signs > 200);
+#ifdef BOX_LIFE_ON_BOTH
+    assert(world.alive_b > 200 && world.alive_signs - world.alive_b > 200);
+#else
+    assert(!world.alive_b);
+#endif
+    assert(plays(0, a, 1) && !a->again && a->asked == 1 && world.alive_signs > 200);
 }
+
+#ifdef BOX_LIFE_ON_BOTH
+/* As a genuine unit was seen: a second request makes a hole of 0.4 s, and 0.8 s without a sign of life end the flow. No cable of ours or of the sender is heard. The other kind of sender, which wants the
+ * request itself over B and which nobody has seen yet, ends its flow every 4 s while A is out, and is asked again each time: holes, but it never stays silent. */
+static void strict(void)
+{
+    for (unsigned seed = 0; seed < 8; seed++) for (unsigned ours = 0; ours < 2; ours++) for (unsigned side = 0; side < NET_PORTS; side++) {
+        unit_t *a = begin(60 + seed);
+        a->anew = 400; a->patience = 800;
+        for (unsigned i = 0; i < 6; i++) { const char name[] = { '0', (char)('1' + i), 0 }; world_patch(i, name, "Mixer"); }
+        world_run(2000 + 37 * seed);
+        for (unsigned turn = 0; turn < 3; turn++) {
+            if (ours) world_cable(side, 0); else a->out[side] = 1;
+            unbroken(turn == 1 ? 60000 : 1500);
+            if (ours) world_cable(side, 1); else a->out[side] = 0;
+            unbroken(5000);
+        }
+        for (unsigned i = 0; i < 6; i++) assert(plays(i, a, 1 + i) && rx_ways(i) == 3);
+        assert(!a->again && !a->expired);
+    }
+    unit_t *a = begin(70);
+    a->life_on_a = 1;
+    world_patch(0, "01", "Mixer"); world_run(2000);
+    world_cable(SIDE_A, 0); world.gap = 0; world_run(60000);
+    assert(world.gap > STEADY && world.gap < 500 && !world.wrong);
+    printf("rx, two networks: a sender that wants the request itself over B has holes of up to %u ms while A is out\n", world.gap);
+    world_cable(SIDE_A, 1); world_run(3000); unbroken(60000);
+    assert(plays(0, a, 1) && rx_ways(0) == 3);
+}
+#endif
 
 /* Our address on A is another one when the cable comes back. The flow has gone on over B, and the sender is told the new one there. */
 static void moved(void)
@@ -283,7 +325,7 @@ static void anything(unsigned seed)
     memset(wanted, 0, sizeof wanted);
     for (unsigned i = 0; i < 4; i++) {
         snprintf(name, sizeof name, "U-%u", i); u[i] = rand() % 4 ? world_unit_two(i, name, 10 + i) : world_unit(i, name, 10 + i);
-        u[i]->nchan = 4u + (unsigned)rand() % 5; u[i]->life_on_a = rand() & 1;
+        u[i]->nchan = 4u + (unsigned)rand() % 5; u[i]->life_on_a = rand() & (LIFE_ON_A - 1);
         if (!(rand() % 3)) { u[i]->bundle = 32 + i; u[i]->group = IPV4(239, 255, 1, i); if (rand() & 1) u[i]->group_b = IPV4(239, 254, 1, i); }
     }
     world.lose = (unsigned)rand() % 30; world.twice = (unsigned)rand() % 40; world.slow = (unsigned)rand() % 1000;
@@ -326,6 +368,9 @@ static void anything(unsigned seed)
 int main(int argc, char **argv)
 {
     unsigned seeds = argc > 1 ? (unsigned)atoi(argv[1]) : 20, first = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
+#ifdef BOX_LIFE_ON_BOTH
+    strict();
+#endif
     cables(); quiet_on_b(); moved(); not_understood(); slow_to_start(); refuses_changes(); plain_ones(); later(); groups_by_themselves(); b_comes_later(); only_b();
     static const unsigned hz[] = { 48000, 44100, 48000, 88200, 96000 };
     for (unsigned s = first; s < first + seeds; s++) { world_hz = hz[s % 5]; anything(s); }

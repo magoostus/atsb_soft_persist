@@ -5,6 +5,30 @@ Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
 The port of the SD8 firmware of OpenStagebox began on its commit `2a363a0`. "Simulated only" means never looked at on a real
 SD16. What was seen there, and with which version: [validation](docs/validation.md).
 
+## 1.7.0, test release, 2026-12-29
+
+Simulated, not on a box yet. The gateware has changed: every box needs a new image. Which boxes have one: [table](../../README.md). **Until a box has shown it: no loudspeakers and no earphones when you patch for the first time, and watch a meter.**
+1.4.0 of the SD16 stays beside it, because it has run on a real one. It has the fault below.
+
+- **SAFETY: an output can no longer jump to full level when somebody patches in LV1.** For a moment at each patch, the box sorted packets of the old patch by the table of the new one. An output could play another channel for one
+  packet, and the last word of a packet, which is only its check sequence, could go to an output as if it were sound: at full level about half of the time. Every version before has this fault. It is the likely
+  cause of a jump to full level that was seen on the meter of a real DL32 at a patch; that it is the cause has not been shown on a box.
+  Now the old and the new patch each have a table of their own, every packet goes through the table that it belongs to, and the check sequence never gets to the outputs, however the network chip ends a frame. [How](docs/architecture.md#a-new-patch-while-sound-plays)
+- **Outputs that keep playing lose nothing at a patch.** The first packets of the new patch, or the last ones of the old, were refused: up to four packets, a short dip on every output.
+- As clock master, a second patch sent right behind the first one could silence all inputs and outputs for a quarter of a second. What plays now goes on until the second one begins.
+
+## 1.6.0, not released
+
+Simulated, not on an SD16 yet. No released ATSB Flasher has it: 1.7.0 came before. The gateware is that of 1.4.0.
+
+- **Known, likely cause closed in 1.7.0:** with 1.6.1, a build of the same sources for the Midas DL32, an output of a real DL32 jumped to full level at the moment of a patch. No loudspeakers and no earphones when you patch.
+- **LV1 always comes first at 88.2 and 96 kHz, also beside a computer with a small driver buffer.** 1.4.0 and 1.5.0 knew a computer only by the buffer of 1024. With 288 or 512 they could take it for LV1, and LV1
+  lost a part of its inputs. Seen in the simulation, with values recorded from a real LV1.
+- **The outputs wait as long as LV1 asks for**, so that several boxes can play together; before, always 1.7 ms. Never less than a packet needs, never more than the memory
+  holds. A change while sound plays fades the outputs for some milliseconds and leaves the inputs alone: [how](docs/architecture.md#how-long-the-outputs-wait).
+  While the outputs are silent it is written with the configuration. The stream then settles once more from there, so after a change of the sample rate they can stay silent about 0.2 s longer than
+  with 1.5.0.
+
 ## 1.5.0, test release, 2026-12-26
 
 Simulated, not on a box yet. The gateware is that of 1.4.0.

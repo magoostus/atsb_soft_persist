@@ -17,12 +17,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, 'tests', 'host'))
 import net_bench as nb
 
-EXE = os.path.join(ROOT, 'build', 'net', 'nettest')
+EXE = os.path.abspath(os.environ.get('NETTEST') or os.path.join(ROOT, 'build', 'net', 'nettest'))      # of the box that is simulated
+WIDE = int(os.environ.get('INPUTS', 16)) == 32
+LAST = b'%d' % max(16, int(os.environ.get('INPUTS', 16)))        # the last input of the box
 # The program prepares a switch SW_PREP = 8 ms before its date and needs up to 4.8 ms of that (fw/audio.c).
 LIMIT_US = 2000
 LOG = b'Content-Length: 196\r\n'
 # Changes that alter no digital level but that of output 8: the gains are those of a relay step alone.
-CHANGES = (b'PUT /gain/3/5', b'PUT /gain/9/10', b'PUT /48v/16/on?confirm=yes', b'PUT /48v/16/off', b'PUT /48v/2/on', b'PUT /out/8/18', b'PATCH /gain/20/up')
+CHANGES = (b'PUT /gain/3/5', b'PUT /gain/9/10', b'PUT /48v/' + LAST + b'/on?confirm=yes', b'PUT /48v/' + LAST + b'/off', b'PUT /48v/2/on', b'PUT /out/8/18', b'PATCH /gain/40/up')
 CODES = [200, 200, 200, 200, 428, 200, 400]
 # Then a host claims the unit: gain and 48 V on are its own from there on (web_locked() of fw/web_state.h).
 HOSTED = (b'PUT /gain/3/6', b'PATCH /gain/3/up', b'PUT /48v/2/on?confirm=yes', b'PUT /48v/2/off')
@@ -213,7 +215,7 @@ def check(d, mac, dna, others, stamps, date, lead):
         expected = expected + bytes(max(0, 60 - len(expected)))
         if LOG in expected:                  # events: looked at below
             return len(got) == len(expected) and got[:50] + got[52:-196] == expected[:50] + expected[52:-196]
-        if expected[54:56] == b',"' or b'json' in expected:
+        if expected[54:56] == b',"' or WIDE and expected[54:55] == b',' or b'json' in expected:           # a part that begins with a field; with 32 inputs also within a list
             return got[:50] == expected[:50] and re.sub(rb'[-0-9 ]', b'0', got[52:]) == re.sub(rb'[-0-9 ]', b'0', expected[52:]) and (
                 expected[54:58] != b'HTTP' or got[54:69] == expected[54:69])       # the code of the answer
         return got == expected
@@ -225,9 +227,11 @@ def check(d, mac, dna, others, stamps, date, lead):
     left = [(date - t & 0xffffffff, struct.unpack('>H', f[36:38])[0] if f[12:14] == b'\x08\0' and f[23] == 6 else 0) for f, t in zip(others, stamps)]
     left = [(t, port) for t, port in left if t < 4800]
     early = [t for t, port in left if port >= LATE]
-    # The page answers up to 480 samples before the date, and the date is 1,008 samples away when it is given (frames(), `grid`).
+    # The page answers up to 480 samples before the date, and the date is 1,008 samples away when it is given (frames(), `grid`). 864 and 2,544 with 32 inputs, for which
+    # the preparation of a switch takes 8 ms more (SW_PREP and, in the Makefile, ACTIVATE_LEAD).
+    longest, still = (2544, 768) if LAST == b'32' else (1008, 384)
     res.append(('while a switch waits, %d samples: %d connections answered, the last frame %d samples before the date' % (
-        lead, len(early), min(left)[0] if left else 0), 930 <= lead <= 1008 and len(early) >= 5 and min(left)[0] >= 384, (lead, left)))
+        lead, len(early), min(left)[0] if left else 0), longest - 78 <= lead <= longest and len(early) >= 5 and min(left)[0] >= still, (lead, left)))
     answers = {}
     for f in head:
         if f[12:14] == b'\x08\0' and f[23] == 6 and struct.unpack('>H', f[16:18])[0] > 44:
@@ -240,13 +244,13 @@ def check(d, mac, dna, others, stamps, date, lead):
                 (last.get('lv1'), last['locked'], last['gain'][2], last['p48'][1]) == (1, 2, 5, 0), last))
     states = [json.loads(answers[port].partition(b'\r\n\r\n')[2]) for port in [1026, 1027, 1028] + [1060 + i for i, c in enumerate(codes) if c == 200] if port in answers]
     res.append(('changes answered with %s' % codes, codes == CODES, ''))
-    now = [(s['gain'][2], s['gain'][8], s['p48'][15], s['ref'][7]) for s in states]
+    now = [(s['gain'][2], s['gain'][8], s['p48'][-1], s['ref'][7]) for s in states]
     res.append(('states: master, 48 kHz, preamps on, each change in the answer to it',
                 all((s['clock'], s['rate'], s['locked'], s['safe']) == (3, 48000, 0, 0) for s in states) and
                 now == [(0, 0, 0, 24)] * 3 + [(5, 0, 0, 24), (5, 10, 0, 24), (5, 10, 1, 24), (5, 10, 0, 24), (5, 10, 0, 18)], now))
     more = json.loads(answers.get(1029, b'').partition(b'\r\n\r\n')[2] or b'{}')
     res.append(('details: our address, link, speed as the PHY model gives it, preamps driven', more.get('ip') == list(nb.IP_US) and bytes(more['mac']) == mac and
-                (more['link'], more['speed'], more['port'], more['preamps'], more['switch']) == ([1, 1], [7, 7], 0, 3, 0), more))
+                (more['link'], more['speed'], more['port'], more['preamps'], more['switch']) == ([1, 1], [6, 6] if os.environ.get('KSZ') else [7, 7], 0, 3, 0), more))
     log = [f[-196:] for f in head if LOG in f]
     events = [struct.unpack_from('<IBB', e, i)[1:] for e in log for i in range(4, 196, 8) if e[i + 4]]
     res.append(('event log: start in normal mode, links up, 48 kHz, master, nothing wrong', events == [(1, 2), (2, 1), (2, 3), (4, 48), (3, 3)], events))

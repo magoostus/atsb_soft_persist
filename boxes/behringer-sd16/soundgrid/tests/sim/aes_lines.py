@@ -78,6 +78,12 @@ def check(d, fed, steps=rates.STEPS):
         res.append(('line %d: silence before each of them, %s samples' % (c + 1, ' '.join(map(str, zero))),
                     # the wait for the stream to settle, 24 ms here (fw/settle.c), from its first packet or from the change of rate
                     all(z > 0.018 * s[0] for z, s in zip(zero, STEPS)) and all(len(g) - z < 500 for g, z in zip(gaps, zero)), [len(g) for g in gaps]))
+        # The same wait as before, 88.2 kHz after 96: the configuration costs nothing, the stream settles from the change of rate alone. From the
+        # configuration it would be 13 ms more.
+        for j in range(1, len(gaps)):
+            if STEPS[j][3] == STEPS[j - 1][3]:
+                quiet = zero[j] / STEPS[j][0] * 1000
+                res.append(('line %d: %g kHz, the wait stays: silent for %.1f ms' % (c + 1, STEPS[j][0] / 1000, quiet), quiet <= rates.SETTLE_MS + 8, ''))
         step = max(abs(signed(b) - signed(a)) for a, b in zip(line, line[1:]))
         # The fade moves by 1/16 of the level per sample. While the PLL settles on another rate the frames are not the samples,
         # and one of the fade may be missing: twice that.

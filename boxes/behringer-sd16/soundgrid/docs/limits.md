@@ -12,6 +12,10 @@ What was tested, and how: [validation](validation.md). Nothing here is ready for
 > **Do not use any version on a large system**, keep amplifiers low, and wear no headphones or in-ear monitors. A network
 > of its own and a larger network buffer in LV1 make such packets less likely: the *reserve* on the [web page](web-page.md#what-it-shows) shows how much time is left.
 
+> [!IMPORTANT]
+> **Up to 1.6.0, an output can jump to full level at the moment of a patch in LV1**, or play another channel for a packet. Seen on the meter of a real DL32 with 1.6.1; the cause was found by reading and in the simulation, and is gone there in 1.7.0:
+> [how](architecture.md#a-new-patch-while-sound-plays). No box has run 1.7.0 yet. With an older version, mute the amplifiers before you patch.
+
 - The quality of the recovered clock, noise and distortion have not been measured. The longest run watched was one hour, with 1.2.0.
 - Outputs 9 to 12 are not to be used yet. **Nothing may be plugged into the ULTRANET sockets**: see below.
 

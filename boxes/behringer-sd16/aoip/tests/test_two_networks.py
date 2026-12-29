@@ -170,6 +170,23 @@ def test_delays(unit):
                 assert b[3][0] == 50 and 18 <= b[3][1] - before[3][1] <= 22 and b[:3] + b[4:] == [(0, 0)] * 7, (away, side, b)
 
 
+def test_after_weeks(unit):
+    """No network for 30 days, then both: heartbeats, repeated records and the delays of the flows begin at once on both."""
+    unit.line("cable 1 0")
+    unit.line("cable 0 0")
+    unit.quiet(1000)
+    unit.ms += 30 * 86400000 - unit.ms % 1000
+    unit.line("cable 1 1")
+    unit.line("cable 0 1")
+    unit.quiet(1000)
+    unit.line("packets 3 50 1")
+    sent = unit.quiet(10000)
+    for side in (0, 1):
+        beats = [d for _, port, _, d, on in sent if port == 8708 and on == side]
+        assert len(beats) == 10 and [delays_said(d)[3][0] for d in beats].count(50) == 1, (side, len(beats))
+        assert len([1 for _, port, _, _, on in sent if port == 8702 and on == side]) >= 40, side
+
+
 def main():
     unit = Two(sys.argv[1])
     before, entries = test_nothing_before(unit)
@@ -182,6 +199,8 @@ def main():
     print("two networks: a request that cannot be read ends it")
     test_delays(unit)
     print("two networks: delay and late packets of the flows the same in both heartbeats")
+    test_after_weeks(unit)
+    print("two networks: heartbeats and records on both after 30 days without any")
     unit.process.stdin.close()
     return unit.process.wait()
 

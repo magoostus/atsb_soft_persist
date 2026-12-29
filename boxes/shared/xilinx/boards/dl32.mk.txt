@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Main board of the Midas DL32, old revision (XC3S1400A), for ../Makefile and ../on_board.py. The board itself is that of the new revision: the same lines, on other balls (dl32.ucf).
+BOARD_FILE := ../../lattice/boards/dl32.v
+#   MCU_PLL                seen on a running box: boxes/midas-dl32/docs/preamps-of-the-old-revision.md
+#   DAC_CARD               the output converters have clocks and a reset of their own           SPARTAN_PADS   the pads of this FPGA (adda_s32.v), and the two balls that only this revision has
+#   DAC_SINGLE             zeros above 48 kHz on the two lines whose converters only the controller can set up, as on the new revision
+# Not KSZ_PHYS: the network chips are asked as on the SD16, whose balls these are; nobody has looked which ones a DL32 has.
+#   NO_JTAG                the state that a JTAG adapter reads takes some 1,500 look-up tables, which are not there
+BOARD_DEFINES := MCU_PLL=3'd2 DAC_CARD SPARTAN_PADS NO_JTAG DAC_SINGLE
+# FEW_BLOCK_RAMS: 32 of them, for a box with 32 inputs. 44.1 and 48 kHz only, for the reason of the new revision (../../lattice/boards/dl32.mk.txt). Gain and 48 V are not locked:
+# the controller has them, off at start, and moves them on our message alone.
+BOARD_FWDEFS := -DFEW_BLOCK_RAMS -DBOX_RATES=2

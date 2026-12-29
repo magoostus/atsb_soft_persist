@@ -18,8 +18,8 @@
 
 static uint16_t mu_trim[SG_NPRE];        /* XOR 0 dB: the RAM starts at zero */
 static uint16_t mu_end[SG_NPRE];         /* low half of the milliseconds: the main loop comes by far more often than every 32 s */
-static uint16_t mu_on, mu_seen;          /* inputs silent now; 48 V when last looked at */
-static uint16_t mu_wait;                 /* inputs whose new 48 V the controller had not read when last looked at */
+static inputs_t mu_on, mu_seen;          /* inputs silent now; 48 V when last looked at */
+static inputs_t mu_wait;                 /* inputs whose new 48 V the controller had not read when last looked at */
 
 void sg_mute_trim(unsigned ch, unsigned level)
 {
@@ -30,18 +30,18 @@ void sg_mute_trim(unsigned ch, unsigned level)
 void sg_mute_tick(uint32_t ms)
 {
     unsigned now = sg_phantom(), changed = now ^ mu_seen;
-    mu_seen = (uint16_t)now;
+    mu_seen = (inputs_t)now;
     if (!(changed | mu_on)) return;
     unsigned read = mu_wait & ~sg_phantom_waits();
-    mu_wait = (uint16_t)((mu_wait & ~read) | changed);
+    mu_wait = (inputs_t)((mu_wait & ~read) | changed);
     for (unsigned ch = 0, bit = 1; ch < SG_NPRE; ch++, bit <<= 1) {
         if (changed & bit) {             /* also during a silence: its time starts again */
             mu_end[ch] = (uint16_t)(ms + MUTE_WAIT_MS);
             if (!(mu_on & bit)) sg_level(ch, 0);
-            mu_on |= (uint16_t)bit;
+            mu_on |= (inputs_t)bit;
         } else if (read & bit) mu_end[ch] = (uint16_t)(ms + MUTE_MS);
         else if (mu_on & bit && (int16_t)((uint16_t)ms - mu_end[ch]) >= 0) {
-            mu_on &= (uint16_t)~bit;
+            mu_on &= (inputs_t)~bit;
             sg_level(ch, mu_trim[ch] ^ SG_LEVEL_0DB);
         }
     }

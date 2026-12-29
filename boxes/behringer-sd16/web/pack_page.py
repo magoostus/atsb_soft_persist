@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 """Packs the web page of the SD16 for one firmware: the whole HTTP answer, headers included, with the page compressed.
 
-    pack_page.py [--box <name>] [--also <parts>] <firmware> <header> <beside> [<words beside>]
+    pack_page.py [--box <name>] [--also <parts>] [--at-48] <firmware> <header> <beside> [<words beside>]
 
 There is one page, for every firmware that shows it: page.txt next to this file, which names its style and its script. What only one
 firmware has is not in them. Where such a part belongs they say {{name}}, and <firmware> is the file of the firmware that is being
@@ -10,8 +10,10 @@ built, with its parts: each begins behind a line that is {{name}} and nothing el
 file. A firmware without a part gets nothing in its place, so no page carries what belongs to another firmware. A part that no
 {{name}} asks for is a mistake.
 
-The page is written for the SD16. For another box of the same board, --box puts its name in the place of that one, and --also names a file with
-more parts, those of the box.
+The page is written for the SD16. For another box --box puts its name in the place of that one, and --also names a file with
+more parts, those of the box. The numbers of its sockets, {{n_...}}, come from its description (boxes/shared/lineup), and what it does not have goes (without()).
+
+--at-48: the page for a board without rates above 48 kHz (page_at_48() of boxes/shared/lineup/lineup.py).
 
 Lines are joined and their indentation goes: the page must not depend on it (no // comments in its script). <!-- --> and /* */
 comments are left out. The bytes start in the middle of the first word, as fw/web.h asks. The first words go to the file <beside>,
@@ -25,6 +27,10 @@ import struct
 import sys
 
 from deflate import gzip
+
+sys.dont_write_bytecode = True            # nothing of a build ends up in that folder
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../shared/lineup'))
+from lineup import page_at_48, page_numbers, page_without_digital, page_without_switch, read  # noqa: E402
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.txt')
 BESIDE = 896                              # PAGE_BESIDE in fw/page_rom.h
@@ -41,7 +47,7 @@ def parts(firmware):
     found, name = {}, None
     with open(firmware, encoding='utf-8') as f:
         for line in f:
-            head = re.fullmatch(r'\{\{(\w+)\}\}\n', line)
+            head = re.fullmatch(r'\{\{(?!n_)(\w+)\}\}\n', line)
             if head:
                 name = head[1]
                 if name in found:
@@ -58,6 +64,24 @@ def whole(name):
         return re.sub(r'^%([\w.]+)%\n', lambda m: whole(os.path.join(os.path.dirname(name), m[1])), f.read(), flags=re.M)
 
 
+def numbers(box):
+    """The numbers of the sockets of `box`, by the names that the page has for them."""
+    inputs, analogue, digital, _ = page_numbers(box)
+    return {'n_in': inputs, 'n_in1': inputs - 1, 'n_aes': inputs + analogue, 'n_aes1': inputs + analogue - 1, 'n_out': analogue + digital, 'n_all': inputs + analogue + digital}
+
+
+def without(text, box):
+    """`text` without what `box` does not have: an OUT switch, digital outputs."""
+    if 'NO_SWITCH' in read(box.lower()):
+        text = page_without_switch(text)
+    return text if has_digital(box) else page_without_digital(text, box)
+
+
+def has_digital(box):
+    """Whether the page of `box` counts digital outputs. That of an SD8 does: its gateware has them, and its own part passes over them."""
+    return page_numbers(box)[2] > 0
+
+
 def page(firmware, source=PAGE, box='SD16', also=None):
     """The page `source` for the firmware whose parts are in the file `firmware`, as it is sent. `also`: file with the parts of `box`."""
     own = parts(firmware)
@@ -65,15 +89,19 @@ def page(firmware, source=PAGE, box='SD16', also=None):
     if own.keys() & more.keys():
         sys.exit('%s: a part of %s is there too' % (also, firmware))
     own |= more
+    if not has_digital(box):              # what the firmware says of them; a part without a place is still a mistake
+        own = {name: '' if name.startswith('aes_') else text for name, text in own.items()}
     used = set()
 
     def part(m):
         used.add(m[1])
         return own.get(m[1], '')
-    text = re.sub(r'\{\{(\w+)\}\}', part, joined(whole(source)))
+    text = re.sub(r'\{\{(?!n_)(\w+)\}\}', part, joined(whole(source)))
     if set(own) - used:
         sys.exit('%s: no {{%s}} in the page' % (firmware, '}}, {{'.join(sorted(set(own) - used))))
-    return text.replace('SD16', box)
+    for name, n in numbers(box).items():
+        text = text.replace('{{%s}}' % name, str(n))
+    return without(text.replace('SD16', read(box.lower())['NAME']), box) if box != 'SD16' else text
 
 
 def pack(text):
@@ -88,12 +116,14 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument('--box', default='SD16')
     a.add_argument('--also')
+    a.add_argument('--at-48', action='store_true', help='the board has no rate above 48 kHz')
     for name in ('firmware', 'header', 'beside'):
         a.add_argument(name)
     a.add_argument('words', nargs='?', type=int, default=BESIDE)
     a = a.parse_args()
     beside = 4 * a.words
-    answer = pack(page(a.firmware, box=a.box, also=a.also))
+    text = page(a.firmware, box=a.box, also=a.also)
+    answer = pack(page_at_48(text) if a.at_48 else text)
     data = bytes(2) + answer
     data += bytes(-len(data) % 4)
     with open(a.beside, 'wb') as f:

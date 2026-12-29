@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 """Packs the web page of the SD16 for one firmware: the whole HTTP answer, headers included, with the page compressed.
 
-    pack_page.py [--box <name>] [--also <parts>] <firmware> <header> <beside> [<words beside>]
+    pack_page.py [--box <name>] [--also <parts>] [--at-48] <firmware> <header> <beside> [<words beside>]
 
 There is one page, for every firmware that shows it: page.txt next to this file, which names its style and its script. What only one
 firmware has is not in them. Where such a part belongs they say {{name}}, and <firmware> is the file of the firmware that is being
@@ -10,7 +10,9 @@ built, with its parts: each begins behind a line that is {{name}} and nothing el
 file. A firmware without a part gets nothing in its place, so no page carries what belongs to another firmware. A part that no
 {{name}} asks for is a mistake.
 
-The page is written for the SD16. For another box --box puts its name in the place of that one, and its numbers (BOXES), and --also names a file with more parts, those of the box.
+The page is written for the SD16. For another box --box puts its name in the place of that one, and its numbers (boxes/shared/lineup), and --also names a file with more parts, those of the box.
+
+--at-48: the page for a board without rates above 48 kHz (page_at_48() of boxes/shared/lineup/lineup.py).
 
 Lines are joined and their indentation goes: the page must not depend on it (no // comments in its script). <!-- --> and /* */
 comments are left out. The bytes start in the middle of the first word, as fw/web.h asks. The first words go to the file <beside>,
@@ -26,9 +28,8 @@ import sys
 sys.dont_write_bytecode = True            # nothing of a build ends up in that folder
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../web'))
 from deflate import gzip  # noqa: E402
-
-# The numbers that the script counts its sockets with, as the gateware of the box counts the channels: inputs, analogue outputs, digital ones. The SD8 has the gateware of the SD16. And who made the port.
-BOXES = {'SD16': (16, 8, 4, 'SD16 port: Rieger Gerg&#337;'), 'SD8': (16, 8, 4, 'SD8 port: Rieger Gerg&#337;'), 'S32': (32, 16, 0, 'S32 AoIP port contributors')}
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../../shared/lineup'))
+from lineup import page_at_48, page_numbers, page_without_switch, read  # noqa: E402
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.txt')
 BESIDE = 896                              # PAGE_BESIDE in fw/page_rom.h
@@ -70,7 +71,7 @@ def page(firmware, source=PAGE, box='SD16', also=None):
         sys.exit('%s: a part of %s is there too' % (also, firmware))
     own |= more
     placed = set(own)
-    inputs, analogue, digital, port = BOXES[box]
+    inputs, analogue, digital, port = page_numbers(box)
     own |= {'inputs': str(inputs), 'last_input': str(inputs - 1), 'digital': str(inputs + analogue), 'last_analogue': str(inputs + analogue - 1),
             'sockets': str(inputs + analogue + digital), 'port': port}
     used = set()
@@ -81,7 +82,9 @@ def page(firmware, source=PAGE, box='SD16', also=None):
     text = re.sub(r'\{\{(\w+)\}\}', part, joined(whole(source)))
     if placed - used:
         sys.exit('%s: no {{%s}} in the page' % (firmware, '}}, {{'.join(sorted(placed - used))))
-    return text.replace('SD16', box)
+    if 'NO_SWITCH' in read(box.lower()):
+        text = page_without_switch(text)
+    return text.replace('SD16', read(box.lower())['NAME'])
 
 
 def pack(text):
@@ -96,12 +99,14 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument('--box', default='SD16')
     a.add_argument('--also')
+    a.add_argument('--at-48', action='store_true', help='the board has no rate above 48 kHz')
     for name in ('firmware', 'header', 'beside'):
         a.add_argument(name)
     a.add_argument('words', nargs='?', type=int, default=BESIDE)
     a = a.parse_args()
     beside = 4 * a.words
-    answer = pack(page(a.firmware, box=a.box, also=a.also))
+    text = page(a.firmware, box=a.box, also=a.also)
+    answer = pack(page_at_48(text) if a.at_48 else text)
     data = bytes(2) + answer
     data += bytes(-len(data) % 4)
     with open(a.beside, 'wb') as f:

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # Copyright (c) 2026 S32 AoIP port contributors
 """A crash on an emulated Cortex-M3 (qemu-system-arm): crash.c with the real vectors, s32_fault.c and s32_board.c. From the writes to the pins: soft mute, relay open, then both preamp
-chains with 48 V off and the lowest step on all 32 inputs, then the note for the loader and a reset, and the count is there after it; three kinds of crash, each once.
+chains with 48 V off and the lowest step on all 32 inputs, only then the FPGA emptied, whose pins float from there on, then the note for the loader and a reset, and the count is there after it; three kinds of crash, each once.
 usage: test_fault.py <elf>"""
 import re
 import subprocess
@@ -61,10 +61,13 @@ def main():
     for i, at in enumerate(crashes):
         part = seen[at:crashes[i + 1] if i + 1 < len(crashes) else None]
         assert part[1] == (B + CLEAR, 1 << 10), 'the relay opens right behind the soft mute'
+        empty = part.index((C + CLEAR, 1 << 13))
+        assert len(chains(part[:empty])) == 2 and empty < part.index(NOTE), 'PROGRAMN goes low when the relay has had the time of both chains to open'
+        assert (C + SET, 1 << 13) not in part[empty:part.index(NOTE)], 'and stays low until the reset'
         assert chains(part)[:2] == [safe, safe], (i, chains(part)[:2])
         assert part.count(NOTE) == 1 and len(chains(part[:part.index(NOTE)])) == 2, 'the note comes when all is safe'
         assert len(chains(part)) == 6, 'started again behind it'
-    print('fault: three crashes, each time soft mute, relay, 48 V off on both chains, the note for the loader, reset, and the count kept')
+    print('fault: three crashes, each time soft mute, relay, 48 V off on both chains, the FPGA empty, the note for the loader, reset, and the count kept')
 
 
 if __name__ == '__main__':

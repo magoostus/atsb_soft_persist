@@ -15,6 +15,7 @@
 #include "hal.h"
 #include "igmp.h"
 #include "info.h"
+#include "is_time.h"
 #include "mdns.h"
 #include "mode.h"
 #include "net.h"
@@ -49,12 +50,7 @@ uint32_t page_beside(unsigned i) { (void)i; return 0; }          /* nothing lies
 void arp_answered(uint32_t ip, const uint8_t *mac) { txflow_arp(ip, mac); rx_arp(ip, mac); }
 
 /* 24 addresses for 48 peaks: AUD_PEAK_SEL chooses the half. */
-uint32_t peaks_take(unsigned ch)
-{
-    static uint8_t high;
-    if (high != (ch >= 24)) { high = ch >= 24; aud_write(AUD_PEAK_SEL, high ? S32_PEAKS_HIGH : 0); }
-    return aud_read(8 + ch % 24) & 0xffffff;
-}
+#include "peaks_wide.h"
 
 #include "port_look.h"
 
@@ -68,10 +64,11 @@ void web_hw(uint32_t w[WEB_HW])
     if (w[HW_PORTS] & 2) { look_at(SIDE_B); w[HW_CHECK_B] = s32_reg_read(R_RXCHECK); look_at(SIDE_A); }
 }
 
+static uint16_t in_level[SG_NPRE];       /* of the inputs, as last asked for: the gateware does not tell them */
 void sg_level(unsigned ch, unsigned level)
 {
     if (ch >= SG_NPRE) outputs_level(ch - SG_NPRE, level);
-    else aud_write(AUD_LEVEL, ch << 16 | level);
+    else aud_write(AUD_LEVEL, ch << 16 | (in_level[ch] = (uint16_t)level));
 }
 
 _Alignas(4) uint8_t s32_rx_frame[FRAME_MAX + 4];
@@ -147,11 +144,12 @@ static void slow_tick(uint32_t ms, uint32_t links)
         uint32_t check = s32_reg_read(R_RXCHECK), now = s32_reg_read(R_RXPHASE);
         unsigned other = rxphase_step(&phase[side], side, links >> side & 1, check, now, ms);
         if (other != now) s32_reg_write(R_RXPHASE, other);
+        if (!side && is_time(ms, active_until)) active_until = ms;       /* or in 24.86 days it would lie in the future again */
         if (!side && (check ^ heard_last) & 0xff00ffff) { heard_last = check; active_until = ms + 100; }         /* a frame has begun, or a whole one has come */
     }
     look_at(SIDE_A);
-    int identify = dev.identify_until && (int32_t)(dev.identify_until - ms) > 0;
-    s32_led_in_t in = { mode, links & 3, identify, (int32_t)(active_until - ms) > 0, side_state(SIDE_B) };
+    int identify = dev.identify_until != 0;
+    s32_led_in_t in = { mode, links & 3, identify, (int32_t)(active_until - ms) > 0, side_state(SIDE_B), side_told != 0 };
     unsigned led = s32_led_reg(&in, ms);
     s32_reg_write(R_LED, led);           /* the console shows it */
     s32_board_leds(identify ? 0x0f : s32_led_pins(led));
@@ -168,6 +166,7 @@ int main(void)
         con_puts("FPGA load failed\n");
         s32_wait_ms(1000);
     }
+    if (!s32_clocks_ready()) con_puts("FPGA registers do not answer\n");
     outputs_pause(1);
     aud_write(AUD_CTL, 0);
     pre_dirty = 1;                       /* 0 dB for inputs 1 to 16, the lowest step for 17 to 32 (SG_SAFE_FIRST), 48 V off, whatever was left */
@@ -195,7 +194,7 @@ int main(void)
         sg_gain_tick(ms);
         preamp_send();
         slow_tick(ms, links);
-        s32_clocks_verify(dev.rate, mac, ms);
+        if (s32_clocks_verify(dev.rate, mac, ms)) for (unsigned ch = 0; ch < SG_NPRE; ch++) sg_level(ch, in_level[ch]);       /* with the others, if the start was not heard */
         s32_console_poll(mode);
     }
 }

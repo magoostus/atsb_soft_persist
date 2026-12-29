@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer, QUrl
@@ -40,6 +41,7 @@ log = logging.getLogger(__name__)
 WIDTH, HEIGHT = 880, 528    # of the page in the first window, below the title
 SIZE = "window_size"        # setting: how large the user left the window
 DEVELOPER = "Rieger Gergő"
+MAKERS = ("behringer.com", "midasconsoles.com")      # where the original firmware is, each with a button on its page
 ABOUT = ("Firmware installation and monitoring for digital stageboxes.\n\nIndependent project, not affiliated with any manufacturer. "
          "For noncommercial use only, under the PolyForm Noncommercial License 1.0.0. Based on OpenStagebox. Uses Qt under the LGPL 3.0.")
 
@@ -61,6 +63,7 @@ class MainWindow(QMainWindow):
         self.s = services
         self.worker = Worker()
         self.one_click = OneClick(services, self.worker)
+        self._until_the_end = ExitStack()           # what holds from the start of a write to its end
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.setMinimumSize(720, 460)
         self.setWindowFlag(Qt.NoTitleBarBackgroundHint)     # on the Mac the title stands on the page itself, without a line
@@ -75,7 +78,7 @@ class MainWindow(QMainWindow):
         self.boxes, self.add_firmware = BoxesPage(services), AddFirmwarePage(services)
         self.manual, self.mac = GuidePage("User guide", "user-guide.md"), MacPage(services.registry.root)
         self.way_back = GuidePage("Original firmware", "original-firmware.md",
-                                  [("Open behringer.com", lambda: QDesktopServices.openUrl(QUrl("https://www.behringer.com/")))])
+                                  [(f"Open {site}", lambda site=site: QDesktopServices.openUrl(QUrl(f"https://www.{site}/"))) for site in MAKERS])
         self.updates = UpdateControl(services, self._writes)
         self.news = UpdatesPage(services, self.updates)
         for p in (self.home, self.operation, self.boxes, self.add_firmware, self.details, self.manual, self.way_back, self.news, self.mac):
@@ -179,13 +182,15 @@ class MainWindow(QMainWindow):
                           f"Includes work by\n{contributors(self.s.registry)}\n\n{notices()}")
 
     def operation_started(self) -> None:
-        """Nothing else can start, and the window cannot be left, until the operation ends."""
+        """Nothing else can start, and the window cannot be left, until the operation ends. Nor does a signal end the program."""
+        self._until_the_end.enter_context(system.unstoppable())
         for a in self._busy:
             a.setEnabled(False)
         self.home.notice.setEnabled(False)
         self.updates.write_first()
 
     def operation_ended(self) -> None:
+        self._until_the_end.close()
         for a in self._busy:
             a.setEnabled(True)
         self.home.notice.setEnabled(True)
@@ -391,10 +396,7 @@ class MainWindow(QMainWindow):
         self.worker.stop()
         event.accept()
         if self.size() != self._first_size and not (self.isMaximized() or self.isFullScreen()):
-            try:
-                self.s.state.set_setting(SIZE, [self.width(), self.height()])
-            except OSError as e:
-                log.warning("window size not kept: %s", e)
+            self.s.state.remember(SIZE, [self.width(), self.height()])
 
 
 def create_app() -> QApplication:

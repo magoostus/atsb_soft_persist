@@ -47,6 +47,11 @@ wear no headphones or in-ear monitors during tests. Loud sound damages hearing p
 **Network.** The SD16 firmware has no password: anyone on its network can change gain and switch on 48 V. Use a
 separate network.
 
+**No PoE.** The network goes through sockets made for AES50, which uses all four pairs of the cable, two of them for its
+clock. A port that puts power on the cable can damage the box or the switch, above all passive PoE, which does not ask
+first (common on MikroTik and similar equipment). Use a port without PoE, or switch PoE off for it. As far as we
+know only the Midas DL8 is made to take its power over the cable; nobody has tried that with our firmware yet.
+
 **Not for critical use.** Do not use it where a failure could hurt people or stop an event. Read what was really
 tested: "simulated" means not proven on a real box, and "proven" does not mean fit for a show.
 

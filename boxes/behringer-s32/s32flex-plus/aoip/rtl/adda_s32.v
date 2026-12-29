@@ -9,10 +9,36 @@
 //    uses a 50% duty FSYNC that rises one BCLK before channel 1 MSB, so FS is
 //    high for cells 0..127 instead of one BCLK. Data format is unchanged:
 //    8 slots of 32 bits, MSB first, 24 bits left-justified.
-//  - Xilinx IDDR2/ODDR2 are replaced by ECP5 IDDRX1F/ODDRX1F.
-//  - `mute` forces the DAC data low while it is set. The top also gates
-//    AD_nRESET/DA_nRESET and DAC data while the converters are held.
-module adda(
+//  - Xilinx IDDR2/ODDR2 are replaced by ECP5 IDDRX1F/ODDRX1F; with
+//    SPARTAN_PADS defined those of Xilinx are back (old DL32).
+//  - `mute` forces the DAC data low while it is set, from the next frame
+//    on (`off`). The top also gates AD_nRESET/DA_nRESET and DAC data while
+//    the converters are held.
+//
+// FS_CELLS: bit clocks for which FSYNC stays high. Its rising edge begins the frame, and is the same with any of them. 128 on the S32, whose converters our own program sets up; 1 as in
+// the original image, for a box whose original controller sets them up (DL32).
+// ADC_FINDS_SPEED: at 88.2 and 96 kHz `mclk`, that of the ADCs, is 128 x Fs, from which a CS5368 finds double speed by itself, as on the SD16 (adda.v there): for a box whose original
+// controller sets it up once and for all. 0 on the S32, whose program sets its divider. `mclk2` stays at 256 x Fs.
+// FS_EARLY: 1: at 88.2 and 96 kHz FSYNC changes half a cycle of the PLL sooner, as in adda.v of the SD16. The CS5368 wants it 20 ns before BCLK rises, and at 96 kHz half a bit is 20.3 ns:
+// 1 ns between two lines of the board is then too much. 0 on the S32, whose timing at 96 kHz has run on a real one as it is.
+// DAC_CARD defined: the three clocks once more for the output board, as in adda.v of the SD16.
+// ECP5_CELLS defined in a simulation: the inputs are the cells of the FPGA, with a model of them (boxes/shared/lattice/sim/ecp5_model.v). They answer one cycle of the PLL later than the
+// flip-flops that stand for them without it, so the converters have to be modelled as they are, and not one bit late.
+// SPARTAN_PADS defined: a Spartan-3A, in a simulation too (boxes/shared/xilinx/sim/spartan_model.v). Every line leaves from a flip-flop of its own pad, and the inputs answer in the same
+// cycle as those of the ECP5, so that the instant of the capture is the one that has run on a real S32.
+`ifdef SIM
+`ifndef ECP5_CELLS
+`define PLAIN_INPUTS
+`endif
+`endif
+// DAC_SINGLE defined: at 88.2 and 96 kHz the two lines of 8 channels carry zeros, for converters that only the original controller could set up for these rates. In here, because the last
+// flip-flop has to be that of the pad.
+`ifdef DAC_SINGLE
+`define OUT_OFF (mu[1] | hi)
+`else
+`define OUT_OFF mu[1]
+`endif
+module adda #(parameter FS_CELLS = 128, parameter FS_EARLY = 0, parameter ADC_FINDS_SPEED = 0)(
     input aclk,
     input dbl,
     input [7:0] cfg,
@@ -25,7 +51,11 @@ module adda(
     input seat_t, input mute,
     output reg [7:0] dac_cell = 0,
     output reg [15:0] spare_n = 0,
-    output reg [15:0] frames = 0);
+    output reg [15:0] frames = 0
+`ifdef DAC_CARD
+    , output mclk2, output bclk2, output fs2
+`endif
+    );
 
     reg [7:0] cf1 = 8'h0B, cf = 8'h0B;
     reg hi1 = 0, hi = 0;
@@ -42,7 +72,11 @@ module adda(
     // CS5368 TDM slave mode needs 20 ns FS setup before SCLK rises and
     // 20 ns FS hold after it. FS changes on the BCLK falling edge, which is
     // 20.3 ns from each BCLK rising edge at 96 kHz, so it meets both.
-    assign fs = fs_o;
+    // A slow choice between two clean flip-flops: `hi` changes only while the converters are muted.
+    reg fs_e = 0;
+`ifndef SPARTAN_PADS
+    assign fs = (FS_EARLY != 0 && hi) ? fs_e : fs_o;
+`endif
 
     reg [7:0] n = 0;
     reg mh = 0;
@@ -56,14 +90,25 @@ module adda(
     reg [2:0] st = 0;
     reg [1:0] mu = 0;
     reg pend = 0, cut = 0;
+    // The mute for one whole frame: it can begin and end anywhere, and a word cut behind its sign bit is one sample at full scale for the converter.
+    reg off = 1;
     reg [7:0] na = 0;
     wire arrive = ut[2] != ut[1];
     wire seat = arrive & pend & mu[1];
-`ifdef SIM
+`ifdef PLAIN_INPUTS
     reg di = 0, di1 = 0, di2 = 0, di3 = 0;
     reg dn = 0, dn1 = 0, dn2 = 0, dn3 = 0;
     always @(posedge aclk) begin di <= din; di1 <= din1; di2 <= din2; di3 <= din3; end
     always @(negedge aclk) begin dn <= din; dn1 <= din1; dn2 <= din2; dn3 <= din3; end
+`elsif SPARTAN_PADS
+    reg di = 0, di1 = 0, di2 = 0, di3 = 0;
+    reg dn = 0, dn1 = 0, dn2 = 0, dn3 = 0;
+    wire [3:0] rise, fall;
+    IDDR2 #(.DDR_ALIGNMENT("NONE")) i0 (.C0(aclk), .C1(~aclk), .CE(1'b1), .D(din), .R(1'b0), .S(1'b0), .Q0(rise[0]), .Q1(fall[0]));
+    IDDR2 #(.DDR_ALIGNMENT("NONE")) i1 (.C0(aclk), .C1(~aclk), .CE(1'b1), .D(din1), .R(1'b0), .S(1'b0), .Q0(rise[1]), .Q1(fall[1]));
+    IDDR2 #(.DDR_ALIGNMENT("NONE")) i2 (.C0(aclk), .C1(~aclk), .CE(1'b1), .D(din2), .R(1'b0), .S(1'b0), .Q0(rise[2]), .Q1(fall[2]));
+    IDDR2 #(.DDR_ALIGNMENT("NONE")) i3 (.C0(aclk), .C1(~aclk), .CE(1'b1), .D(din3), .R(1'b0), .S(1'b0), .Q0(rise[3]), .Q1(fall[3]));
+    always @(posedge aclk) begin {di3, di2, di1, di} <= rise; {dn3, dn2, dn1, dn} <= fall; end
 `else
     wire di, di1, di2, di3, dn, dn1, dn2, dn3;
     IDDRX1F i0 (.SCLK(aclk), .RST(1'b0), .D(din), .Q0(di), .Q1(dn));
@@ -113,22 +158,25 @@ module adda(
             n <= n + 1'b1;
             // S32 TDM: FSYNC high for the first 128 BCLK cells, low for
             // the second 128. It rises at cell 0, one BCLK before ch1 MSB.
-            fs_o <= (n + 1'b1 < 8'd128);
+            fs_o <= (n + 1'b1 < FS_CELLS[7:0]);
             if (n + 1'b1 == 8'd0) begin
+                off <= `OUT_OFF;
                 if (dac_lead) begin dout_o <= 1'b0; dout1_o <= 1'b0; dsh0 <= dpk0; dsh1 <= dpk1; end
-                else begin
-                    dout_o <= mu[1] ? 1'b0 : dpk0[255]; dout1_o <= mu[1] ? 1'b0 : dpk1[255];
+                else begin                       // the first bit leaves in the cycle that sets `off`, so it asks for itself
+                    dout_o <= `OUT_OFF ? 1'b0 : dpk0[255]; dout1_o <= `OUT_OFF ? 1'b0 : dpk1[255];
                     dsh0 <= {dpk0[254:0], 1'b0}; dsh1 <= {dpk1[254:0], 1'b0};
                 end
             end else begin
-                dout_o <= mu[1] ? 1'b0 : dsh0[255];
-                dout1_o <= mu[1] ? 1'b0 : dsh1[255];
+                dout_o <= off ? 1'b0 : dsh0[255];
+                dout1_o <= off ? 1'b0 : dsh1[255];
                 dsh0 <= {dsh0[254:0], 1'b0};
                 dsh1 <= {dsh1[254:0], 1'b0};
             end
         end
         if (seat) begin n <= {7'd64, mh ^ bc}; cut <= 1; end
     end
+
+    always @(negedge aclk) if (bc) fs_e <= n + 1'b1 < FS_CELLS[7:0];
 
     wire [4:0] rank = slot[4:0] - {4'd0, adc_lead} - 5'd1;
     reg sp = 0, fin = 0, skip = 0;
@@ -146,11 +194,35 @@ module adda(
     // MCLK = 256 x Fs at both rates: 12.288 MHz at 48 kHz, 24.576 MHz at
     // 96 kHz. PCM1690 high-speed TDM at 96 kHz needs SCKI = BCK = 256 x Fs.
     wire ml = ~bc;
+`ifdef SPARTAN_PADS
+    // The same levels at the same instants as below, each from its own pad: `fs_next` is FS for the time after the next change, ready a cycle ahead, because the falling edge of the pad
+    // leaves half a cycle only.
+    reg fs_next = 0;
+    always @(posedge aclk) fs_next <= n + 1'b1 < FS_CELLS[7:0];
+    wire fs_up = bc ? fs_next : fs_o, fs_down = FS_EARLY != 0 && hi ? fs_up : fs_o;
+    ODDR2 #(.DDR_ALIGNMENT("NONE"), .SRTYPE("SYNC")) ofs (.Q(fs), .C0(aclk), .C1(~aclk), .CE(1'b1), .D0(fs_up), .D1(fs_down), .R(1'b0), .S(1'b0));
+    (* IOB = "TRUE" *) reg mq = 0;
+`ifdef DAC_CARD
+    ODDR2 #(.DDR_ALIGNMENT("NONE"), .SRTYPE("SYNC")) ofs2 (.Q(fs2), .C0(aclk), .C1(~aclk), .CE(1'b1), .D0(fs_up), .D1(fs_down), .R(1'b0), .S(1'b0));
+    (* IOB = "TRUE" *) reg mq2 = 0;
+    (* IOB = "TRUE" *) reg bclk2_o = 0;
+    always @(posedge aclk) begin mq2 <= ml; bclk2_o <= ~bc; end
+    assign mclk2 = mq2, bclk2 = bclk2_o;
+`endif
+`else
     // MCLK stays a fabric register: the S32 has two MCLK pins (AD_MCLK,
     // DA_MCLK) on the same signal, and one ODDRX1F cannot drive two pads.
     reg mq = 0;
-    always @(posedge aclk) mq <= ml;
+`endif
+    always @(posedge aclk) mq <= ADC_FINDS_SPEED && hi ? mh : ml;
     assign mclk = mq;
+`ifdef DAC_CARD
+`ifndef SPARTAN_PADS
+    reg mq2 = 0;
+    always @(posedge aclk) mq2 <= ml;
+    assign mclk2 = mq2, bclk2 = bclk_o, fs2 = fs;
+`endif
+`endif
 
     reg [2:0] as = 0, es = 0;
     reg ready = 0;

@@ -24,7 +24,7 @@ void sg_audio_reg(unsigned n, uint32_t v) { printf("%u %08x\n", n, v); }
 int main(int argc, char **argv)
 {
     static sg_t s;
-    s.id = &sg_id_ionic;
+    s.id = &SG_IDENTITY;
     s.mode = argc > 3 ? (uint8_t)atoi(argv[3]) : SG_NORMAL;
     s.cfg_len = (uint16_t)fread(s.cfg, 1, sizeof s.cfg, stdin);
     s.token = s.running = s.cfg[4] | s.cfg[5] << 8 | s.cfg[6] << 16 | (uint32_t)s.cfg[7] << 24;

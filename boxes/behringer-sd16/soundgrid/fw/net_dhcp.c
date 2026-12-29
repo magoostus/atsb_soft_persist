@@ -64,7 +64,7 @@ static void d_send(unsigned type)
     put_halves(m + B_MAGIC, DHCP_MAGIC);
     p[0] = 53; p[1] = 1; p[2] = (uint8_t)type;
     p[3] = 55; p[4] = 2; p[5] = 1; p[6] = 3;             /* asks for netmask and router: some servers send them only then */
-    p = d_option(p + 7, 12, BOX_HOST_NAME);              /* for the list of the router */
+    p = d_option(p + 7, 12, BOX_HOST_WORD);              /* for the list of the router */
     if (d_state == D_REQUEST) { p = d_option(p, 50, d_offer); p = d_option(p, 54, d_server); }
     *p = 255;
     net_send(net.buf, 0, net.buf, L4 + 8 + B_LEN);

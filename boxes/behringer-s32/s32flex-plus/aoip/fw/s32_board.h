@@ -28,6 +28,8 @@ uint32_t s32_micros(void);
 
 /* The number of the chip, words 0 to 2, and our Ethernet address made of it (s32_mac.h). */
 uint32_t s32_board_uid_word(unsigned i);
+/* What the chip says of its memory, in KB: RAM in the high half, flash in the low one. Nobody has read it on the second kind of S32 yet. */
+uint32_t s32_board_memory(void);
 void s32_board_uid_mac(uint8_t mac[6]);
 
 /* Gain step and 48 V of all inputs (s32_preamp.h), at once. */
@@ -44,6 +46,9 @@ uint32_t s32_board_pins(unsigned port);
 void s32_board_outputs_mute(int mute);
 /* The same at once, for a crash (s32_fault.c): no wait between the two. */
 void s32_board_outputs_cut(void);
+/* For a crash too: the FPGA loses its gateware and lets go of all its pins, so no audio leaves it any more, whatever the network sends. Nobody has measured whether soft mute and relay reach the
+ * outputs of the second kind of S32. The pins float from here on, so this comes when the relay has had time to open. The next start loads the FPGA again. */
+void s32_board_fpga_empty(void);
 /* The button MUTE ALL is pressed now, PB11 is low: s32_front.h. */
 int s32_board_mute_all(void);
 /* The LEDs of the ports, a bit each: s32_led_pins() (s32_led.h). */

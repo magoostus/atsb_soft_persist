@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# The box of a build, for every Makefile that builds or tests one: include it behind BOX. It reads <box>.h beside it and refuses a box that has none.
+LINEUP := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+LINEUP_BOXES := $(sort $(patsubst $(LINEUP)/%.h,%,$(wildcard $(LINEUP)/*.h)))
+ifneq ($(words $(BOX)) $(words $(filter $(BOX),$(LINEUP_BOXES))),1 1)
+$(error BOX is one of: $(LINEUP_BOXES))
+endif
+# $(call box,INPUTS): a value of the description, nothing if the box has no such line. No value that make needs has a space in it.
+box = $(subst ",,$(shell awk '$$1 == "\#define" && $$2 == "BOX_$(1)" { print $$3 }' $(LINEUP)/$(BOX).h))
+BOX_INPUTS := $(call box,INPUTS)
+BOX_CHAIN := $(call box,CHAIN)
+BOX_STEREO_LINES := $(call box,STEREO_LINES)
+# More channels than the gateware of the SD16 has: another audio block, 32 x 16.
+BOX_WIDE := $(filter 32,$(BOX_INPUTS))
+# Its programs do not fit into the memories of the SD16, 38 KB (SoundGrid 28) and 8 KB of RAM: 48 and 16 (rtl/soc.v, rtl/cpu/prog_rom.v of the AoIP firmware).
+# Not on an FPGA with 32 block RAMs, whose board says so in BOARD_FWDEFS (old DL32): there the sources make room in another way, each where FEW_BLOCK_RAMS stands in it.
+BOX_FEW_BLOCK_RAMS := $(filter -DFEW_BLOCK_RAMS,$(BOARD_FWDEFS))
+BOX_LARGE_MEMORY := $(if $(BOX_FEW_BLOCK_RAMS),,$(BOX_WIDE))
+# AoIP: that audio block and its memories, and the files of the SD16 whose modules they replace. SoundGrid has one audio block for both sizes (WIDE_AUDIO in its rtl/audio/audio.v), and takes
+# the converter link from there and the larger program memory from the AoIP firmware.
+WIDE_RTL := $(LINEUP)/../../behringer-s32/s32flex-plus/aoip/rtl
+BOX_RTL_WITHOUT := $(if $(BOX_WIDE),audio.v adda.v $(if $(BOX_LARGE_MEMORY),input_ring.v output_ring.v))
+BOX_RTL_WITHOUT_SOUNDGRID := $(if $(BOX_WIDE),adda.v $(if $(BOX_LARGE_MEMORY),prog_rom.v))
+# The programs in C: box.h includes the description by this name.
+BOX_C := -DBOX=$(BOX)
+# Our gateware leaves out the pads of digital outputs that the box does not offer, and has the lines of stereo converters where it has some;
+# its controller finds the version that it expects.
+BOX_V := $(if $(filter 0,$(call box,DIGITAL)),-DAES_PINS_OFF) $(if $(filter-out 0,$(BOX_STEREO_LINES)),-DSTEREO_LINES=$(BOX_STEREO_LINES)) \
+         $(if $(call box,STEREO_ORDER),-DSTEREO_ORDER=$(call box,STEREO_ORDER)) $(if $(call box,BUS_VERSION),-DBUS_VERSION=$(call box,BUS_VERSION)) \
+         $(if $(BOX_WIDE),-DWIDE_AUDIO) $(if $(BOX_LARGE_MEMORY),-DLARGE_MEMORY) $(BOX_FEW_BLOCK_RAMS) $(if $(shell grep -w BOX_FAULT_MUTES $(LINEUP)/$(BOX).h),-DFAULT_MUTES) \
+         $(if $(shell grep -w BOX_NO_SWITCH $(LINEUP)/$(BOX).h),-DNO_SWITCH)
+# Sources that only a box with such lines, or with 32 inputs, has.
+# Memories of the Spartan-3A as the sources need them where they have few block RAMs (FEW_BLOCK_RAMS).
+BOX_RTL_FEW := $(if $(BOX_FEW_BLOCK_RAMS),$(addprefix $(LINEUP)/../xilinx/rtl/,byte_ram.v cpu_ram.v))
+BOX_RTL_STEREO := $(if $(filter-out 0,$(BOX_STEREO_LINES)),$(LINEUP)/../audio/stereo_out.v)
+BOX_RTL_MORE_SOUNDGRID := $(BOX_RTL_FEW) $(BOX_RTL_STEREO) $(if $(BOX_WIDE),$(WIDE_RTL)/adda_s32.v $(if $(BOX_LARGE_MEMORY),$(LINEUP)/../../behringer-sd16/aoip/rtl/cpu/prog_rom.v))
+BOX_RTL_MORE := $(BOX_RTL_FEW) $(BOX_RTL_STEREO) $(if $(BOX_WIDE),$(addprefix $(WIDE_RTL)/,audio_s32.v adda_s32.v $(if $(BOX_LARGE_MEMORY),input_ring.v output_ring.v)))
+# And for a simulation of the whole box: the converters at these lines.
+BOX_SIM_MORE := $(if $(filter-out 0,$(BOX_STEREO_LINES)),$(LINEUP)/../audio/stereo_dac_model.v)
+# The same behind the pads of a board: BOARD_FILE, the file of its module `board`, and BOARD_DEFINES, its definitions with -D in front, from the Makefile of the board. tb_top.v of either
+# firmware includes the lines of that board by this name (../bench). Without a BOARD_FILE `top` is tested alone; a box with 32 inputs has no such bench.
+BOARD_BENCH = $(if $(BOARD_FILE),-I$(LINEUP)/../bench '-DBOARD_LINES="$(basename $(notdir $(BOARD_FILE)))_lines.v"' $(foreach d,$(BOARD_DEFINES),"$(d)"),$(if \
+  $(BOX_WIDE),$(error a $(BOX) is tested on its board: make -C boxes/shared/lattice test-box BOX=$(BOX), or boxes/shared/xilinx)))
+# The SoundGrid scenes of a box as the image has it. `locked` asks for everything that a board with BOX_PREAMPS_OFF must refuse.
+LOCKED_SCENARIOS = $(if $(filter -DBOX_PREAMPS_OFF=1,$(BOARD_FWDEFS)),locked) as-built
+# The arguments of pack_page.py, and the file that they name. $(call box_page,AOIP) or SOUNDGRID
+box_page_file = $(if $(call box,PAGE_$(1)),$(LINEUP)/../../$(call box,PAGE_$(1)))
+box_page = $(if $(filter-out sd16,$(BOX)),--box $(BOX) $(if $(call box_page_file,$(1)),--also $(call box_page_file,$(1))))

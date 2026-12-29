@@ -17,6 +17,7 @@ from ..operations.firmware import DOWNGRADE, POWER, SAFE_AUDIO, is_unfinished
 from . import theme, write_lines
 from .firmware_table import FirmwareRow, FirmwareTable
 from .one_click import CONTROLLER_UPDATE, OneClick, State
+from .statement_frame import StatementFrame
 from .widgets import FitArea
 from .write_bar import WriteBar
 from .write_lines import Problem
@@ -37,8 +38,10 @@ class FirmwarePanel(QWidget):
         self._problem: Problem | None = None
         self._pressed_box = None                    # key of the box on the page when the button was pressed
         self._chosen: dict[str, str] = {}           # name of the chosen firmware, by model
-        self._picked: dict[str, str] = {}           # version the user took from the list, by name of the firmware
-        self._held: dict[str, str] = {}             # version that was shown when an update came
+        # By model and name of the firmware: two models can each have one of the same name.
+        self._picked: dict[tuple[str, str], str] = {}       # version the user took from the list
+        self._held: dict[tuple[str, str], str] = {}         # version that was shown when an update came
+        self._checks: tuple[str, ...] = ()          # the ones on the page
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -46,6 +49,10 @@ class FirmwarePanel(QWidget):
         held = QWidget()
         inner = QVBoxLayout(held)
         inner.setContentsMargins(theme.MARGIN, 0, theme.MARGIN, theme.S3)
+        inner.setSpacing(theme.S2)
+        self.checks = StatementFrame()              # after a write, above the table: there it is seen in a low window too
+        self.checks.hide()
+        inner.addWidget(self.checks)
         inner.addWidget(self.table)
         self.area = FitArea(held)
         lay.addWidget(self.area)
@@ -70,7 +77,7 @@ class FirmwarePanel(QWidget):
         row.pressed.connect(lambda: self.choose(row.choice.name))
         row.stepped.connect(lambda step: self._step(row, step))
         row.versions_opened.connect(lambda: self.click.disarm("The list of versions was opened."))
-        row.version_picked.connect(lambda version: self._pick(row.choice.name, version))
+        row.version_picked.connect(lambda version: self._pick(row.choice, version))
 
     # -- choice ----------------------------------------------------------------------------------
 
@@ -95,25 +102,25 @@ class FirmwarePanel(QWidget):
         if other.radio.isChecked():
             other.radio.setFocus()
 
-    def _pick(self, name: str, version: str) -> None:
-        self._held.pop(name, None)
-        self._picked[name] = version            # dropped at once if its package went while the list was open
+    def _pick(self, choice: Choice, version: str) -> None:
+        """`choice`: what the row of the list shows."""
+        self._held.pop((choice.device, choice.name), None)
+        self._picked[choice.device, choice.name] = version      # dropped at once if its package went while the list was open
         if self._free:
-            self._chosen[self._definition.id] = name
+            self._chosen[choice.device] = choice.name
         self.click.changed.emit()
 
     def hold_versions(self) -> None:
         """An update is about to add versions. Every line stays on the one it shows, until the user takes another one from the list or
         starts the program again. It is not a choice of the user: it accepts nothing in his name."""
         for row in self.rows:
-            if not row.isHidden() and row.choice and row.choice.version and row.choice.name not in self._picked:
-                self._held[row.choice.name] = row.choice.version
+            if not row.isHidden() and row.choice and row.choice.version and (row.choice.device, row.choice.name) not in self._picked:
+                self._held[row.choice.device, row.choice.name] = row.choice.version
 
     @staticmethod
     def _now(choice: Choice, firmwares) -> Choice | None:
         """The same firmware and version as it is on this computer now."""
-        return next((c for versions in firmwares for c in versions if (c.name, c.version) == (choice.name, choice.version)),
-                    None)
+        return next((c for versions in firmwares for c in versions if c.identity == choice.identity), None)
 
     @property
     def _retry_offered(self) -> bool:
@@ -134,9 +141,9 @@ class FirmwarePanel(QWidget):
         clicked, name = self.click.choice, versions[0].name
         if self._bound and clicked.name == name:
             return clicked
-        wanted = self._picked.get(name)
+        wanted, held = (kept.get((self._definition.id, name)) for kept in (self._picked, self._held))
         if not wanted:                              # held only as long as it fits the box
-            wanted = next((c.version for c in versions if c.version == self._held.get(name) and self._fits(c)), None)
+            wanted = next((c.version for c in versions if c.version == held and self._fits(c)), None)
         on_it = row.underMouse() or self.bar.write.underMouse() and self._chosen.get(self._definition.id) == name
         if not wanted and on_it and row.choice and row.choice.name == name:
             wanted = row.choice.version
@@ -169,7 +176,7 @@ class FirmwarePanel(QWidget):
         if self._retry_offered and not self._unchanged(firmwares):
             return self.click.withdraw_retry()
         there = {(c.name, c.version) for versions in firmwares for c in versions}
-        self._picked = {name: v for name, v in self._picked.items() if (name, v) in there}      # gone is gone
+        self._picked = {(model, name): v for (model, name), v in self._picked.items() if model != definition.id or (name, v) in there}      # gone is gone
         names = [versions[0].name for versions in firmwares]
         if self._bound or self.click.state is State.ENDED and self.click.choice.name in names and self.click.wrote:
             self._chosen[definition.id] = self.click.choice.name
@@ -191,7 +198,17 @@ class FirmwarePanel(QWidget):
                                     and not (self._retry_offered and c.name == self.click.choice.name))
             row.set_chosen(c.name == self._chosen[definition.id])
         self.table.name_rows()
+        self._show_checks()
         self._show_bar()
+
+    def _show_checks(self) -> None:
+        """What to check at the start of the stagebox, as long as the page says that the write is complete."""
+        checks = self.click.outcome.checks if self.click.state is State.ENDED else ()
+        if checks != self._checks:                  # every scan comes through here
+            self._checks = checks
+            self.checks.show_only(checks)
+            if checks:
+                self.area.verticalScrollBar().setValue(0)       # they stand above the table, which may have been scrolled down for the write
 
     def _outdated(self, c: Choice) -> bool:
         """This program must not write `c`: there is a newer one. The way back and the end of a write that broke off stay open."""
@@ -280,14 +297,19 @@ class FirmwarePanel(QWidget):
         if kind == CHECK or not choice.one_click(self.s.registry, self._definition, self.device):
             return self.review.emit(choice)
         # To take an older version from the list is the decision itself, whatever turns out to be in the stagebox.
-        picked = self._picked.get(choice.name) == choice.version
+        picked = self._picked.get((choice.device, choice.name)) == choice.version
         accepted = ACCEPTED | ({DOWNGRADE} if picked or choice.is_older(self.record) else set())
         accepted |= {CONTROLLER_UPDATE} if choice.updates_controller(self.device) else set()
         self.click.click(choice, accepted, self._box)
 
+    def _image_suffixes(self) -> list[str]:
+        """Of the connected type, else of every type of the model that can be written."""
+        revisions = (self.device.revision,) if self.device else self._definition.supported_revisions
+        return sorted({self.s.backends[r.backend].image_suffix for r in revisions})
+
     def _choose_file(self, choice: Choice) -> None:
         kinds = f"Official update ({' '.join(f'*{x}' for x in choice.wanted.files)})" if choice.wanted else \
-            f"Firmware package (*.json *{self.s.backends[(self.device.revision if self.device else self._definition).backend].image_suffix})"
+            f"Firmware package (*.json {' '.join(f'*{x}' for x in self._image_suffixes())})"
         file, _ = QFileDialog.getOpenFileName(self, f"Select {choice.wanted.title}" if choice.wanted else f"Select the file for {choice.name}", "", kinds)
         if not file:
             return

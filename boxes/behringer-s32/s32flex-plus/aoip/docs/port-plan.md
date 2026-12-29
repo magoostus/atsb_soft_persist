@@ -8,7 +8,7 @@ The port began as a copy of ATSB AoIP 0.2.0. It becomes 0.3.1 with the same sour
 
 | Part | From | In this folder |
 |---|---|---|
-| Network program: clock, discovery, requests, flows, two networks, web | `boxes/behringer-sd16/aoip/fw` and `base/sd16/fw`, compiled where they lie, with `BOX_S32` (`fw/box.h` there) | nothing |
+| Network program: clock, discovery, requests, flows, two networks, web | `boxes/behringer-sd16/aoip/fw` and `base/sd16/fw`, compiled where they lie, for `BOX=s32` (`boxes/shared/lineup/s32.h`) | nothing |
 | Web page | `boxes/behringer-sd16/aoip/base/web` and `fw/web/aoip.txt`, packed with `--box S32` | nothing |
 | Main loop: the turn of the network, when the audio opens | `net_turn.h`, `audio_open.h`, `port_look.h` of the SD16 | start-up, converters, rate change, preamps, console |
 | Registers | names and numbers in `hal.h` of the SD16 | `fw/hal.h`: the same over SPI, and what only the S32 has |

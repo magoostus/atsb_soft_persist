@@ -22,7 +22,11 @@ import subprocess
 import zlib
 
 import sd16_status
+from box import GAIN, INPUTS
 
+EIGHT = INPUTS == 8       # an SD8 or DL8: its message is half as long, zeros behind it, and the input that is set stands at its start
+PLACE = 0 if EIGHT else 16
+WIDE = INPUTS == 32   # a DL32: 32 inputs in a message, and no word for the preamps passes through the FPGA
 BCAST = b'\xff' * 6
 A, B, SAME, NOISE = 1, 2, 4, 8           # cables() of sim/two_ports.v
 CABLES = object()                        # in the list of frames: something happens to the cables
@@ -39,11 +43,16 @@ DEFINES = {
     'ports-foreign': "-DSEL_POS=0 -DTAIL_NS=3000000 -DPORTS -DPORTW=17",
     'ports-b': "-DSEL_POS=0 -DTAIL_NS=6000000 -DBOOT_NS=10500000 -DPORTS -DPORTW=17 -DCABLES=2",
 }
+if WIDE:
+    # The first pull comes 32 ms later (outlast() in scenarios.py), up to 78 ms behind the last beacon, one every 100 ms: heard counts for 131 ms then, not 65. 2 s on the unit.
+    DEFINES.update({sc: DEFINES[sc].replace('PORTW=21', 'PORTW=22') for sc in ('ports', 'ports-settle')})
 
 
 def frames(sc, pause, start, ionic):
     """The list for test_top.py. `start`: the first frames of `config-switch`, which start the audio; `ionic`: those of that scenario."""
     named = {n: (n, f, r) for n, f, r in ionic}
+    # The scenes speak of the inputs that an SD16 is asked about; on another box they are those with the same part in `ionic`.
+    named['gain channel 11'], named['48 V channel 16'] = named['gain channel %d' % (GAIN + 1)], named['48 V channel %d' % INPUTS]
 
     def cables(what, point=0):
         return ('cables', CABLES, point << 8 | what)
@@ -118,7 +127,9 @@ def always(log, sc):
     # Preamps: the word latched and the outputs, at each change.
     pre = [(int(t), int(w, 16) & 511, off) for t, w, off in log.of('pre')]
     boxes = [(int(t), int(p), w) for t, p, w in log.of('box')]
-    if sc == 'ports-safe':
+    if WIDE:
+        res.append(('no line to the preamps', len(pre) <= 1))
+    elif sc == 'ports-safe':
         res.append(('preamps locked, never a word nor an output', all(w == 0 and off == '1' for _, w, off in pre)))
     else:
         # The first word may be replaced by that of the first message before the mode is known, which releases the preamps.
@@ -203,13 +214,16 @@ def check(d, sc, fl, mac, mode, dna, bench):
     con = open(os.path.join(d, 'console.txt'), encoding='latin-1').read()
     res, boxes, changes = always(log, sc)
     timed = gaps(log, changes)
+    if WIDE:                             # the message of 32 inputs as that of 16, once what lies between is seen to be as at the start
+        res.append(('inputs 12 to 28 never touched', all(b[2][24:56] == '01' * 16 for b in boxes)))
+        boxes = [(t, p, w[:24] + w[56:]) for t, p, w in boxes]
     first = changes[0][0] if changes else 0
     res.append(('no address conflict seen', 'COLLISION' not in con or sc in ('ports-slave', 'ports-safe')))
 
     # Requests answered: by the port in use, and as the host's build of the firmware does. The clock state and the status record hold
     # moments of the simulation.
     asked = [(n, f) for n, f, r in fl if isinstance(f, bytes) and r and cookie(f) and 'synchro' not in n]
-    out = subprocess.run([bench, 'IONIC', mac.hex()], input=''.join('H 0 0 %s\n' % f.hex() for n, f, _ in fl if isinstance(f, bytes)),
+    out = subprocess.run([bench, 'STAGEGRID' if WIDE else 'IONIC', mac.hex()], input=''.join('H 0 0 %s\n' % f.hex() for n, f, _ in fl if isinstance(f, bytes)),
                          capture_output=True, text=True, check=True, env={**os.environ, 'SGTEST_DNA': '%x' % dna, 'SGTEST_MODE': str(mode)}).stdout
     host = {cookie(f): f for f in (bytes.fromhex(l[2:]) for l in out.splitlines() if l.startswith('F ')) if cookie(f)}
     got = {cookie(f): (t, p, f) for t, p, f in log.frames() if cookie(f)}
@@ -235,7 +249,7 @@ def check(d, sc, fl, mac, mode, dna, bench):
                 ('points of a frame at the pull: %s' % [x[-1] for x in timed], len({x[-1] // 500 for x in timed if x[-1] > 0}) >= 4),
                 ('nothing on B before the first pull, its beacons came back there', log.cable[0][0] < on_b[0][0]),
                 ('both cables out: "no link" told', sum(int(v, 16) >> 2 & 1 for t, v in log.of('r0f') if int(t) > log.cable[-2][0]) >= 1),
-                ('gain on B, then 48 V: %s' % [b[1:] for b in boxes], [b[1] for b in boxes] == [0, 1, used[-1]] and boxes[1][2][16:24] == '01120101' and boxes[2][2][16:] == '0112010181010101')]
+                ('gain on B, then 48 V: %s' % [b[1:] for b in boxes], [b[1] for b in boxes] == [0, 1, used[-1]] and boxes[1][2][PLACE:PLACE + 8] == '01120101' and boxes[2][2][PLACE:PLACE + 16] == '0112010181010101')]
         res += check_streams(d, log, changes, [(t, a, b, c, n) for t, _, a, b, c, _, n in timed])
         told = [l[-1] for l in con.splitlines() if l.startswith('links')]
         res.append(('each change on the console', [x for i, x in enumerate(told) if not i or x != told[i - 1]] == ['AB'[p] for p in used]))
@@ -246,7 +260,7 @@ def check(d, sc, fl, mac, mode, dna, bench):
         res += [('one change, to B, no return when A is back', used == [0, 1]),
                 ('status record: both links, port B in use', bool(record) and record[0]['state'] & 7 == 7 and 'port B in use' in sd16_status.show(record[0])),
                 ('address and web page on B: %d frames' % len(ip), len(ip) > 0),
-                ('mailbox read on B: %s' % [b[1:] for b in boxes], len(boxes) >= 2 and boxes[-1][1] == 1 and boxes[-1][2] == '01010101010101010112010181010101')]
+                ('mailbox read on B: %s' % [b[1:] for b in boxes], len(boxes) >= 2 and boxes[-1][1] == 1 and boxes[-1][2] == ('01120101810101010000000000000000' if EIGHT else '01010101010101010112010181010101'))]
     if sc == 'ports-foreign':
         sg = log.cable[-1][0]            # SoundGrid appears on B
         res += [('nothing on B while it is in another network', not [t for t, _, _ in on_b if t < sg]),
@@ -257,7 +271,7 @@ def check(d, sc, fl, mac, mode, dna, bench):
                 ('nothing sent before, nothing on A until B is pulled', not log.frames(0, before=log.cable[1][0])),
                 ('address and web page on B: %d frames' % len(ip), len(ip) > 0),
                 ('back to A when SoundGrid is heard there', log.use[-1][0] > log.cable[-1][0]),
-                ('gain read on B: %s' % [b[1:] for b in boxes], [b[1] for b in boxes] == [1, 1] and boxes[1][2][16:24] == '01120101')]
+                ('gain read on B: %s' % [b[1:] for b in boxes], [b[1] for b in boxes] == [1, 1] and boxes[1][2][PLACE:PLACE + 8] == '01120101')]
     errors = []
     for n, ok in res:
         print('  %-13s %-100s %s' % (sc, n, 'ok' if ok else 'WRONG'))

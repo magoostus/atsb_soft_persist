@@ -3,7 +3,7 @@
 Binding for everybody who writes a part. Written before the parts and kept up with them. What was tested and how is in
 [state.md](state.md); a sentence here is **Not tested** unless one of the two says otherwise. An experiment.
 
-One clock, one processor program. 44.1, 48, 88.2 and 96 kHz, 24 bit. 16 inputs are sent, 12 outputs receive; of an SD8 (`fw/box.h`) 8 and 8,
+One clock, one processor program. 44.1, 48, 88.2 and 96 kHz, 24 bit. 16 inputs are sent, 12 outputs receive; of an SD8 (`boxes/shared/lineup/sd8.h`) 8 and 8,
 which leaves the gateware as it is but for the length of the preamp chain and the balls of the digital outputs. The gateware has two Ethernet ports for two networks
 (sections 2 to 5; what was asked of it: [redundancy.md](redundancy.md)); a program that knows only port A uses it as one with a single port.
 
@@ -358,6 +358,11 @@ nothing to send: the addresses and the web (`address_tick()` for each port, on e
 segment by segment), then the other jobs in turns until one of them has sent a frame: groups, discovery, records, flows out, flows in, and the first three once more for B while it is used. `apply_clock()` then writes the clock
 results, and opens or closes the audio.
 
+A queue is looked at only on a turn that takes a frame: `waiting()` counts the frames of A in a row, and a look on the other turns too would count twice, so that the turn of B always fell on one that takes none.
+
+The milliseconds wrap after 49.7 days, and a signed difference is wrong after 24.86. A date that may lie untouched for long, because its port has no cable or there is no network, is asked for with `is_time()` (`fw/is_time.h`), which
+takes every date further ahead than the longest wait, 65 s, for one that has passed. A new date of that kind goes the same way, with a `_Static_assert` that its wait is not longer.
+
 While the unit announces itself, 20 packets after it has got an address and twice more a second apart, the processor is busy for
 60 ms each time: every turn then builds a packet of nearly 3 ms. Received frames and the clock still have their turns in between,
 but questions for senders and steps of the flows are rare then: a subscription made in that time takes some 50 ms longer. The next output that
@@ -428,7 +433,7 @@ in: the search goes over B only while we have no A. A flow asked for while A was
 
 | What | Written by | Read by |
 |---|---|---|
-| `dev` | `device_init()`; `name` by names.c; `latency_ns` by arc_set.c (1, 2, 4 or 5 ms; 1 or 2 above 48 kHz) and by a change of the rate; `next_rate`, `preferred` by info_set.c; `rate` by clock_rate(), called by main.c; `position` at the start only; `identify_until` by info.c and the web | all |
+| `dev` | `device_init()`; `name` by names.c; `latency_ns` by arc_set.c (1, 2, 4 or 5 ms; 1 or 2 above 48 kHz) and by a change of the rate; `next_rate`, `preferred` by info_set.c; `rate` by clock_rate(), called by main.c; `position` at the start only; `identify_until` by info.c and the web, set back to 0 by `net_turn()` once it has passed | all |
 | `clk` | clock.c | main.c, info.c, arc.c, web |
 | `txflow[]` | txflow.c | arc.c, web |
 | `rx_out[]`, `rx_changes` | rx.c | web; info.c (record 0x0102) |

@@ -25,7 +25,15 @@ static uint32_t rnd(uint32_t n) { seed ^= seed << 13; seed ^= seed >> 17; seed ^
 void con_putc(char c) { (void)c; }
 void sg_set_rate(uint32_t rate) { need(rate >= 44100 && rate <= 96000, "rate that does not exist"); }
 void sg_clock_trim(int32_t trim) { (void)trim; }
-void audio_hw(unsigned n, uint32_t v) { (void)v; need(n < 28, "unknown audio register"); }
+/* SAFETY: whatever comes, a receive set of the audio block (rtl/audio/audio.v, register 30) is only written while it is closed. */
+void audio_hw(unsigned n, uint32_t v)
+{
+    static unsigned set, open[2];
+    need(n < (BOX_WIDE ? 128 : 28) || n == 30, "unknown audio register");
+    if (n == 30) { set = v & 1; open[set] = 0; }
+    if ((n >= 3 && n < 8) || n == 12) need(!open[set], "open receive set written");
+    if (n == 3) open[set] = 1;
+}
 uint32_t audio_ms(void) { return ms++; }                 /* time passes while audio.c waits */
 uint32_t sg_now(void) { return now++; }
 uint32_t sg_meter(unsigned ch) { need(ch < SG_NPRE + SG_NOUT, "unknown meter"); return ch; }
@@ -48,7 +56,7 @@ static const uint8_t MACS[4][6] = { { 2, 0x53, 0x3a, 0, 0, 1 }, { 10, 0, 0, 0, 0
 static const uint8_t OPS[][2] = { { 0, 2 }, { 0, 5 }, { 0, 6 }, { 0, 8 }, { 0, 10 }, { 1, 0x10 }, { 1, 0x14 }, { 1, 0x17 }, { 1, 0x18 }, { 1, 0x1c },
     { 1, 0x1c }, { 1, 0x1e }, { 1, 0x1e }, { 1, 0x1e }, { 2, 0x11 }, { 2, 0x12 }, { 2, 0x16 }, { 2, 0x16 }, { 2, 0x20 }, { 4, 1 }, { 4, 2 }, { 9, 1 },
     { 9, 1 }, { 9, 2 }, { 9, 3 }, { 9, 4 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 16, 0x30 }, { 3, 1 }, { 2, 0x7f } };
-static const uint32_t RATE[] = { 44100, 48000, 88200, 96000, 0, 32000 }, PROP[] = { 0x45, 0x46, SG_STATUS_PROP, 0x20, 0x0a };
+static const uint32_t RATE[] = { 44100, 48000, 88200, 96000, 0, 32000 }, PROP[] = { 0x45, 0x46, SG_STATUS_PROP, 0x20, 0x0a, 59, 60 };
 
 /* Bytes of a request that is right in most places; returns its length. */
 static unsigned body(uint8_t *b, unsigned svc, unsigned op, const sg_t *s)
@@ -71,11 +79,20 @@ static unsigned body(uint8_t *b, unsigned svc, unsigned op, const sg_t *s)
     else if (svc == 2 && (op == 0x11 || op == 0x20)) { memcpy(b, MACS[rnd(3)], 6); put32(b + 8, RATE[rnd(6)]); n = n < 16 && rnd(9) ? 16 : n; }
     else if (svc == 2 && op == 0x16) {
         unsigned len = rnd(4) ? (n > 8 ? n - 8 : 0) : rnd(65536);
-        put32(b, PROP[rnd(5)]); put16(b + 4, rnd(5) ? len : 0); put16(b + 6, rnd(9));
+        put32(b, PROP[rnd(BOX_WIDE ? 7 : 5)]); put16(b + 4, rnd(5) ? len : 0); put16(b + 6, rnd(9));
         if (rnd(2)) {                                    /* a frame of the IONIC controller with a right checksum */
             unsigned sum = 0;
             for (unsigned i = 0; i < 34; i++) { b[8 + 2 * i] = i ? 2 : 3; if (!i) b[9] = (uint8_t)rnd(12); if (i < 33) sum += b[9 + 2 * i]; }
             b[75] = (uint8_t)sum; put32(b, 0x45); put16(b + 4, 68); n = 76;
+        } else if (BOX_WIDE && rnd(2)) {                 /* one of the StageGrid, of any length */
+            unsigned sum = 0, k = 3 + rnd(70);
+            static const uint8_t cmds[4] = { 1, 2, 0x8a, 8 };
+            for (unsigned i = 0; i < k; i++) {
+                b[8 + 2 * i] = i ? 2 : 3;
+                b[9 + 2 * i] = (uint8_t)(i == 1 ? cmds[rnd(4)] : i == k - 1 ? sum : rnd(rnd(9) ? 40 : 256));
+                sum += b[9 + 2 * i];
+            }
+            put32(b, 59); put16(b + 4, 2 * k); put16(b + 6, 1); n = 8 + 2 * k;
         }
     } else if (svc == 9 && op == 1) {
         put32(b, now + rnd(200) * rnd(4)); put32(b + 16, rnd(9) ? s->rate : RATE[rnd(6)]); put32(b + 28, rnd(6)); put32(b + 32, rnd(6));
@@ -90,7 +107,7 @@ int main(int argc, char **argv)
     static uint8_t f[4096];
     seed = argc > 1 ? (uint32_t)atoi(argv[1]) * 2654435761u | 1 : 1;
     unsigned count = argc > 2 ? (unsigned)atoi(argv[2]) : 100000;
-    sg_init(&s, MACS[0], &sg_id_ionic, 2 + rnd(2));
+    sg_init(&s, MACS[0], &SG_IDENTITY, 2 + rnd(2));
     now = rnd(0xffffffff); ms = 0xffff0000u;             /* across the end of the milliseconds */
     for (unsigned i = 0; i < count; i++) {
         const uint8_t *op = OPS[rnd(sizeof OPS / 2)];

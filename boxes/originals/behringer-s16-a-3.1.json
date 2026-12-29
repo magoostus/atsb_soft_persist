@@ -1,0 +1,30 @@
+{
+  "note": "SHA-256 of the payloads inside the official S16 updater, those of the Xilinx type. No manufacturer content is stored here.",
+  "name": "Original Behringer",
+  "purpose": "For X32, M32",
+  "manufacturer": "Behringer",
+  "title": "S16 Firmware 3.1",
+  "files": [
+    ".zip",
+    ".exe"
+  ],
+  "payloads": {
+    "fpga": {
+      "symbol": "_fpgabin",
+      "size": 510008
+    },
+    "controller": {
+      "symbol": "_mcubin",
+      "size": 16384
+    }
+  },
+  "releases": [
+    {
+      "version": "3.1",
+      "sha256": {
+        "fpga": "8b7072a7adcb65de46ac2820d628402395fc2f8b281ee5993e1b1eab48ef1fb5",
+        "controller": "cf1a2185aff4928c5b690c2f48bfc3abb75e476c3ec696ad20c14745d9749634"
+      }
+    }
+  ]
+}

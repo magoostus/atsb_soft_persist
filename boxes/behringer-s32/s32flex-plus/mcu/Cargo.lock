@@ -202,7 +202,6 @@ dependencies = [
 [[package]]
 name = "soundflex-protocol"
 version = "0.1.0"
-source = "git+https://github.com/soundflex-audio/soundflex.git?branch=main#893f080f1a219583fd6c85015e247a8272e1bf98"
 
 [[package]]
 name = "stable_deref_trait"

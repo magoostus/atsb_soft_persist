@@ -113,7 +113,7 @@ def test_cable_lost_at_the_first_block(services, unit, reports, modified):
     op.prepare()
     r = op.run(Job(), ALL)
     assert r.outcome is Outcome.FAILED and ("Nothing" not in r.components[0].error.modified) is modified
-    assert ("will not start normally" in r.next_steps[0]) is modified
+    assert ("Write it again before you use the stagebox" in r.next_steps[0]) is modified
     assert services.state.device(key)["status"] == ("interrupted" if modified else "confirmed")
 
 
@@ -184,6 +184,35 @@ def test_oversized_image_is_refused(services, unit, pages):
     devices = services.registry.devices
     devices[:] = [replace(d, revisions=tuple(replace(r, max_pages=pages) for r in d.revisions)) for d in devices]
     assert InstallFirmware(services).prepare().error.code == "WRONG_PACKAGE"
+
+
+def allow(services, proven, untested):
+    devices = services.registry.devices
+    devices[:] = [replace(d, revisions=tuple(replace(r, max_pages=proven, untested_pages=untested) for r in d.revisions)) for d in devices]
+
+
+def test_an_image_larger_than_the_original_says_so_before_the_write(services, unit):
+    """290 pages on a box of which only the 250 of the original are known to fit."""
+    allow(services, 250, 290)
+    op = InstallFirmware(services)
+    plan = op.prepare()
+    assert plan.ready and {a.id for a in plan.acknowledgements} == ALL | {"larger"}
+    text = next(a.text for a in plan.acknowledgements if a.id == "larger")
+    assert "Not tested on a real" in text and "may not be able to return to the original firmware" in text
+    with pytest.raises(ManagerError) as e:
+        op.run(Job(), ALL)
+    assert e.value.code == "ACKNOWLEDGEMENT_MISSING" and not unit.reports
+    assert op.run(Job(), ALL | {"larger"}).outcome is Outcome.VERIFIED
+
+
+def test_the_untested_size_has_an_end_too(services):
+    allow(services, 250, 282)
+    assert InstallFirmware(services).prepare().error.code == "WRONG_PACKAGE"
+
+
+def test_an_image_of_a_known_size_says_nothing_of_it(services):
+    allow(services, 290, 291)
+    assert {a.id for a in InstallFirmware(services).prepare().acknowledgements} == ALL
 
 
 def test_factory_restore(services, unit, factory_file):

@@ -15,11 +15,12 @@ case "$last" in *build.sh*) echo "$FALSE_RESULT" ;; esac
 S
 cat > "$W/bin/scp" <<'S'
 #!/bin/sh
-# to the computer: every argument that is a file; from it: a false image
+# to the computer: every argument that is a file; from it: a false image, 64 bytes that begin with the sync word and the
+# IDCODE of the XC3S1400A (0x02230093). By it image_size.py finds the type of the box, and so the size proven on it.
 for a; do last=$a; done
 case "$last" in
     *@*) for a; do [ -f "$a" ] && cp "$a" "$FALSE_REMOTE"/ || :; done ;;
-    *) printf '%064d' 0 > "$last"/top.bit ;;
+    *) printf '\252\231\061\302\002\043\000\223%056d' 0 > "$last"/top.bit ;;
 esac
 S
 chmod +x "$W"/bin/*
@@ -96,5 +97,26 @@ for f in "$W"/remote/*; do
         *) cmp -s "$f" "$W/with/$n" || fail "SD8: $n differs" ;;
     esac
 done
+# AoIP: the folder that its own script makes, for every box that has a board with this FPGA, and for no other.
+for b in behringer-sd16 behringer-sd8; do
+    (BOX=$b; FIRMWARE=aoip; build "BUILD_OK x") || fail "AoIP of $b refused"
+    [ -s "$W/out/$(cat "$W/remote/image_name.txt")" ] && [ "$(cut -d- -f1-3 "$W/remote/image_name.txt")" = "$b-aoip" ] || fail "AoIP of $b: name of the image"
+    cmp -s "$W/remote/soc.v" boxes/behringer-sd16/aoip/rtl/soc.v && [ -s "$W/remote/fw5.hex" ] || fail "AoIP of $b: sources"
+done
+# A box with a board of its own, either firmware: the board around the gateware, its settings before every source, the program with its locks.
+for f in aoip soundgrid; do
+    (BOX=midas-dl16; FIRMWARE=$f; build "BUILD_OK x") || fail "$f of the DL16 refused"
+    grep -q "^midas-dl16-a-$f" "$W/remote/image_name.txt" && grep -q "^module board(" "$W/remote/board.v" && grep -qx "\`define MAIL_LOCKED" "$W/remote/top.v" \
+        && grep -q '^NET "serial_card_a" *LOC = C6 ' "$W/remote/top.ucf" || fail "$f of the DL16: its board"
+done
+# Two boxes with the board of another one: the program and the name of the image are their own.
+for b in s16:s16 s32:s32a; do
+    (BOX=behringer-${b%:*}; FIRMWARE=soundgrid; build "BUILD_OK x") || fail "SoundGrid of the old ${b%:*} refused"
+    [ "$(cat "$W/remote/image_name.txt")" = "behringer-${b%:*}-a-soundgrid.bit" ] && grep -aq "(${b#*:}-soundgrid " "$W/out/fw/fw.bin" || fail "SoundGrid of the old ${b%:*}: its name"
+done
+(FIRMWARE=aoip; build "BUILD_FAILED x") && fail "a failed AoIP build is accepted"
+(FIRMWARE=aoip; build "BUILD_OK x" no-preamps) && fail "an option that AoIP does not have"
+(BOX=midas-dl8; FIRMWARE=aoip; build "BUILD_OK x") && fail "a box without a board"
+(BOX=midas-dl9; FIRMWARE=aoip; build "BUILD_OK x") && fail "a box that does not exist"
 sh $T/ise/test_check_reports.sh || fail "gates of the SD16"
 echo OK

@@ -41,10 +41,11 @@ Needs 64-bit Python 3.11 or newer, on the build machine only. The first run down
 test fails, or if the finished program does not pass its own self-test when copied alone to an empty folder.
 
 **macOS**: `make flasher IMAGES=<folder>` at the root; without `IMAGES` the program contains no image. Result: `dist/ATSB-Flasher-macos.zip` (the `.app`), for the architecture of the
-Python. An Intel version comes from Apple silicon too, with Rosetta and an x86_64 Python (`uv python install cpython-3.12-macos-x86_64-none`) as `PYTHON` and in an own checkout; rename its zip. For a release, set `ATSB_SIGN_IDENTITY` (a Developer ID Application certificate) and `ATSB_NOTARY_PROFILE` (a profile of
+Python. An Intel version comes from Apple silicon too, with Rosetta and an x86_64 Python, in an own checkout: [the steps](../docs/releasing.md#atsb-flasher). For a release, set `ATSB_SIGN_IDENTITY` (a Developer ID Application certificate) and `ATSB_NOTARY_PROFILE` (a profile of
 `xcrun notarytool store-credentials`), both in the login keychain of the build Mac. The releases from 0.12.0 on are made without them: macOS then opens the program on another Mac only after its
 user allows it. Take a Python from python.org or `uv` for it: that of Homebrew is made for the macOS of the build Mac only, and an older one may not start
-the program.
+the program. The build refuses a Python that is made for a newer macOS than the program promises (`scripts/check_build_python.py`). Beside the zip it writes `release-manifest.json`, which says
+which images and which version of ATSB VSC are inside, and `SHA256SUMS`. With an Intel Python the names are `ATSB-Flasher-macos-intel.zip` and `release-manifest-intel.json`.
 
 **Windows** 10 or 11 x64, not tried under this name yet:
 
@@ -73,7 +74,7 @@ QT_SCALE_FACTOR=2 ATSB_SHOTS=../docs/images .venv/bin/python -m pytest -q tests/
 | Folder of `src/atsb` | Role |
 |---|---|
 | `devices/` | box definitions (`boxes/<box>/box.json`): `schema.py` checks them, `base.py` identifies a connected box; `front.py`: the drawing of its front (`front.json`) |
-| `flashing/` | `base.py`: the interface of a USB protocol; `backends/`: the protocols, listed in `BACKENDS`: `sdx_hid.py` (SD8, SD16) and `s32_hid.py` over their common `hid_blocks.py`, `s32_image.py` the [image file of the S32](../boxes/behringer-s32/docs/usb-image.md); `factory.py`: reader of the official updates |
+| `flashing/` | `base.py`: the interface of a USB protocol; `backends/`: the protocols, listed in `BACKENDS`: `sdx_hid.py` (every box with the Xilinx FPGA), `lattice_hid.py` (every box with the Lattice FPGA but the S32) and `s32_hid.py` (that S32), over their common `hid_blocks.py`; `sdx_protocol.py`: the blocks, their order and check sum, without USB; `lattice_bitstream.py`: what a Lattice image says of itself; `s32_image.py` the [image file of the S32](../boxes/behringer-s32/docs/usb-image.md); `factory.py`: reader of the official updates |
 | `packages/` | `manifest.py`: schema; `package.py`: files and SHA-256; `registry.py`: choice, compatibility, and what is proven; `levels.py`: the words; `local.py`: packages added on this computer |
 | `operations/` | install and restore: `prepare()` changes nothing, `run()` executes. `choices.py`: the firmwares of a box; `package_maker.py`: takes a file into the local packages |
 | `core/`, `platform/`, `diagnostics/` | errors, state, paths, logs, report; `platform/networks.py`: the networks of this computer; `core/terms.py`: the liability text, read from `DISCLAIMER.md` |
@@ -84,7 +85,8 @@ QT_SCALE_FACTOR=2 ATSB_SHOTS=../docs/images .venv/bin/python -m pytest -q tests/
 **An image only reaches the model it was made for.** The SD8 and the SD16 have the same USB identifiers and the same
 FPGA: only the product string and the `device` of the manifest tell them apart. Every `Image` carries its (device,
 revision) pairs, which the operations and the backend compare with the connected unit, and the registry refuses one
-file pinned for two models. Right before a write, the SHA-256 of what will be sent is looked up once more, whatever the manifest
+file pinned for two models. A Lattice image of ours or of a maker also names its box in its head, and the backend compares it; a Xilinx image does not. An original firmware is never a package, also not with something behind it, and an image of ours
+that was withdrawn (`packages/withdrawn.py`) is refused (`Registry.unwanted`, asked for every package that comes in and before every write). Right before a write, the SHA-256 of what will be sent is looked up once more, whatever the manifest
 says of it. `tests/test_firmware_targets.py` checks this in both directions.
 
 Simulated hardware exists only in `tests/simulated.py`. The application has no simulation mode.
@@ -114,6 +116,7 @@ files out from a host of its own. The live side talks to the stageboxes in the l
 | `home.py` | which box is on the first page; the front, and below it the firmware side or the live side |
 | `firmware_panel.py`, `firmware_table.py`, `firmware_info.py` | which firmware and version is chosen and what the button does; the rows; their (i) |
 | `write_bar.py`, `write_lines.py` | the line and the button at the bottom; its words in every state |
+| `statement_frame.py` | the sentences that must be read: what a write asks for, and what to check after it |
 | `one_click.py`, `write_button.py` | when a click writes; the button that can write, and what keeps a key from pressing it |
 | `operation.py` | checks, progress and result of a firmware that is not proven |
 | `front_view.py`, `front_painter.py`, `socket_painter.py` | the front of a box from its data, with the levels on the live side; how each part of it looks |
@@ -125,7 +128,7 @@ files out from a host of its own. The live side talks to the stageboxes in the l
 | `info_button.py`, `menu_button.py`, `switch.py`, `widgets.py`, `focus_ring.py`, `motion.py`, `theme.py` | shared controls; short movements; the ring around the control that has the keyboard; colours and sizes, light and dark after the system |
 
 **One line.** In each state the first page has one line of visible text and one button. What is not needed at every look is behind an (i),
-with two exceptions that always stand there: “Disconnect all XLRs, keep USB connected” beside every button that writes, and “Do not switch off” during a write. What the click
+with three exceptions that always stand there: “Disconnect all XLRs, keep USB connected” beside every button that writes, “Do not switch off” during a write, and after it what to check at the start of the box (`startup_checks` in `box.json`), such as 48 V. What the click
 accepts and a known fault of the version (`fault` in its manifest) stand there too. The important word comes first, because the end of the line
 gives way in a narrow window.
 
@@ -143,7 +146,7 @@ chosen one.
 
 **One click writes only what is proven** on the connected model, revision and controller version. `Registry.proven` decides it
 by the SHA-256 of what is sent, and only a manifest in `boxes/` or one of a signed [update list](../docs/updates.md) counts. Any other firmware has the button **Check …**, which
-opens the checks page. So has a proven one on a revision without `original.after_atsb` in `box.json`: nobody has put the original back there after a firmware of ours, and the page says so (`Choice.one_click`). It says what to watch out for, and one press on its button confirms all of it; the button works after a second, so that a double click cannot write. The command line lists
+opens the checks page. So has a proven one on a revision without `original.after_atsb` in `box.json`: nobody has put the original back there after a firmware of ours, and the page says so (`Choice.one_click`). It says what to watch out for, with the `note` of the manifest, and one press on its button confirms all of it; the button works after a second, so that a double click cannot write. The command line lists
 the same statements, and `--yes` does not accept them. The operation asks for them itself, so no
 page can leave them out (`tests/test_levels.py`).
 
@@ -165,6 +168,10 @@ page can leave them out (`tests/test_levels.py`).
 - A waiting click also ends when its package changes or a list of versions is opened.
 - "Last written from this computer" in the (i) comes from the local record only: what another program wrote is not in it. It is empty from the start of a
   write to its end.
+
+**Nothing but the stagebox ends a write that has begun**, because a box with a part of a firmware does not start. From the first critical step on, `Job.step` only logs a listener
+that fails, `Job.cancel` is refused, and `system.unstoppable` ignores the signals that end a program, for the command line and the window (`tests/test_write_goes_on.py`). A record that cannot be
+kept stops a write before its first block and never after it (`tests/test_record_not_kept.py`).
 
 Some files stay on the computer of the user, in its data folder, and are checked again at every use. They must never
 enter the repository, a test, a build or a release: an official update belongs to its manufacturer, and a local package can be a

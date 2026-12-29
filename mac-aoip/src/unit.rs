@@ -76,6 +76,10 @@ pub struct Unit {
     pub(crate) device: Device,
     /// Off: we are not on the network at all, and everything stays as it is set.
     pub(crate) on: bool,
+    /// On the network also while nobody holds us.
+    pub(crate) background: bool,
+    /// Somebody holds us: the app is open, or we run at a terminal.
+    held: bool,
     pub(crate) sides: [Side; 2],
     arc: UdpSocket,
     cmc: UdpSocket,
@@ -125,6 +129,8 @@ impl Unit {
         let own = |port: u16| net::listener(port + ports_moved).map_err(|e| io::Error::new(e.kind(), format!("port {}: {e}", port + ports_moved)));
         Ok(Unit {
             on: set.on,
+            background: set.background,
+            held: true,
             sides: set.networks.clone().map(|name| Side { name, ..Side::default() }),
             arc: own(ports::ARC)?,
             cmc: own(ports::CMC)?,
@@ -182,13 +188,40 @@ impl Unit {
         });
     }
 
+    /// Whether we are to be on the network now.
+    fn is_active(&self) -> bool { self.on && (self.background || self.held) }
+
+    /// Whether there is a network that we are on.
+    fn is_there(&self) -> bool { self.sides.iter().any(|s| s.now.is_some()) }
+
+    /// Makes a change that may take us onto the network or off it, and does what belongs to that.
+    fn switch(&mut self, change: impl FnOnce(&mut Unit)) {
+        let was = self.is_active();
+        change(self);
+        if self.is_active() == was { return; }
+        if was { self.leave(); } else {
+            self.forget_time();
+            self.listening.restart();
+        }
+        self.looked = i64::MIN / 2;
+    }
+
+    /// We come onto a network whose time we do not know, and say nothing of our sound until we do.
+    fn forget_time(&mut self) {
+        self.time.begin_anew();
+        self.device.sounds = false;
+    }
+
+    /// Whether somebody holds us. Without that we are on the network only if `background` is set.
+    pub fn hold(&mut self, held: bool) { self.switch(|u| u.held = held); }
+
     /// Whether we lead the clock, and what the thread that does it has to know.
     fn lead(&mut self, now: i64) {
         // What is set stays, for the day that a better adapter is on network A.
         self.time.lead = if self.sides[0].usb { Lead::Never } else { self.lead };
-        self.time.turn(now);
+        self.time.turn(now, self.is_there());
         self.pulse.order(pulse::Orders {
-            map: self.time.given().filter(|_| self.on),
+            map: self.time.given().filter(|_| self.is_active()),
             mac: self.device.mac[0],
             preferred: self.time.lead == Lead::Prefer,
             sockets: [0, 1].map(|i| self.sides[i].clock.clone()),
@@ -251,7 +284,7 @@ impl Unit {
     pub fn settings(&self) -> Settings {
         let p = &self.play[0];
         Settings {
-            name: self.device.name.clone(), mac: self.device.interface(), on: self.on, rate: self.device.rate, channels_out: self.device.channels_out, channels_in: self.device.channels_in, transmits: self.device.transmits, receives: self.device.receives, latency_ns: self.device.latency_ns, lead: self.lead, remote_address: self.remote_address,
+            name: self.device.name.clone(), mac: self.device.interface(), on: self.on, background: self.background, rate: self.device.rate, channels_out: self.device.channels_out, channels_in: self.device.channels_in, transmits: self.device.transmits, receives: self.device.receives, latency_ns: self.device.latency_ns, lead: self.lead, remote_address: self.remote_address,
             networks: [0, 1].map(|i| self.sides[i].name.clone()), sources: self.play.map(|p| p.source()), tone: (p.kind, p.hz, p.dbfs),
             multicast: self.device.groups.iter().map(|g| (g.id, g.channels.clone())).collect(),
         }
@@ -266,9 +299,12 @@ impl Unit {
             Order::Latency(ns) if !control::LATENCIES.contains(&ns) => return Err("The latency can be 1, 2, 5 or 10 ms.".into()),
             Order::Networks([a, b]) if !a.is_empty() && a == b => return Err("Network A and network B need an interface each.".into()),
             Order::Tone { hz: Some(v), .. } | Order::Tone { dbfs: Some(v), .. } if !v.is_finite() => return Err("The tone needs numbers.".into()),
-            Order::On(on) if on != self.on => {
-                if !on { self.leave(); }
-                (self.on, self.looked) = (on, i64::MIN / 2);
+            Order::On(on) => {
+                self.switch(|u| u.on = on);
+                return Ok(());
+            }
+            Order::Background(yes) => {
+                self.switch(|u| u.background = yes);
                 return Ok(());
             }
             // Whoever sits at this Mac may choose, but only among what can be an audio network. A test runs on loopback.
@@ -278,9 +314,10 @@ impl Unit {
             Order::Networks(names) if [0, 1].map(|i| &self.sides[i].name) != [0, 1].map(|i| &names[i]) => {
                 self.leave();
                 // Another network has another time and other receivers: all begins anew.
-                (self.time, self.device.two_networks, self.device.sounds, self.looked) = (Time::new(self.device.mac[0], self.time.lead), false, false, i64::MIN / 2);
+                self.forget_time();
+                (self.device.two_networks, self.looked) = (false, i64::MIN / 2);
                 self.sides = names.map(|name| Side { name, ..Side::default() });
-                self.listening.restart();
+                self.listening.change_networks();
                 return Ok(());
             }
             Order::Play(outputs, source) => {
@@ -432,9 +469,9 @@ impl Unit {
         self.listening.refresh(self.device.rate);
         // Somebody has chosen another rate for the loopback device. If it is gone it is looked for again every time.
         if let Some(name) = self.capture.as_ref().filter(|c| c.is_stale()).map(|c| c.name.clone()) { if let Ok(c) = Capture::start(&name) { self.capture = Some(c); self.read(); } }
-        let mut changed = false;
+        let (mut changed, active, was_there) = (false, self.is_active(), self.is_there());
         for (i, s) in self.sides.iter_mut().enumerate() {
-            let is = if s.name.is_empty() || !self.on { None } else { net::interface(&s.name).filter(|n| n.ip.is_some()) };
+            let is = if s.name.is_empty() || !active { None } else { net::interface(&s.name).filter(|n| n.ip.is_some()) };
             if is == s.now { continue; }
             changed = true;
             s.now = is;
@@ -449,6 +486,7 @@ impl Unit {
                 if i == 1 { self.device.two_networks = true; }
             }
         }
+        if !was_there && self.is_there() { self.listening.search(now); }
         if !changed && self.groups.is_some() { return; }
         // That there are two networks is in the records of both.
         for s in &mut self.sides { if s.now.is_some() { s.announce = 3; } }
@@ -612,4 +650,76 @@ mod tests {
 
     #[test]
     fn a_peak_is_told_in_half_db() { assert_eq!([0.0, 1.0, 0.5, 0.01, 1e-7].map(half_db), [records::NO_PEAK, 0, 12, 80, 252]); }
+
+    /// The unit's looks and turns in every tenth of the seconds from `from` to `to`, in no time.
+    fn run(u: &mut Unit, start: i64, from: i64, to: i64) {
+        for k in from * 10..to * 10 {
+            let now = start + k * S / 10;
+            u.look(now);
+            u.lead(now);
+            u.receive(now);
+        }
+    }
+
+    /// On loopback, with moved ports; an interface that is not there stands for a cable that is out.
+    #[test]
+    fn comes_onto_a_network_as_one_who_knows_nothing_of_it() {
+        const MOVED: u16 = 23000;
+        let heard = net::group(discovery::GROUP.into(), discovery::PORT + MOVED, &[net::interface("lo0").unwrap().index]).unwrap();
+        let question = || (0..200).any(|_| net::receive(&heard, &mut [0; 2048]).is_some() || { std::thread::sleep(std::time::Duration::from_millis(5)); false });
+        let mut u = Unit::new(&Settings { networks: ["nothing9".into(), String::new()], lead: Lead::Auto, ..Settings::default() }, MOVED, None).unwrap();
+        u.order(Order::Subscribe(vec![(0, Some(("01".into(), "Desk".into())))])).unwrap();
+        let t = net::now() + S;
+        run(&mut u, t, 0, 20);
+        assert!(!u.time.leads(), "nobody can be heard");
+        u.sides[0].name = "lo0".into();
+        run(&mut u, t, 20, 21);
+        assert!(question(), "the search begins at once, not when its pause is over");
+        assert!(!u.time.leads());
+        run(&mut u, t, 21, 40);
+        assert!(u.time.leads(), "nobody else does");
+        // The app is closed for a while and opened again: another may lead now, with another time.
+        let ours = u.time.given().unwrap();
+        u.device.sounds = true;
+        u.hold(false);
+        run(&mut u, t, 40, 60);
+        u.hold(true);
+        run(&mut u, t, 60, 61);
+        assert!(!u.time.leads() && u.time.given().is_none() && !u.device.sounds);
+        run(&mut u, t, 61, 70);
+        assert_eq!(u.time.given(), Some(ours), "nobody else leads: no step for those who follow us");
+    }
+
+    #[test]
+    fn what_played_is_searched_for_anew_when_it_comes_on() {
+        let mut u = Unit::new(&Settings { networks: ["lo0".into(), String::new()], ..Settings::default() }, 23250, None).unwrap();
+        u.order(Order::Subscribe(vec![(0, Some(("01".into(), "Desk".into())))])).unwrap();
+        u.sides[0].now = net::interface("lo0");
+        let desk = Device { sounds: true, ..Device::new("Desk", [0; 6], u.device.rate).unwrap() };
+        for d in discovery::everything(&desk, [127, 0, 0, 1]) {
+            let about = about(&u.device, &u.sides, &u.time, &u.card, net::now());
+            u.listening.hear(&d, [127, 0, 0, 1].into(), 0, &about);
+        }
+        let why = |u: &Unit| u.listening.views()[0].as_ref().unwrap().why;
+        assert_eq!(why(&u), crate::inputs::why::IN_PROGRESS, "found");
+        u.hold(false);
+        u.hold(true);
+        assert_eq!(why(&u), crate::inputs::why::NOT_FOUND, "the flow from before is not waited for");
+    }
+
+    #[test]
+    fn a_network_that_is_given_up_takes_its_address_with_it() {
+        let lo = net::interface("lo0").unwrap();
+        let mut u = Unit::new(&Settings { networks: ["lo0".into(), "nothing9".into()], ..Settings::default() }, 23200, None).unwrap();
+        let t = net::now();
+        // Loopback cannot be both networks, so B has an address that we only say it has.
+        u.sides[0].now = Some(lo);
+        u.sides[1].now = Some(Interface { ip: Some([10, 1, 0, 5].into()), ..lo });
+        u.receive(t);
+        assert_eq!(u.listening.own(), [Some([127, 0, 0, 1].into()), Some([10, 1, 0, 5].into())]);
+        u.order(Order::Networks(["lo0".into(), String::new()])).unwrap();
+        u.sides[0].now = Some(lo);
+        u.receive(t + S);
+        assert_eq!(u.listening.own(), [Some([127, 0, 0, 1].into()), None]);
+    }
 }

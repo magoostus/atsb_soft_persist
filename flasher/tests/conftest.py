@@ -42,6 +42,15 @@ def pin_placeholder(manifest: Path, d: dict, pattern: bytes) -> None:
                               "payload_sha256": sha256_bytes(sdx_protocol.strip_bit_header(bit.read_bytes()))})
 
 
+def refused(box: dict, revision: str) -> dict:
+    """The definition with a type that the program knows and does not write: the tests of that need one, whatever the repository supports by now."""
+    r = next(r for r in box["revisions"] if r["id"] == revision)
+    r["supported"] = False
+    for key in ("original", "backend"):
+        r.pop(key, None)
+    return box
+
+
 def write_index(res: Path) -> None:
     write_json(res / INDEX, {"files": {k: v for k, v in tree_hashes(res).items() if k != INDEX}})
 
@@ -68,7 +77,8 @@ def resources(tmp_path_factory):
                  f"boxes/originals/{UPDATE}.json", SD8_MANIFEST):
         (res / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT.parent / name, res / name)
-    box = json.loads((res / "boxes/behringer-sd8/box.json").read_text("utf-8"))
+    write_json(res / "boxes/behringer-sd16/box.json", refused(json.loads((res / "boxes/behringer-sd16/box.json").read_text("utf-8")), "B"))
+    box = refused(json.loads((res / "boxes/behringer-sd8/box.json").read_text("utf-8")), "B")
     box["revisions"][0]["original"]["after_atsb"] = True        # nothing to warn of. Without it: test_levels.py
     write_json(res / "boxes/behringer-sd8/box.json", box)
     template = json.loads((ROOT.parent / "docs/box-template/box.json").read_text("utf-8"))
@@ -121,8 +131,8 @@ def services(make_services):
 
 @pytest.fixture
 def factory_file(tmp_path, services):
-    """Fake official updater, and the services told to accept its (fake) hashes."""
-    fpga = (HEADER + bytes(range(256)) * 2000)[:510716]
+    """Fake official updater, and the services told to accept its (fake) hashes. Its FPGA image is not the beginning of a placeholder of ours."""
+    fpga = (HEADER + b"original" + bytes(range(256)) * 2000)[:510716]
     controller = bytes(i * 7 & 0xFF for i in range(sdx_protocol.CONTROLLER_SIZE))
     services.registry.originals[UPDATE].releases[0]["sha256"] = {"fpga": sha256_bytes(fpga),
                                                                  "controller": sha256_bytes(controller)}

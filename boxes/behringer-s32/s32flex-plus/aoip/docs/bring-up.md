@@ -215,6 +215,9 @@ aoip2 clkctl=0001 pre=0000 status=003f0000 st=0000418c pll=a3640add rate=0000001
   the next step is a controlled console write/read test to find why the
   board startup writes differ.
 
+Explained on 2026-12-29: the writes came before the reset of the registers was over, and the SPI front end, which has no reset, then stayed one step ahead of them. `make sim-bridge` shows these values with the gateware of
+that time. Repaired in 0.3.3, in the gateware and in the program; the reason was found by Eq-Libre.
+
 ### 3.3 Executed later flashes and Port A network check (2026-12-25)
 
 Pair on the box before the 32/16 flash (section 3.5):

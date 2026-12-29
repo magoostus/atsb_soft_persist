@@ -13,6 +13,8 @@ func sent(_ order: Order) throws -> NSDictionary {
 
 @Test func ordersAreThoseOfTheContract() throws {
     #expect(try sent(.on(false)) == ["on": false])
+    #expect(try sent(.hold) == ["hold": true])
+    #expect(try sent(.background(true)) == ["background": true])
     #expect(try sent(.name("STAGE-1")) == ["name": "STAGE-1"])
     #expect(try sent(.rate(48000)) == ["rate": 48000])
     #expect(try sent(.channels(out: 8, in: 32)) == ["channels_out": 8, "channels_in": 32])

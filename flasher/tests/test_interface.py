@@ -8,12 +8,14 @@ import pytest
 
 from window_driver import open_window  # noqa: F401 - first: chooses the Qt platform; also a fixture
 from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QDesktopServices  # noqa: E402
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox  # noqa: E402
 
 from firmware_files import make  # noqa: E402
 from atsb import selftest  # noqa: E402
 from atsb.flashing.backends import sdx_hid  # noqa: E402
 from atsb.operations.base import Event  # noqa: E402
+from atsb.operations.firmware import InstallFirmware  # noqa: E402
 from atsb.ui import operation  # noqa: E402
 from simulated import SimulatedStagebox  # noqa: E402
 
@@ -37,6 +39,7 @@ def test_installation(gui, box):
     gui.check(NAME)
     assert "ATSB for SoundGrid 1.2.0 (local)" in gui.text() and "Note of ATSB for SoundGrid" in gui.behind()
     assert "Not proven on this stagebox" in gui.text() and "Unplug all XLRs, keep USB" in gui.text()
+    assert "Note of ATSB for SoundGrid" in gui.text(), "what its maker wants to be read before the write"
     for words in ("Unplug all XLRs.", "Keep power and USB connected.", "This firmware is not proven on a Behringer SD16"):
         assert words in gui.text(), "all of it stands there before the button works"
     gui.read_all()
@@ -48,9 +51,12 @@ def test_installation(gui, box):
     assert box.restarted
     assert set(states) == {(False, False, False, "Do not switch off")}, "no way out while programming"
     assert all(a.isEnabled() for a in gui.w._busy), "menus are available again after the operation"
-    assert "1.2.0 written" in gui.text() and "Connect AES50 port A" in gui.behind()
+    checks = gui.w.s.device().definition.startup_checks
+    assert "1.2.0 written" in gui.text() and any("48 V" in x for x in checks)
+    assert all(x in gui.text() for x in checks), "visible words, not only behind an (i)"
+    gui.shot("after-test-write")
     gui.click("Yes")
-    assert "Recorded: the stagebox starts normally." in gui.text()
+    assert "Recorded: the stagebox starts normally." in gui.text() and all(x in gui.text() for x in checks), "still to be done"
     assert gui.w.s.state.device(box.info["serial_number"])["status"] == "confirmed"
     gui.click("Done")
     assert "Last written from this computer: 1.2.0" in gui.behind()
@@ -98,7 +104,7 @@ def test_failure_page(gui, box):
     gui.check(NAME)
     gui.read_all()
     gui.start()
-    assert "Incomplete: 1.2.0" in gui.seen() and "partly written" in gui.behind() and "always remains available" in gui.behind()
+    assert "Incomplete: 1.2.0" in gui.seen() and "partly written" in gui.behind() and "Write it again before you use the stagebox" in gui.behind()
     assert "written" not in gui.seen()
     gui.click("Check again")
     assert "No stagebox detected" in gui.text() and gui.op.choice.version == "1.2.0"
@@ -106,6 +112,14 @@ def test_failure_page(gui, box):
     gui.op._recheck()
     gui.idle()
     assert len(gui.op.acks) == 3 and "Unplug all XLRs." in gui.text(), "every statement again"
+
+
+def test_an_incomplete_write_names_no_checks_of_the_start(gui, box):
+    box.unplug_after = 2000
+    gui.check(NAME)
+    gui.read_all()
+    gui.start()
+    assert "Incomplete: 1.2.0" in gui.seen() and "48 V" not in gui.text(), "nothing to start yet"
 
 
 def test_a_double_click_does_not_write(gui, box, monkeypatch):
@@ -150,10 +164,16 @@ def test_the_controller_update_is_said_before_and_after(gui, services, factory_f
     assert old.controller and gui.seen().startswith("3.1 and controller 03.00 written")
 
 
-def test_documentation_is_embedded(gui):
+def test_documentation_is_embedded(gui, monkeypatch):
     gui.w.action("Original firmware").trigger()
     assert "Going back" not in gui.w.way_back.text.toPlainText(), "the title stands on the page already"
     assert all(x in gui.w.way_back.text.toPlainText() for x in ("Behringer_SD8_SD16_Firmware_3_1.zip", "Rev B", "unplug all XLRs"))
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    gui.shot("original-firmware")
+    gui.click("Open behringer.com")
+    gui.click("Open midasconsoles.com")
+    assert opened == ["https://www.behringer.com/", "https://www.midasconsoles.com/"], "the maker of every box in the list"
     gui.click("Back")
     gui.w.action("User guide").trigger()
     gui.idle()
@@ -225,3 +245,23 @@ def test_self_test_of_the_packaged_program(monkeypatch, usb, resources, tmp_path
         dialog.close()
     assert "1 stagebox(es)" in json.loads(out.read_text("utf-8"))["checks"]["usb"]
     assert len(list((tmp_path / "shots").iterdir())) == 5 and not usb.devices[0].reports
+
+
+def test_checks_that_break_are_said(gui, monkeypatch):
+    def broken(self, plan):
+        raise RuntimeError("anything unexpected")
+    monkeypatch.setattr(InstallFirmware, "_prepare", broken)
+    gui.check(NAME)
+    assert "Unexpected software fault" in gui.seen() and not gui.op.go.isEnabled()
+
+
+def test_an_answer_that_cannot_be_recorded(gui, monkeypatch):
+    gui.check(NAME)
+    gui.read_all()
+    gui.start()
+
+    def full(*_, **__):
+        raise OSError("full")
+    monkeypatch.setattr(gui.w.s.state, "set_device", full)
+    gui.click("No")
+    assert "Not recorded" in gui.text() and "It does not start" in gui.text()

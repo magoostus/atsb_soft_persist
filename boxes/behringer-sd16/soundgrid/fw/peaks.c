@@ -6,21 +6,21 @@
 #define PEAK 0xffffffu                    /* a peak has 24 bits */
 static uint32_t pk_host[SG_NPRE + SG_NOUT];      /* bits 31:24: what peaks_db() gives, there because the RAM is short */
 static uint16_t pk_web[SG_NPRE + SG_NOUT];
-static uint32_t pk_clipped;
+static peaks_t pk_clipped;
 static uint16_t pk_taken;                /* when the values for the web were taken, low half of the ms */
 static uint8_t pk_fresh;
 
 void peaks_look(unsigned ch)
 {
     uint32_t v = peaks_take(ch), h = pk_host[ch];
-    if (v >= 0x7fffff) pk_clipped |= 1u << ch;
+    if (v >= 0x7fffff) pk_clipped |= (peaks_t)1 << ch;
     if (v > (h & PEAK)) pk_host[ch] = (h & ~PEAK) | v;
     if (v >> 8 > pk_web[ch]) pk_web[ch] = (uint16_t)(v >> 8);
 }
 
-uint32_t peaks_clipped(void)
+peaks_t peaks_clipped(void)
 {
-    uint32_t c = pk_clipped;
+    peaks_t c = pk_clipped;
     pk_clipped = 0;
     return c;
 }

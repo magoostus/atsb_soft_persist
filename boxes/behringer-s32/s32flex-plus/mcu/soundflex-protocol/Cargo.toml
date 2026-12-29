@@ -1,0 +1,16 @@
+# From https://github.com/soundflex-audio/soundflex, MPL-2.0; the workspace of its values is not here, so they stand in this file.
+[package]
+name = "soundflex-protocol"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+description = "Zero-allocation no_std SoundGrid protocol library, audio codec, and stream continuity tracker."
+
+[features]
+# Hint aggressive inlining of real-time audio/clock datapath helpers so embedded
+# callers can host the hotpath inside a caller-chosen section (e.g. IRAM) without
+# introducing unsafe attributes into this crate.
+inline-hotpath = []
+
+[dependencies]

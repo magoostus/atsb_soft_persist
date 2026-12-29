@@ -1,9 +1,10 @@
 # ATSB Flasher: user guide
 
 ATSB Flasher installs firmware on supported digital stageboxes over USB and restores the original firmware. It is part
-of ATSB, All The Stage Boxes. Supported today: the Behringer SD16 and SD8, hardware revision A. New, and simulated only: the [Behringer S32](#behringer-s32).
+of ATSB, All The Stage Boxes. It writes the Behringer SD8, SD16, S32 and S16 and the Midas DL8, DL16 and DL32. It has written a real SD16 and a real
+DL32, both of hardware revision A; a real SD8 of revision A was written with the program that it comes from. All others are simulated only: the [Behringer S32](#behringer-s32) of revision B and the [other boxes](#other-boxes).
 
-> This is version 0.13.1, in development. See [validation](validation.md) for what has been tested on real hardware. Test your own system thoroughly
+> This program is in development. See [validation](validation.md) for what has been tested on real hardware. Test your own system thoroughly
 > before relying on it.
 
 ATSB is an independent project for noncommercial use. It is not affiliated with Behringer, Music Tribe or Waves Audio.
@@ -11,12 +12,12 @@ Installing alternative firmware may void the warranty of the stagebox. ATSB is b
 
 ## What you need
 
-- A Behringer SD16 or SD8, hardware revision A, or an S32 with the Lattice FPGA. ATSB Flasher verifies this and rejects anything else.
+- One of the stageboxes named above. ATSB Flasher shows its model and hardware revision, and refuses a firmware that was made for another one.
 - A USB cable between the stagebox and the computer.
-- No firmware files: every ATSB version is included in the release. Builds without images ask for the file.
+- No firmware files: the ATSB firmware is included in the release. Builds without images ask for the file.
 - An isolated network for SoundGrid, with a switch that accepts 100 Mb/s devices.
-- To restore the original firmware: the official Behringer update for your model, SD8/SD16 or S32, version 3.1. Download it from Behringer
-  **before** you start. It is the property of Behringer and therefore not included.
+- To restore the original firmware: the official update 3.1 of exactly your model, from behringer.com, or midasconsoles.com for a DL box. The SD8 and SD16 share one. Download it
+  **before** you start. It is the property of its manufacturer and therefore not included.
 
 No installation is required: copy the program to any location and open it. It works without the internet: only
 [updates](#updates) use it, from the project on GitHub. Verify every download
@@ -42,10 +43,10 @@ Do this only for a file from the release page of ATSB whose SHA-256 is right. A 
 
 1. Switch the stagebox off.
 2. Connect its USB port to the computer.
-3. Switch it on **with the cable connected**. The LED of port A lights red. This is its
-   update mode: it carries no audio and no network.
+3. Switch it on **with the cable connected**. On an **S16 or DL16, hold CONFIG** while you do. This is its
+   update mode: it carries no audio and no network. On an SD8, and on an SD16 of revision A, the LED of port A lights red.
 
-These steps apply to the SD16 and the SD8. The **(i)** at the bottom left shows the steps for the selected model.
+The **(i)** at the bottom left shows the steps for the selected model.
 
 The stagebox is detected automatically: its name appears at the top, **Connected** at the right. In normal use, always power it on **without** USB.
 
@@ -102,10 +103,10 @@ A package that you add appears within a few seconds, without a restart. **The li
 version from the list or the mouse is on the line or on the button. Read the version on the button before you click. Your choice from the
 list is forgotten when you close the program.
 
-**Original Behringer** also updates the controller when it has an older version. The page says so before the click.
+**Original Behringer**, or **Original Midas** for a DL box, also updates the controller when it has an older version. The page says so before the click.
 
-If writing is interrupted, the page says that the version is incomplete. The update mode always remains available: click **Write again** and
-bring the box into it. The program waits for it for 5 minutes; the click ends earlier with **Cancel**, on another page, when the window is
+If writing is interrupted, the page says that the version is incomplete. ATSB Flasher does not write to the update mode, so it can be repeated: click **Write again** and
+bring the box into the update mode. Do not use the box before that. The program waits for it for 5 minutes; the click ends earlier with **Cancel**, on another page, when the window is
 hidden or minimised, and when the computer sleeps.
 
 ### Keys
@@ -120,7 +121,7 @@ arrow keys choose another one. **Return** never writes. **Esc** closes an (i), c
 - **a package**: a `.json` file with its image in the same folder;
 - **an image that ATSB Flasher knows**, such as the `.bit` file of SoundGrid for the SD8. It is recognised by its SHA-256;
 - **an image that you built yourself**: the page then asks which stagebox it was made for, and for a name, a version and a purpose.
-  **Be sure about the stagebox**: the SD8 and the SD16 have the same FPGA, so a wrong answer is not noticed and can damage it.
+  **Be sure about the stagebox**: the SD8, SD16, S32, S16, DL16 and DL32 of revision A have the same FPGA, so a wrong answer is not noticed and can damage it.
   Give it a version of its own, such as 1.4.0.1: a name and version that the program knows already is refused for other content;
 - **the official update of the manufacturer**, once. ATSB Flasher checks it and keeps a copy.
 
@@ -129,7 +130,7 @@ arrow keys choose another one. **Return** never writes. **Esc** closes an (i), c
 ### Going back, and other models
 
 - **Going back**: the official 3.1 file is the same for the SD8 and the SD16, and another one for the S32. On a real SD16 its owner did this after a
-  SoundGrid firmware, and it works.
+  SoundGrid firmware, and on a real DL32 of the older type after SoundGrid 1.6.2, and it works.
 - An image for one model is never offered or accepted for the other.
 
 **Tools > Details and log** shows the blocks of the last write in the order they were sent, the whole log, the identification, the known firmware and the data
@@ -139,14 +140,34 @@ folder.
 
 > **ATSB Flasher has never written a real S32.** Everything about it was tested with a simulated one.
 
-- Only **revision B** (Lattice FPGA). The page shows the revision; revision A (Xilinx FPGA) is named and refused. A Midas DL32 is another box and is not detected.
-- Three firmwares: SoundGrid, AoIP, and **SoundGrid and AoIP** in one box. In the last one, holding **MUTE ALL** at power-on starts AoIP; otherwise SoundGrid starts. Do not switch off while it changes from
-  one to the other. The **original** one is written from the official S32 update 3.1.
+- The page shows the revision, and only the firmware for it. What follows is for **revision B** (Lattice FPGA); revision A gets the firmware of the SD16, [see below](#other-boxes). A Midas DL32 is another box.
+- Two firmwares: SoundGrid, and AoIP. **The one with both in one box, of the versions 0.13.0 and 0.13.1, is not offered any more, and should not be written with an older version either**: [why](../../boxes/behringer-s32/README.md#why-the-combined-version-is-gone). The **original** one is written from the official S32 update 3.1.
 - **Our firmware needs that official file too.** The button says **Select file…** until you have chosen it once: `Behringer_S32_Firmware_3_1.zip`, as downloaded from Behringer. [Why](../../boxes/behringer-s32/docs/usb-image.md#no-key-and-no-program-of-the-manufacturer-in-our-files).
 - **Before the first ATSB firmware, write the official update once and check that the box works.** It shows that ATSB Flasher can write this unit and that the unit works after a complete write of the original. It does not show the return from our firmware.
+- **There are two kinds of revision B, and our firmware is made for both**, from SoundGrid 0.2.2 and AoIP 0.3.4 on. Simulated only, not on a real one of either kind: [what is known](../../boxes/behringer-s32/README.md#two-kinds-of-the-new-revision). With older versions the second kind very likely stays dark or silent. If yours stays dark, disconnect everything, bring it into update mode again and write the original firmware.
 - **Unplug everything before a write**, and check that 48 V is off at every input before you connect sources again.
 - It does not restart by itself. When **written** is shown, **disconnect USB, then switch it off and on**. After a write that broke off, **write it again before you use the box**: without USB it may start with a part of the firmware. ATSB Flasher does not write to the update mode, so this can be repeated.
 - If your S32 reports no serial number on USB, the program remembers what it wrote only until you unplug it: it could not tell the next S32 from this one.
+
+## Other boxes
+
+Behringer SD8 and SD16 revision B, S32 revision A, S16, and Midas DL8, DL16 and DL32.
+
+> **ATSB Flasher has written one real box of these, a DL32 of revision A:** SoundGrid 1.6.2, an earlier version, ran on it, and the original came back. Of all others you may be the first. Use only a box that you can afford to lose.
+
+- **Update mode:** the S16 and DL16 need **CONFIG held while you switch them on**. The others need USB connected at power-on. The page says it for your box.
+- Write the original firmware once first, and check that the box works.
+- 44.1 and 48 kHz only. On the SD8, SD16 (revision B) and DL8, gain and 48 V are meant to be locked off, which nobody has measured. On the S16 and DL16 we ask for neither, but the box itself may switch 48 V on. On the DL32 and the S32 (revision A) the box switches both when LV1, Dante or the web page asks for it: whoever is on the network can do that.
+- **Unplug every source before the write, and measure 48 V at every input afterwards.** Which input gets it was read from the original firmware, and tried on that DL32 only.
+- Revision B: only one box of the same model with the same file on one network. Two would have the same address.
+- S32, S16, DL16 and DL32 of revision A: our files are larger than the original. The page says once more that you may not be able to go back, but for a file on the DL32 that is no larger than the SoundGrid 1.6.2 from which somebody did.
+- The page of your box shows which ATSB firmware this version has for it. If one is missing, its image was not ready: [table](../../boxes/README.md). It comes with an [update](#updates).
+
+### SoundGrid: patch without loudspeakers first
+
+> **An output can jump to full level at the moment of a patch in LV1, with every ATSB for SoundGrid before 1.7.0**, also with 1.4.0 of the SD16, which is Proven. With those: no loudspeakers and no earphones while you patch.
+
+The likely cause is closed in 1.7.0. That was shown in the simulation, not on a box. So with 1.7.0 too, patch for the first time without loudspeakers and earphones, and watch a meter. SoundGrid 0.2.2 of the S32 of revision B has other gateware, without this fault.
 
 ## After writing
 
@@ -173,7 +194,7 @@ stays at its place as **lost** until it is back.
 - Wi-Fi and VPN are searched only when you choose them in that menu, until you close the program.
 - **Remove address** in the menu forgets a box. It is not looked for again until you start the program again or add its address.
 - **Rename…** in the menu gives it a name on this computer. Nothing is written to the box.
-- It needs SoundGrid 1.2.0 or newer, or AoIP. The SD8 is not shown there yet.
+- It needs SoundGrid 1.2.0 or newer, or AoIP. Other boxes than the SD16 are not shown there yet.
 - **48 V** is what was asked for. The voltage is not measured.
 - **Lost packets**: with SoundGrid the box counts them only while LV1 asks for them, so without LV1 there is a dash. What a box does not tell is
   always a dash.
@@ -249,10 +270,13 @@ On macOS the program is `ATSB-Flasher.app/Contents/MacOS/ATSB-Flasher`. `status`
 `add-firmware` takes a package, or an image that the program knows; `make-package` takes one that you built yourself. Without `--package`, the
 newest proven version of the main firmware is written, the newest if none is proven, never one from elsewhere with the same name.
 
+A write that has begun is not stopped from the terminal: not by Ctrl+C, not by a closed terminal, and not when the program that reads the output ends; the exit code is still that of the write. Only on
+Windows, a console window that is closed ends it: keep it open.
+
 `updates` lists new versions, `--download` also downloads the firmware.
 
 Nothing is written before the disclaimer is accepted: in the window, or with `--accept-terms <version>` for one run.
 `terms` shows the text and its version.
 
 Every write shows its statements and asks for a confirmation. `--yes` answers for the two of every write, the XLRs and the power. A firmware
-that is not proven also needs `--accept-unproven`, a proven one on a box whose way back nobody has tried `--accept-way-back`, an older version `--accept-downgrade`. `--check-only` never changes anything.
+that is not proven also needs `--accept-unproven`, a proven one on a box whose way back nobody has tried `--accept-way-back`, an image larger than the original of its box `--accept-larger`, an older version `--accept-downgrade`. `--check-only` never changes anything.

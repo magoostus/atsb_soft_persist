@@ -15,8 +15,8 @@
 `define INPUTS 16
 `endif
 //
-// BOX_S32: the audio block of the S32, 32 inputs and 16 outputs, all analogue, and its transmitter of the processor. An input is {c + 1 in 6 bits, bits 17:0 of the sample counter} then.
-`ifdef BOX_S32
+// WIDE_AUDIO: the audio block of the boxes with 32 inputs, that of the S32, 32 inputs and 16 outputs, all analogue, and its transmitter of the processor. An input is {c + 1 in 6 bits, bits 17:0 of the sample counter} then.
+`ifdef WIDE_AUDIO
 `define GATE_IN 32
 `define GATE_OUT 16
 `else
@@ -34,7 +34,7 @@ module tb_audio;
     sample_clock sc (.clk(c16), .rate(rate), .trim(24'd0), .ctl(2'd1), .tick(tick), .wclk());
     always @(posedge c16) if (tick) st <= st + 1;
     reg [24*`GATE_IN-1:0] adc = 0; integer c;
-`ifdef BOX_S32
+`ifdef WIDE_AUDIO
     always @(st) for (c = 0; c < 32; c = c + 1) adc[24*c +: 24] = {c[5:0] + 6'd1, st[17:0]};
 `else
     always @(st) for (c = 0; c < 16; c = c + 1) adc[24*c +: 24] = c < `INPUTS ? {c[4:0] + 5'd1, st[18:0]} : 24'h7FFFFF;
@@ -56,7 +56,7 @@ module tb_audio;
     reg [8:0] fa = 0; reg [10:0] len = 0;
     wire hold, idle, busy, atx, btx, qtx; wire [1:0] atd, btd, qtd; wire [24*`GATE_OUT-1:0] dac;
     audio dut (.c16(c16), .tick(tick), .st(st), .rate(rate), .reg_we(we), .reg_re(re), .reg_a(a), .reg_wd(wd), .reg_rd(rd), .adc(adc),
-`ifdef BOX_S32
+`ifdef WIDE_AUDIO
         .dac(dac),
 `else
         .dac(dac[191:0]), .aes(dac[287:192]), .aes_rate(),
@@ -64,7 +64,7 @@ module tb_audio;
         .busy(), .trims(1'b1), .clk(clk), .link_b(link_b), .rx_start(start), .rx_stb(stb), .rx_at(at), .rx_b(b), .rx_end(f_end), .rx_ok(f_ok), .rx_len(f_len),
         .rx_us(us), .rx_group(group), .rx_udp(udp), .rx_port(port), .tx_en(en), .txq_idle(idle), .tx_hold(hold), .txen(atx), .txd(atd), .txen_b(btx), .txd_b(btd));
     eth_txq txq (.cclk(c16), .we(fill), .waddr(fa), .wdata(32'h55AA55AA), .send(send), .len(len), .busy(busy),
-`ifndef BOX_S32
+`ifndef LARGE_MEMORY                     // the transmitter of the S32 has no such ports (gateware.mk.txt)
         .stamp(10'd0), .mt(32'd0), .mtt(1'b0), .n_sent(),
 `endif
         .clk(clk), .en(en), .hold(hold), .idle(idle), .txen(qtx), .txd(qtd));

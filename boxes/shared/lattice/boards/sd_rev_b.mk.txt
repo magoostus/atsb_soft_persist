@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Main board of the SD8 and the SD16 revision B, for ../Makefile. What each line means is said there.
+BOARD := sd_rev_b
+BOARD_MAIN := main_board
+# Only 44.1 and 48 kHz: which of three balls is the master clock is not known, and above 48 kHz it is another signal than the bit clock (sd_rev_b.v). The box says so on the network
+# and on its page.
+BOARD_FWDEFS := -DBOX_RATES=2 -DBOX_PREAMPS_OFF=1
+# D1 low lets the gain relays and 48 V on. E1 is the latch of their chain.
+BOARD_LEVELS := D1=1 E1=0

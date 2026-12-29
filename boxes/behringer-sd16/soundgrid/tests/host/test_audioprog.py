@@ -7,34 +7,9 @@ sizes per stream, refusal of the streams beyond the limits; above 50 kHz: cut in
 mode 2 the LV1 server first, and to another receiver what still fits.
 Usage: test_audioprog.py <audioprog executable>"""
 import struct
-import subprocess
 import sys
 
-TOKEN = 0xEE245D03
-MASTER = bytes.fromhex('001cd1aa0001')
-SERV = bytes.fromhex('0a00000a0b0c')
-
-
-def tx(dst, idx, stream, chans, fpp=16, flags=0x40):
-    e = dst + struct.pack('<HHHHHHH', idx, stream, 0, fpp, flags, 0, len(chans)) + struct.pack('<%dH' % len(chans), *chans)
-    return e + bytes(-len(e) % 4)
-
-
-def rx(src, stream, pairs, fpp=16, flags=0):
-    return src + struct.pack('<HHHHH', stream, 0, fpp, flags, len(pairs)) + b''.join(struct.pack('<HH', a, b) for a, b in pairs)
-
-
-def body(txs, rxs):
-    head = struct.pack('<II', 1, TOKEN) + bytes(32) + struct.pack('<HH', len(txs), len(rxs))
-    return head + b''.join(txs) + b''.join(rxs)
-
-
-def run(exe, b, rate=48000, slave=0, mode=2):
-    out = subprocess.run([exe, str(rate), str(slave), str(mode)], input=b, capture_output=True, check=True).stdout.decode().split('\n')
-    regs = [(int(a), int(v, 16)) for a, v in (l.split() for l in out if l and not l.startswith('R'))]
-    r = [l for l in out if l.startswith('R')][0].split()
-    return regs, int(r[1]), int(r[2])
-
+from test_audioprog_streams import MASTER, SERV, TOKEN, body, run, rx, tx
 
 exe = sys.argv[1]
 b = body([tx(MASTER, 0, 5, [0, 17, 3]),            # 3 channels: input 1, AES input (absent from the SD16), input 4
@@ -180,7 +155,38 @@ checks.append(('96 kHz, no mark and the same number of channels: the first liste
 clocks = [tx(PC, 4, 5, [], 32, 0), tx(REC, 5, 6, [], 32, 0)]
 both('clock streams of two other receivers: kept, no stream left for their audio', driver + clocks + server,
      took + [(PC, 5, 0), (REC, 6, 0)])
+for asked in (160, 384, 896):                # the three buffers of the driver of a Mac at 96 kHz
+    computer = [tx(PC, 2, 3, A, 32, asked), tx(PC, 3, 4, B, 32, asked)]
+    large = [t[:14] + struct.pack('<H', 320) + t[16:] for t in server]
+    heard = [rx(SERV, 9, [(0xF00, 0)], 32, 320), rx(PC, 8, [(0, 1)], 32, asked)]
+    for name, l, rxs in (('', computer + server, ()), (', a large buffer in LV1, which feeds our outputs', computer + large, heard)):
+        checks.append((f'96 kHz, a computer that waits {asked} samples, listed first: LV1 gets all{name}', sent(l, rxs)[0] == took + [(PC, 3, 10)]))
 got, nrx, r = sent(driver + server, [rx(SERV, 9, [(0xF00 + i, i) for i in range(8)], 32, 0x20), rx(PC, 8, [(0, 1)], 32, 0x380)])
+# The time that the outputs wait: what the stream asks for, but never less than a packet needs or more than the memory holds. The longest counts for the box.
+def wait(rxs, rate=48000):
+    got = run(exe, body([], rxs), rate)[0]
+    return [v for a, v in got if a == 2][-1]
+
+
+ONE = [(0xF00, 0)]
+for rate, usual, spare in ((44100, 80, 32), (48000, 80, 32), (96000, 160, 64)):
+    for fpp in (8, 16, 32):
+        least, most = fpp + spare, 255 - fpp
+        for asked, want in ((0, usual), (0x380, most), (384, most), (1, least), (least - 1, least), (least, least), (least + 1, least + 1), (120, 120), (most, most), (most + 1, most), (0xFFFF, most)):
+            checks.append((f'{rate} Hz, {fpp} samples a packet, {asked} asked for: waits {want}', wait([rx(SERV, 1, ONE, fpp, asked)], rate) == want))
+checks += [('two streams: the longest', wait([rx(SERV, 1, ONE, 16, 64), rx(SERV, 2, [(0xF01, 1)], 16, 96)]) == 96),
+           ('a computer beside the server: at least the usual time', wait([rx(SERV, 1, ONE, 16, 64), rx(PC, 2, [(0, 1)], 32, 0x380)]) == 80),
+           ('  ... also with its smallest buffer', wait([rx(SERV, 1, ONE, 16, 64), rx(PC, 2, [(0, 1)], 32, 160)], 96000) == 160),
+           ('  ... and no more than that for its largest', wait([rx(SERV, 1, ONE, 16, 64), rx(PC, 2, [(0, 1)], 32, 384)], 96000) == 160),
+           ('  ... the server asks for more: as the server says', wait([rx(SERV, 1, ONE, 32, 200), rx(PC, 2, [(0, 1)], 32, 384)], 96000) == 200),
+           ('a computer alone, seen with a Mac at 96 kHz: buffer 288', wait([rx(PC, 2, [(0, 1)], 32, 160)], 96000) == 160),
+           ('  ... buffer 512, more than the memory holds', wait([rx(PC, 2, [(0, 1)], 32, 384)], 96000) == 223),
+           ('a clock stream asks for nothing', wait([rx(SERV, 1, ONE, 16, 64), rx(PC, 2, [], 16, 200)]) == 64),
+           ('a stream that is refused asks for nothing', wait([rx(SERV, 1, ONE, 16, 64), rx(PC, 2, [(0, 1)], 24, 200)]) == 64),
+           ('a stream without an output of this box asks for nothing', wait([rx(SERV, 1, ONE, 16, 64), rx(PC, 2, [(0, 77), (1, 99)], 32, 0x380)]) == 64),
+           ('one of its channels has an output: it counts', wait([rx(SERV, 1, ONE, 16, 64), rx(PC, 2, [(0, 77), (1, 1)], 32, 0x380)]) == 80),
+           ('nothing received: the usual time', wait([]) == 80)]
+
 checks.append(('96 kHz: received streams not limited, 8 outputs, delay 160, 32 samples a packet',
                nrx == 2 and r[2] == 160 and r[18] == 0xA8A and r[0] == 1 and got == took + [(PC, 3, 10)]))
 got = sent([tx(SERV, 0, 1, list(range(16)), 16), tx(SERV, 1, 2, [16, 17], 16), tx(SERV, 2, 3, [0], 16), tx(SERV, 3, 4, [], 16)])[0]

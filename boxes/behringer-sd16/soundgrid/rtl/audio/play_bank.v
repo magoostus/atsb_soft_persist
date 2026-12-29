@@ -8,16 +8,26 @@
 // date of the first sample of its packet. They are copied as they are at 100 MHz; the lap of 256 dates that the sample is
 // for is worked out from them at 16 MHz. A slot is emptied once played: a sample that came after its date is so seen as
 // missing, not played 256 dates later.
+// FEW_BLOCK_RAMS defined: a slot is 27 bits, the sample as 24 bits, the same two bits of the date above it, and bit 26 at 1. Emptied, it is 0. Three block RAMs for 8 outputs, not four.
 // Written for XST: memory described after the block RAM template, no write with a variable index into a vector.
+`ifdef FEW_BLOCK_RAMS
+`define PB_W 26                          // last bit of a slot
+`define PB_S 23                          // of the sample
+`define PB_NONE 27'd0
+`else
+`define PB_W 33
+`define PB_S 31
+`define PB_NONE {2'd0, 32'h7F800000}
+`endif
 module play_bank #(
     parameter CH = 8, parameter CW = 3)(     // outputs, a power of 2, and its logarithm
     // receiver (clk): a sample for the output and the date `wa`, never the one being played (jitter_ram.v); `first`: a packet begins for
     // that output
-    input clk, input we, input first, input [CW+7:0] wa, input [33:0] wd,
+    input clk, input we, input first, input [CW+7:0] wa, input [`PB_W:0] wd,
     // sequencer (c16): `rd` asks for the slot of output `ch` at the date `date`, `clr` empties it. What it held is on the
     // outputs below two cycles later, with `v`
     input c16, input tick, input step, input rd, input clr, input [CW-1:0] ch, input [8:0] date,
-    output reg v = 0, output reg [CW-1:0] vch = 0, output [31:0] sample,
+    output reg v = 0, output reg [CW-1:0] vch = 0, output [`PB_S:0] sample,
     output live,                             // a stream has fed the output in the last 255 samples
     output empty,                            // no sample for this date
     output gap,                              // the output had run out of samples and plays again
@@ -30,13 +40,22 @@ module play_bank #(
     always @(posedge clk) if (first) for (qf = 0; qf < CH; qf = qf + 1) if (wa[CW+7:8] == qf) fresh[qf] <= ~fresh[qf];
 
     // A slot is marked empty with an exponent of 255, which a real sample never has.
-    reg [CW+7:0] ra = 0; reg cl = 0; wire [33:0] rq;
-    jitter_ram #(.AW(CW + 8)) jb (.wclk(clk), .we(we), .wa(wa), .wd(wd), .rclk(c16), .rwe(cl), .ra(ra), .rwd({2'd0, 32'h7F800000}), .rq(rq));
-    assign sample = rq[31:0];
+    reg [CW+7:0] ra = 0; reg cl = 0; wire [`PB_W:0] rq;
+`ifdef FEW_BLOCK_RAMS
+    jitter_ram #(.AW(CW + 8), .W(27)) jb (.wclk(clk), .we(we), .wa(wa), .wd(wd), .rclk(c16), .rwe(cl), .ra(ra), .rwd(`PB_NONE), .rq(rq));
+`else
+    jitter_ram #(.AW(CW + 8)) jb (.wclk(clk), .we(we), .wa(wa), .wd(wd), .rclk(c16), .rwe(cl), .ra(ra), .rwd(`PB_NONE), .rq(rq));
+`endif
+    assign sample = rq[`PB_S:0];
     // Lap of the sample: bit 8 of its date. A packet is shorter than 128 dates, so it has gone past a multiple of 256 only
     // if bit 7 was 1 at its start and is 0 here.
+`ifdef FEW_BLOCK_RAMS
+    wire lap = rq[25] ^ (rq[24] & ~date[7]);
+    assign empty = !rq[26] || lap != date[8];
+`else
     wire lap = rq[33] ^ (rq[32] & ~date[7]);
     assign empty = &rq[30:23] || lap != date[8];
+`endif
 
     reg [CH-1:0] f1 = 0, f2 = 0, f3 = 0;
     reg [8*CH-1:0] alive = 0;                // countdowns of 8 bits

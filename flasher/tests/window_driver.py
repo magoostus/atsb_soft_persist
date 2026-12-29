@@ -154,7 +154,7 @@ class Driver:
         panel = self.w.home.choices
         self.button_for(name)
         choice = self.rows()[name].choice
-        picked = {DOWNGRADE} if panel._picked.get(name) == choice.version or choice.is_older(panel.record) else set()
+        picked = {DOWNGRADE} if panel._picked.get((choice.device, name)) == choice.version or choice.is_older(panel.record) else set()
         self.w.one_click.click(choice, ACCEPTED | picked, None)
         self.idle()
 

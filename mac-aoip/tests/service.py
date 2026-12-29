@@ -27,6 +27,10 @@ class Window:
         self.s.settimeout(3)
         self.lines = self.s.makefile("r")
 
+    def close(self):
+        self.lines.close()
+        self.s.close()
+
     def next(self):
         return json.loads(self.lines.readline())
 
@@ -44,6 +48,10 @@ class Window:
     def refused(self, order):
         self.say(order)
         return next(v["error"] for v in iter(self.next, None) if "error" in v)
+
+
+def in_use(v):
+    return v["networks"][0]["state"] == "in use"
 
 
 def controller():
@@ -75,6 +83,7 @@ def main():
     try:
         w = Window(path)
         v = w.next()
+        assert not v["background"], "nothing stays on the network without the app unless it was chosen"
         assert (v["on"], v["name"], v["rate"], v["channels_out"], v["channels_in"], v["latency_ms"], v["clock"], v["driver"]) == (True, "ATSB-MAC", 96000, 4, 4, 5, "none", "away"), v
         assert [n["state"] for n in v["networks"]] == ["not used"] * 2 and len(v["outputs"]) == len(v["inputs"]) == 4
         assert not v["remote_address"] and v["lead"] == "never" and [n["usb"] for n in v["networks"]] == [False] * 2, "nothing that was not asked for"
@@ -83,6 +92,29 @@ def main():
         for _ in range(10):
             w.next()
         assert 0.7 < time.time() - t < 1.5, "10 a second"
+        off = lambda v: v["on"] and v["networks"][0]["state"] == "no address"
+        w.say({"networks": ["lo0", ""]})
+        w.until("no app holds it: not on the network", off)
+        time.sleep(1)
+        w.until("and it stays so", off)
+        app = Window(path)
+        app.say({"hold": True})
+        w.until("the app is there", in_use)
+        app.close()
+        w.until("the app has ended, however that was", off)
+        # Alone it leads after 4 s on the network, however long the service has waited for the app.
+        w.say({"lead": "auto"})
+        time.sleep(5)
+        for _ in range(2):
+            app = Window(path)
+            app.say({"hold": True})
+            assert w.until("the app is there again", in_use)["clock"] == "none", "it begins to lead only after it has listened"
+            w.until("nobody else leads", lambda v: v["clock"] == "leading")
+            app.close()
+            w.until("the app has ended again", off)
+        w.say({"lead": "never"})
+        w.say({"background": True})
+        w.until("wanted without the app", in_use)
         for order, check in (
             ({"networks": ["lo0", ""]}, lambda v: v["networks"][0]["state"] == "in use" and v["networks"][0]["ip"] == "127.0.0.1"),
             ({"channels_out": 64, "channels_in": 3}, lambda v: (len(v["outputs"]), len(v["inputs"])) == (64, 3) and controller() == (64, 3)),
@@ -118,6 +150,21 @@ def main():
         assert (v["on"], v["name"], v["rate"], v["channels_out"], v["channels_in"], v["latency_ms"]) == (False, "STAGE-1", 48000, 16, 16, 10)
         assert [o["source"] for o in v["outputs"]] == ["off", "off", "mac"] + ["off"] * 13, "no tone after a start"
         assert v["inputs"][15]["from"] == {"channel": "Kick in", "unit": "SD16-1"} and v["networks"][0]["interface"] == "lo0"
+        w = Window(path)
+        w.say({"on": True})
+        w.until("on again", in_use)
+        for wanted in (True, False):
+            w.say({"background": wanted})
+            w.until("kept", lambda v: v["background"] == wanted)
+            p.terminate()
+            assert p.wait(3) == 0
+            p = start()
+            w = Window(path)
+            if wanted:
+                w.until("there after a start, without the app", in_use)
+            else:
+                time.sleep(1)
+                assert off(w.next()), "after a start it waits for the app"
     finally:
         p.kill()
     print("ok  the service, its window and its settings")

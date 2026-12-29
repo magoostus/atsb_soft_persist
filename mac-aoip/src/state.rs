@@ -56,7 +56,7 @@ impl Unit {
         let clock = if self.time.leads() { "leading" } else if self.time.map(now).is_some() { "locked" } else if leader.is_some() { "heard" } else { "none" };
         let t = &self.totals;
         json!({
-            "version": env!("CARGO_PKG_VERSION"), "on": self.on, "name": self.device.name, "rate": self.device.rate, "channels_out": outs, "channels_in": ins, "transmit": self.device.transmits, "receive": self.device.receives, "latency_ms": self.device.latency_ns / 1_000_000,
+            "version": env!("CARGO_PKG_VERSION"), "on": self.on, "background": self.background, "name": self.device.name, "rate": self.device.rate, "channels_out": outs, "channels_in": ins, "transmit": self.device.transmits, "receive": self.device.receives, "latency_ms": self.device.latency_ns / 1_000_000,
             "clock": clock, "lead": self.lead.word(), "remote_address": self.remote_address, "leader": leader.map_or(String::new(), |l| l.map(|b| format!("{b:02x}")).join(":")), "driver": driver,
             "networks": networks, "interfaces": interfaces, "outputs": outputs, "inputs": inputs,
             "tone": { "kind": if tone.kind == Kind::Pink { "pink" } else { "sine" }, "hz": tone.hz, "dbfs": tone.dbfs },

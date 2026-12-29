@@ -75,6 +75,9 @@ static void take(void)
     if (follow.steps != steps) { steps = follow.steps; clk.steps++; }
 }
 
+/* We lead on network `i` from now on: the one place that says so, because the first Sync there has a date. */
+ONE_COPY static void lead_begin(unsigned i, uint32_t ms) { side[i].leads = 1; lead_start(i, ms); }
+
 void clock_net(unsigned i, int up, uint32_t ms)
 {
     struct side *const s = &side[i];
@@ -84,7 +87,7 @@ void clock_net(unsigned i, int up, uint32_t ms)
         s->begun = s->there = 0;         /* a follower listens for its leader again before it leads */
         if (!alone) return;
         if (ms - away > AWAY_MS) clock_reset();
-        s->leads = clk.role == CLOCK_LEADER;     /* whoever followed us waits for it. With another network we listen first */
+        if (clk.role == CLOCK_LEADER) lead_begin(i, ms);     /* whoever followed us waits for it. With another network we listen first */
         if (src != i) { s->best = side[src].best; s->heard = side[src].heard; src = i; }
         return;
     }
@@ -150,8 +153,6 @@ static int we_are_better(const struct side *s)
 static int alive(const struct side *s, uint32_t ms) { return s->up && s->there && ms - s->heard < GONE_MS; }
 
 /* ---- where we lead */
-static void lead_begin(unsigned i, uint32_t ms) { side[i].leads = 1; net_use(i); lead_start(ms); net_use(SIDE_A); }
-
 /* Networks that have nobody better, as long as we have a time to give. Somebody worse there is left alone, for its followers would mute; but if it has our time already nobody
  * notices, and a preferred unit does not ask. */
 static void lead_where(uint32_t ms)

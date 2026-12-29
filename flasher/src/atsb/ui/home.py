@@ -54,6 +54,7 @@ class HomePage(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         self.front = FrontView()
+        self.front.setMinimumHeight(66)             # less than elsewhere: in the smallest window the checks after a write and the table need the room
         held = QVBoxLayout()
         held.setContentsMargins(theme.MARGIN, 0, theme.MARGIN, theme.S4 + 2)
         held.addWidget(self.front)
@@ -115,7 +116,9 @@ class HomePage(QWidget):
         self.show_devices(*self._scan)
 
     def _revision(self, definition, device):
-        """The revision that the page is about: that of the stagebox, else the one picked, else the first that can be written."""
+        """The revision that the page is about: that of the stagebox, also when it has just gone, else the one picked, else the first that can be written."""
+        if device and device.revision and definition:
+            self._revisions[definition.id] = device.revision.id
         if device or not definition:
             return device and device.revision
         wanted = self._revisions.get(definition.id)

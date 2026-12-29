@@ -25,7 +25,7 @@
 
 /* The RAM starts at zero, 0 dB here: gains are kept minus 6, steps minus 1. */
 static uint8_t want[SG_NPRE], have[SG_NPRE], stepm1[SG_NPRE];
-static uint16_t rise;                          /* trims that wait for their relay */
+static inputs_t rise;                          /* trims that wait for their relay */
 static uint8_t phase;                          /* 0 at rest, 1 trims moving, 2 relays moving */
 static uint8_t asked;                          /* a gain was asked for since the last look at all of them */
 static uint8_t dropped;                        /* a relay goes down: 1 message not taken yet, 2 taken */
@@ -70,7 +70,7 @@ void sg_gain_tick(uint32_t ms)
             phase = 1;
             if (relay(new) < relay(old)) {
                 dropped = 1;
-                if (trim(new) > trim(old)) { rise |= (uint16_t)(1u << ch); continue; }
+                if (trim(new) > trim(old)) { rise |= (inputs_t)(1u << ch); continue; }
             } else if (relay(new) > relay(old) && trim(new) < trim(old)) wait = RAMP_MS;
             set_trim(ch, trim(new));
         }

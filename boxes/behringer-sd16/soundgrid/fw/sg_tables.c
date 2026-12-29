@@ -23,7 +23,7 @@ static unsigned listed_rx(const sg_t *s)
 {
     struct cfg_it it; const uint8_t *e; unsigned n, count = 0;
     cfg_begin(s, &it); cfg_skip_tx(&it);
-    while (cfg_next_rx(&it, &e, &n)) if (half(e + 12) != ROUTED_RX_FLAGS) count++;
+    while (cfg_next_rx(&it, &e, &n)) if (half(e + 12) <= SG_WAIT_MAX) count++;
     return count;
 }
 
@@ -38,7 +38,7 @@ static uint8_t *table(const sg_t *s, uint8_t *b, const uint8_t *end, const uint8
     cfg_begin(s, &it);
     if (rx) cfg_skip_tx(&it);
     while (rx ? cfg_next_rx(&it, &e, &n) : cfg_next_tx(&it, &e, &n)) {
-        if (rx && half(e + 12) == ROUTED_RX_FLAGS) continue;
+        if (rx && half(e + 12) > SG_WAIT_MAX) continue;
         if (idx++ < first || returned >= max) continue;
         unsigned size = (16 + 2 * n + 3) & ~3u;
         if (b + size > end) break;
@@ -73,7 +73,7 @@ uint8_t *sg_rx_status(sg_t *s, uint8_t *b, const uint8_t *q, uint32_t st)
     cfg_begin(s, &it); cfg_skip_tx(&it);
     while (i < n && cfg_next_rx(&it, &e, &len)) {
         uint32_t lost = rx_accepted(e, slot) ? sg_rx_losses(slot++) : 0;
-        if (half(e + 12) == ROUTED_RX_FLAGS) continue;
+        if (half(e + 12) > SG_WAIT_MAX) continue;
         if (sg_clock_state(s) != 1) lost = 0;            /* not locked: nothing plays, and dates mean nothing */
         memset(b, 0, 28);
         put_word(b, i++); put_word(b + 4, lost & 0xffff); put_word(b + 12, lost >> 16); put_word(b + 24, 8);

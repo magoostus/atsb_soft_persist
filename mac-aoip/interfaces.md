@@ -21,7 +21,7 @@ named in `AudioServerPlugIn_MachServices` of the driver's Info.plist and in `Mac
 | `rate` u32 | service | 48000 or 96000 |
 | `clock_seq` u32, `anchor_host` u64, `anchor_sample` u64, `ticks_per_frame` f64 | service | the clock of the device as a line, a seqlock (odd while it is written): sample `anchor_sample` begins at `anchor_host` (mach_absolute_time). Renewed about 10 times a second; the line never jumps within a generation, its slope changes by a few parts in 10^6 |
 | `service_beat` u64 | service | mach_absolute_time, 10 times a second. Older than 1 s: the service is away |
-| `wanted_rate` u32 | driver | the rate that somebody chose in Audio MIDI Setup; 0: none. The service takes it and sets it back to 0 |
+| `wanted_rate` u32 | driver | the rate that somebody chose in Audio MIDI Setup; 0: none. The service takes it and sets it back to 0. Written while the beat is young, also in a generation that the driver has not taken yet; only without a service does the driver change the rate itself |
 | `in_until` u64 | service | recorded sound is in the memory for the samples before this one; the driver records silence from there on. 0: none |
 | `driver_beat` u64 | driver | mach_absolute_time, once a second, while it has this memory in force. Older than 3 s: the driver is away |
 | `running` u32 | driver | IO runs |
@@ -45,7 +45,7 @@ once and then 10 a second. It may send orders at any time, one a line; an order 
 
 State:
 
-    {"version":"0.2.0","on":true,"name":"ATSB-MAC","rate":96000,"channels_out":1,"channels_in":2,"transmit":true,"receive":true,"latency_ms":5,
+    {"version":"0.3.0","on":true,"background":false,"name":"ATSB-MAC","rate":96000,"channels_out":1,"channels_in":2,"transmit":true,"receive":true,"latency_ms":5,
      "clock":"locked","lead":"auto","remote_address":false,"leader":"02:53:3d:3d:fc:96","driver":"running",
      "networks":[{"interface":"en7","label":"USB 10/100/1000 LAN","usb":true,"ip":"192.0.2.10","speed":1000,"state":"in use","out_mbps":10.4,"in_mbps":10.4},
                  {"interface":"en21","label":"Ethernet Adapter","usb":false,"ip":"","speed":0,"state":"no address","out_mbps":0,"in_mbps":0}],
@@ -57,8 +57,10 @@ State:
 
 | Field | Values |
 |---|---|
+| `on` | the switch of the owner. The device is on the network if it is on **and** either `background` is true or a client holds it. If not, its networks say `no address` |
+| `background` | on the network also while no client holds it, from the start of the Mac; off at first |
 | `clock` | `locked`, `leading` (we are the leader), `heard`, `none` |
-| `lead` | `never`; `auto`: while nobody else leads; `prefer`: before all that are not preferred too. The last two are refused while network A is a USB adapter, and have no effect then if they were set before |
+| `lead` | `never`; `auto`: while nobody else leads, after 4 s on the network; `prefer`: before all that are not preferred too. The last two are refused while network A is a USB adapter, and have no effect then if they were set before |
 | `driver` | `running` (a program uses the device), `ready`, `away`: not installed, not loaded by Core Audio, or of another version |
 | `usb` | the interface is a USB adapter: it holds packets up while the Mac is busy, and is too uneven to lead the clock over |
 | `remote_address` | a controller may change the addresses of the two interfaces; off at first |
@@ -70,6 +72,7 @@ State:
 
 Orders (`channels_out` and `channels_in` also alone; `networks` only with names out of `interfaces`):
 
+    {"hold":true}                         {"background":true}
     {"on":false}                          {"name":"STAGE-1"}               {"rate":48000}
     {"transmit":false}                    {"receive":true}
     {"channels_out":8,"channels_in":32}   {"latency_ms":2}                 {"networks":["en7","en21"]}      second one "" for none
@@ -78,6 +81,8 @@ Orders (`channels_out` and `channels_in` also alone; `networks` only with names 
     {"tone":{"kind":"pink","hz":440,"dbfs":-30}}
     {"input":1,"from":{"channel":"01","unit":"SD16-1"}}                    {"input":1,"from":null}
     {"reset_counts":true}
+
+`hold` is for the connection that says it: the device may be on the network until that connection ends, however it ends, and the connection gets no more state lines. Up to 14 may hold at once; one more gets the end of its connection in place of an answer and may come again. The service has room for 16 connections: two always stay for those that look on or give an order, of whom the one that has looked longest makes room for the next. The app holds for as long as it runs.
 
 `remote_address` is taken only from an administrator of this Mac. The tone is never on after a start; `dbfs` above -6 is taken as -6. What is set is kept by the service in `/Library/Application Support/ATSB AoIP/settings.json`.
 

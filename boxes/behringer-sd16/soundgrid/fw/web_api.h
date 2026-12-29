@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors */
 /* The requests of the web that change something, for web.c. All is in the first line; a body is not looked at.
  *
+ * The numbers of an SD16; the inputs and outputs of the box in any other (box.h).
  *   PUT /gain/<1-16>/<-3 to 60>         gain in dB; 0 is what LV1 calls line mode
  *   PATCH /gain/<1-16>/up, /down        1 dB more or less. No PUT: a client may repeat that by itself, and a step must not be repeated
  *   PUT /48v/<1-16>/off                 at once, also while the preamps are locked

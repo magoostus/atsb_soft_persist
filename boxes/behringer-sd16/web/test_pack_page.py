@@ -29,4 +29,8 @@ assert packed('the description\n{{a}}\nits own\n{{b}}\n/* why */\n 1+\n 2\n') ==
 assert packed('{{c}}\nlast();\n') == '<p>common  linex=;last();</p>'
 assert 'no {{d}} in the page' in refused('{{a}}\n1\n{{d}}\n2\n'), 'a part that nothing asks for'
 assert 'twice' in refused('{{a}}\n1\n{{a}}\n2\n')
-print('OK pack_page: parts of a firmware')
+SOUNDGRID = str(Path(__file__).resolve().parent.parent / 'soundgrid/fw/web/soundgrid.txt')
+for box, digital in (('SD16', True), ('SD8', True), ('DL8', False), ('DL16', False), ('DL32', False)):
+    also = str(Path(__file__).resolve().parents[2] / 'behringer-sd8/soundgrid/web.txt') if box == 'SD8' else None
+    assert ('AES' in pack_page.page(SOUNDGRID, box=box, also=also)) == digital, box + ': digital outputs on the page of a box without them, or none where they are'
+print('OK pack_page: parts of a firmware, no digital outputs where a box has none')

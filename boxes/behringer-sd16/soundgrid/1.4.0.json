@@ -5,7 +5,7 @@
   "version": "1.4.0",
   "short": "SoundGrid",
   "purpose": "For Waves LV1",
-  "note": "Tested on a real SD16",
+  "note": "Runs on a real SD16. An output can jump to full level at a patch: no loudspeakers",
   "facts": {
     "Sample rate": "up to 96 kHz",
     "Redundancy": "port A + B",
@@ -41,8 +41,13 @@
   "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence and the MIT text of WavesProtocol.",
   "validation": "Built with every check of the build passed, 271 pages, 0.717 ns to spare at 100 MHz. The complete simulation suite of 70 tests passed on a62e069, which differs only in the 48 V button of the web page; after that change the host tests and three scenarios of the complete system passed again. Written to one revision A SD16 on 2026-12-25, 272 blocks, 0 errors: with LV1 at 96 kHz, clock master, it ran, and changed between ports A and B in both directions. Its owner says that it works. That was a first run of minutes, not a long one: docs/validation.md.",
   "limitations": [
+    "An output can jump to full level at the moment of a patch in LV1: no loudspeakers and no earphones while you patch. Seen with a later build of the same sources on a real DL32; the likely cause was found, is in this version too, and is closed in 1.7.0, in the simulation.",
     "Seen on one SD16 only, at 96 kHz as clock master.",
     "Not for live use. The fault of the versions before, a rare loud click on an output, is closed; that was seen in the simulation only.",
     "Going back to the original firmware was done on an SD16 after an earlier SoundGrid firmware, not yet from this one."
-  ]
+  ],
+  "fault": {
+    "text": "Full level at a patch",
+    "fixed_in": "1.7.0"
+  }
 }

@@ -35,6 +35,7 @@ class HardwareRevision:
     fpga: str = ""
     fpga_idcode: int | None = None
     max_pages: int | None = None         # largest image proven on this revision, in the unit of its backend
+    untested_pages: int | None = None    # largest image that may be written beyond that, once the user has agreed to what nobody knows
     original: OriginalFirmware | None = None
     note: str = ""
     backend: str | None = None           # its programming interface: that of the box, unless box.json names another one for it

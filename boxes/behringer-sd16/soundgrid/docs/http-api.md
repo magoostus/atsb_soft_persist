@@ -93,6 +93,7 @@ Numbers have a fixed width, with spaces in front. Lists begin with channel 1.
 | `rx`, `tx` | audio packets received and sent, wrap at 65,536 |
 | `lost` | audio packets lost, damaged or late since the last clear, counted only while LV1 asks for them |
 | `control` | control frames received, and lost |
+| `wait` | how many samples the outputs play behind the clock: [what LV1 asks for](architecture.md#how-long-the-outputs-wait), within what works |
 | `worst` | the least `reserve` since the last clear |
 | `aes` | 1: the digital outputs are on their pins |
 

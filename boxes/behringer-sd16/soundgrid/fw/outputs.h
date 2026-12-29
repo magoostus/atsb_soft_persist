@@ -1,9 +1,10 @@
 /* Copyright (c) 2026 Norman Alié and the OpenStagebox contributors
  * SD16 port: Rieger Gergő */
-/* When the outputs may be open. Two things close them:
+/* When the outputs may be open. Three things close them:
  *  - a change of the clocks, until the converter frame sits right (rtl/audio/adda.v): "normal operation" is withdrawn, and the
  *    original MCU mutes the analogue side and sets the converters up again;
- *  - a stream that has not settled (settle.h): digital silence, while the analogue side stays open.
+ *  - a stream that has not settled (settle.h): digital silence, while the analogue side stays open;
+ *  - another time to wait (audio_retime()): the same, for 4 ms.
  * They come back with the ramp of rtl/audio/level.v. Works on the registers directly (hal.h). */
 #ifndef OUTPUTS_H
 #define OUTPUTS_H
@@ -13,6 +14,10 @@
  * after the last call at the earliest. `faded`: returns only when they have faded to silence, 192 samples (4.4 ms at 44.1
  * kHz, 2 ms at 96 kHz), for a change of the clocks that follows at once. */
 void outputs_pause(int faded);
+/* Fades them to silence, and up again with 0. Nothing else stops. */
+void outputs_hold(int silent);
+/* They are open, or closed by outputs_hold() alone. */
+int outputs_playing(void);
 /* Digital level of output `out` (0 to SG_NOUT - 1), see sg_level() in sg.h. While they are muted it waits until they open. */
 void outputs_level(unsigned out, unsigned level);
 /* Opens them when it is time. `settled`: the stream may be heard (settle_step()). Call on every turn of the main loop. */

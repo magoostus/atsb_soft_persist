@@ -166,11 +166,16 @@ OSStatus atsb_set_rate(Float64 rate)
         return kAudioDeviceUnsupportedFormatError;
     if ((uint32_t)rate == atomic_load(&atsb.rate))
         return noErr;
-    atsb_shared *s = atsb_live(mach_absolute_time());
-    if (s) { /* the service changes the rate and the generation; the next look sees it */
-        atomic_store(&s->wanted_rate, (uint32_t)rate);
+    /* Not atsb_live(): with a generation that is not in force yet that says "away", and the rate
+     * would change here, without the service, which then takes it back. The lock keeps the memory
+     * mapped, and is not held while the host is asked. */
+    pthread_mutex_lock(&memory_lock);
+    bool there = newest && !broken && atsb_is_beating(newest, mach_absolute_time());
+    if (there) /* the service changes the rate and the generation; the next look sees it */
+        atomic_store(&newest->wanted_rate, (uint32_t)rate);
+    pthread_mutex_unlock(&memory_lock);
+    if (there)
         return noErr;
-    }
     return atsb.host->RequestDeviceConfigurationChange(atsb.host, ATSB_DEVICE, (UInt64)rate, NULL);
 }
 

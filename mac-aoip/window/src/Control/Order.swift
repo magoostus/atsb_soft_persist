@@ -6,6 +6,10 @@ import Foundation
 public enum Order: Equatable, Sendable {
     /// Off: the service leaves the network.
     case on(Bool)
+    /// Keeps the device on the network for as long as the connection that says so is open.
+    case hold
+    /// Whether the device stays on the network while the app is not open, also from the start of the Mac.
+    case background(Bool)
     /// The name of the device on the network.
     case name(String)
     /// 48000 or 96000.
@@ -37,6 +41,8 @@ public enum Order: Equatable, Sendable {
     public var line: Data {
         let object: [String: Any] = switch self {
         case .on(let on): ["on": on]
+        case .hold: ["hold": true]
+        case .background(let stays): ["background": stays]
         case .name(let name): ["name": name]
         case .rate(let rate): ["rate": rate]
         case .channels(let out, let `in`): ["channels_out": out, "channels_in": `in`]

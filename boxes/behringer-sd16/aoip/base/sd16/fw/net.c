@@ -5,8 +5,11 @@
 #include "net_dhcp.h"
 #include "net_linklocal.h"
 #include "net_tcp.h"
+#include "is_time.h"
 #include "stencil.h"
 #include "util.h"
+
+_Static_assert(NET_SECOND_MS / 2 <= LONGEST_WAIT, "is_time.h");
 
 struct net net;
 static struct { uint32_t next, half; } pace[NET_PORTS];      /* date of the next half second, and which of the two */
@@ -92,7 +95,7 @@ ONE_COPY void net_frame(const uint8_t *f, unsigned len, uint32_t ms)
 void net_tick(uint32_t ms, int link)
 {
     net.ms = ms;
-    if (tcp_tick(ms) || (int32_t)(ms - pace[net.port].next) < 0) return;
+    if (tcp_tick(ms) || !is_time(ms, pace[net.port].next)) return;
     pace[net.port].next = ms + NET_SECOND_MS / 2;
     /* In turns, so that a call never has two frames to send. */
     if (pace[net.port].half ^= 1) dhcp_second(link); else linklocal_second(link);

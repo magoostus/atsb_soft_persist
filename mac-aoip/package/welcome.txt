@@ -3,7 +3,7 @@ Copyright (c) 2026 Rieger Gergő and the ATSB contributors
 
 ALL SOUND OF THIS MAC STOPS FOR A MOMENT at the end of the installation, because Core Audio is restarted. Programs that play or record may have to be started again. Stop what must not be interrupted first.
 
-Settings of an earlier version are kept.
+Settings of an earlier version are kept. After an update from 0.2.0 or older, open ATSB VSC again: from now on it is on the network only while that program runs, or if you choose Stay On without This App in its menu.
 
 Installed are:
 - the driver, in /Library/Audio/Plug-Ins/HAL

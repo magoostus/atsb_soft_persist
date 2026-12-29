@@ -1,0 +1,51 @@
+{
+  "kind": "firmware",
+  "id": "behringer-sd16-soundgrid-1.7.0",
+  "name": "ATSB for SoundGrid",
+  "short": "SoundGrid",
+  "purpose": "For Waves LV1",
+  "version": "1.7.0",
+  "note": "Simulated only. 1.4.0, an earlier version, runs on a real SD16",
+  "facts": {
+    "Sample rate": "up to 96 kHz, simulated",
+    "Redundancy": "port A + B",
+    "Live use": "no"
+  },
+  "level": "simulated",
+  "device": "behringer-sd16",
+  "revisions": [
+    "A"
+  ],
+  "controller_versions": [
+    "03.00"
+  ],
+  "format": "xilinx-bit",
+  "backend": "sdx-usb-hid",
+  "path": "behringer-sd16-soundgrid-1.7.0.bit",
+  "size": 552703,
+  "sha256": "1aa2fd6b900b9c8f240342c75fbffee3dc9b2edaf3f68b1eab6267b6297fd9a1",
+  "payload_sha256": "9f14e4a4be5d18eb1675636d8132aad5f3b87ae07b63b9208c6af92f87e46ba6",
+  "minimum_manager_version": "0.10.0",
+  "build": {
+    "name": "top",
+    "commit": "b986b84",
+    "date": "2026-12-29"
+  },
+  "authors": [
+    "Rieger Gergő",
+    "Norman Alié and the OpenStagebox contributors",
+    "shaneyake (WavesProtocol)"
+  ],
+  "licence": "PolyForm-Noncommercial-1.0.0 AND MIT",
+  "source": "boxes/shared and boxes/behringer-sd16/soundgrid of this repository, built for this box from the state b986b84 before it was published here.",
+  "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence and the MIT text of WavesProtocol.",
+  "validation": "Never written to a real SD16. Built with every check of the build passed, 270 pages, 0.160 ns to spare. The start of the compiled circuit was compared with the sources for earlier builds, not for this file. Simulated: what 1.7.0 changes, with every way in which a frame may end and a patch while sound plays. The other scenes of the whole box beside LV1 and a recorder ran with 1.6.0. 1.4.0 of the same sources runs on a real SD16.",
+  "limitations": [
+    "With 1.6.1 of the same sources an output of a real DL32 jumped to full level at the moment of a patch. The likely cause is closed in 1.7.0, shown in the simulation, not on a box: keep loudspeakers and earphones off when you patch for the first time, and watch a meter.",
+    "Not on a real SD16 yet. 1.4.0 is the version that has run on one, and it still has the fault above.",
+    "A recorder beside LV1 above 50 kHz gets whole streams, as far as the line goes: patch it 8 channels, and set the network buffer of LV1 to 80 or more. LV1 may not show what is refused.",
+    "Going back to the original firmware was done on an SD16 after earlier versions, not yet from this one.",
+    "Without a password: whoever is on the network can switch on 48 V.",
+    "Not for live use."
+  ]
+}

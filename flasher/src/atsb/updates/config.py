@@ -13,8 +13,9 @@ ADDRESS = "https://github.com/riegergogi2001/atsb/releases/download/updates/"
 PUBLIC_KEY = "53184972f8294aed5380c63d5fd13bef66f3d946a64cc571ee269b48b6ce7017"
 # ############################################################################################################################
 
-# Serial of the update list that was the newest when this version was released: also a new installation refuses older ones. 0: there is none.
-MIN_SERIAL = 3
+# Serial of the update list that comes with the release of this version: also a new installation refuses older ones, which may offer what this version replaced.
+# So this list has to be there with the release. 0: there is none.
+MIN_SERIAL = 5
 
 VARIABLE = "ATSB_UPDATE_URL"        # another address, for the tests and for a trial. The key stays that of the program
 

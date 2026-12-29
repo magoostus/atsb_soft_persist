@@ -6,9 +6,13 @@ B := build
 plus1 = $(if $(filter 0,$1),1,$(if $(filter 1,$1),2,3))
 REPO := ../../..
 PYTHON ?= python3
+# Before the lists of sources below, which take what the box adds to them.
+BOX ?= sd16
+include ../../shared/lineup/box.mk.txt
 
 help:
 	@echo "make test             every test below (host and simulation)"
+	@echo "make test-program    those that need no simulation of the gateware"
 	@echo "make test-mac        Ethernet MAC bench"
 	@echo "make test-rxq        receive queue at wire speed: limits of the ring, then random frames"
 	@echo "make test-ports      change-over between ports A and B: when, and no frame of ours cut or on both"
@@ -17,8 +21,10 @@ help:
 	@echo "make test-aes3       AES3 transmitter of outputs 9 to 12, against a receiver"
 	@echo "make test-aes-lines  outputs 9 to 12 in the audio block, with 1 to 8 beside them"
 	@echo "make test-audio      audio block: packets both ways, at 8, 16 and 32 samples per packet and at 96 kHz"
+	@echo "make test-audio-wide the same block with 32 inputs, 16 outputs and 8 streams, for the DL32"
 	@echo "make test-cuts       digital silence inside good packets: what counts as a cut"
 	@echo "make test-late       packets that come after their date: nothing old is played"
+	@echo "make test-rx-sets    SAFETY: every received sample goes where its own configuration sends it, and nothing else is ever played"
 	@echo "make test-rxstat     packets lost and gaps of each received stream"
 	@echo "make test-sg         SoundGrid control plane in C against the reference in tests/host/sg_reference.py"
 	@echo "make test-fuzz       random traffic under the address and undefined behaviour sanitizers"
@@ -34,6 +40,7 @@ help:
 	@echo "make test-tables     losses of the received streams as LV1 reads them"
 	@echo "make test-preamp     message with gain and 48 V for the original controller"
 	@echo "make test-audioprog  what a set_config makes of the registers of the audio block"
+	@echo "make test-wide-program  the program for a box with 32 inputs, the DL32: identity, streams, page, and the tests above that such a box shares"
 	@echo "make test-servo      following the rate of the clock master"
 	@echo "make test-mcu        register bus of the original controller, preamp latch"
 	@echo "make test-dacspeed   speed of the DAC at 88.2 and 96 kHz"
@@ -54,12 +61,17 @@ help:
 	@echo "make fw              embedded firmware only (IDENTITY=D: test image; NET=0: without the web page)"
 	@echo "make clean           remove build/"
 
-test: test-sg test-net test-fuzz test-tunnel test-status test-gain test-mute test-settle test-outputs test-tables test-mode test-rxphase test-preamp test-audioprog test-audioswitch test-servo test-mac test-rxq test-ports test-level test-meter test-cuts test-rxstat test-late test-conflict test-tx-switch test-audio test-adda test-aes3 test-aes-lines test-mcu test-dacspeed test-dna test-cpu test-rom test-rvc test-build test-top test-top-sd8 test-top-no-net
+test: test-sg test-net test-fuzz test-tunnel test-status test-gain test-mute test-settle test-outputs test-tables test-mode test-rxphase test-preamp test-audioprog test-audioswitch test-servo test-wide-program test-mac test-rxq test-ports test-level test-meter test-cuts test-rxstat test-late test-rx-sets test-conflict test-tx-switch test-audio test-audio-wide test-adda test-aes3 test-aes-lines test-mcu test-dacspeed test-dna test-cpu test-rom test-rvc test-build test-top test-top-sd8 test-top-no-net
+
+# Those that need no simulation of the gateware: the program, on this computer.
+test-program: test-sg test-net test-fuzz test-tunnel test-status test-gain test-mute test-settle test-outputs test-tables test-mode test-rxphase test-preamp test-audioprog test-audioswitch test-servo test-wide-program
 
 test-preamp:
 	@mkdir -p $(B)/host
 	cc -O1 -Wall -Wextra -Werror -Ifw -o $(B)/host/preamptest tests/host/preamptest.c $(HOSTFW)
 	$(PYTHON) tests/host/test_preamp.py $(B)/host/preamptest
+	cc -O1 -Wall -Wextra -Werror -Ifw -DBOX_PREAMPS_OFF=1 -o $(B)/host/preamptest_off tests/host/preamptest.c $(HOSTFW)
+	$(PYTHON) tests/host/test_preamp.py $(B)/host/preamptest_off off
 
 # Programming of the audio block at the limits of the hardware (4 x 4), which are also the announced ones.
 test-audioprog:
@@ -71,7 +83,8 @@ test-audioprog:
 test-audioswitch:
 	@mkdir -p $(B)/host
 	cc -O1 -Wall -Wextra -Werror -Ifw -o $(B)/host/audioswitch tests/host/audioswitch.c fw/audio.c $(HOSTFW)
-	$(PYTHON) tests/host/test_audioswitch.py $(B)/host/audioswitch
+	cc -O1 -Wall -Wextra -Werror -Ifw -DRETIME_STILL=480 -o $(B)/host/audioswitch_short tests/host/audioswitch.c fw/audio.c $(HOSTFW)
+	$(PYTHON) tests/host/test_audioswitch.py $(B)/host/audioswitch_short $(B)/host/audioswitch
 
 test-servo:
 	@mkdir -p $(B)/host
@@ -150,6 +163,13 @@ test-late:
 	cd $(B)/late && vvp -n tb.vvp | tee tb.log
 	@grep -q '^OK' $(B)/late/tb.log
 
+# What is received, through both receive sets, for every way in which a PHY ends a frame: each sample in its place and nothing else; and a patch while outputs play. The three forms of the block.
+test-rx-sets:
+	@mkdir -p $(B)/rxsets
+	@set -e; for v in "16:" "32:-DWIDE_AUDIO" "32few:-DWIDE_AUDIO -DFEW_BLOCK_RAMS"; do o=$(B)/rxsets/$${v%%:*}; echo "--- $${v#*:}"; \
+	  iverilog -g2005 -DSIM $${v#*:} -o $$o.vvp sim/tb_rx_sets.v $(AUDIO) rtl/eth/eth_rxq.v; \
+	  vvp -n $$o.vvp | tee $$o.log; grep -q '^OK' $$o.log; done
+
 # Packets that come while their samples are played or their slots emptied, with a memory that then gives any value; HARSH: also in what was read before.
 test-conflict:
 	@mkdir -p $(B)/conflict
@@ -189,6 +209,20 @@ test-audio-%:
 	cd $(B)/audio$* && vvp -n tb.vvp > /dev/null
 	$(PYTHON) tests/sim/test_audio.py $(B)/audio$* $(word $(call plus1,$*),8 16 32)
 
+# 32 inputs and 16 outputs (WIDE): 8 streams at once, up to 32 channels each, at both speeds.
+test-audio-wide: test-formats $(addprefix test-wide-,48-32 48-16 48-8 96-32 96-16 96-8)
+# The samples of the box with few block RAMs lie in the memories in another form.
+test-formats:
+	@mkdir -p $(B)/formats
+	iverilog -g2005 -DSIM -DWIDE_AUDIO -DFEW_BLOCK_RAMS -o $(B)/formats/tb.vvp sim/tb_formats.v $(AUDIO)
+	cd $(B)/formats && vvp -n tb.vvp | tee tb.log && grep -q '^OK' tb.log
+test-wide-%:
+	@mkdir -p $(B)/audiowide$*
+	$(PYTHON) tests/sim/test_audio_wide.py prepare $(B)/audiowide$* $*
+	iverilog -g2005 -DSIM -DWIDE_AUDIO $(BOX_FEW_BLOCK_RAMS) -DCYCLES=$(if $(filter 96-%,$*),166,333) -o $(B)/audiowide$*/tb.vvp sim/tb_audio_wide.v $(AUDIO) rtl/eth/eth_rxq.v
+	cd $(B)/audiowide$* && vvp -n tb.vvp > /dev/null
+	$(PYTHON) tests/sim/test_audio_wide.py check $(B)/audiowide$* $*
+
 test-adda:
 	@mkdir -p $(B)/adda
 	iverilog -g2005 -DSIM -o $(B)/adda/tb.vvp sim/tb_adda.v sim/converters.v rtl/audio/adda.v
@@ -227,6 +261,9 @@ test-mcu:
 	@set -e; for n in 144 72; do echo "--- chain of $$n bits"; \
 	  iverilog -g2005 -DSIM -DCHAIN=$$n -o $(B)/mcu/tb.vvp sim/tb_mcu.v rtl/mcu/mcu_bus.v; \
 	  (cd $(B)/mcu && vvp -n tb.vvp | tee tb.log); grep -q '^OK' $(B)/mcu/tb.log; done
+	@echo "--- the controller of a DL32"
+	@iverilog -g2005 -DSIM -DFAULT_MUTES "-DMCU_VERSION=32'h80010002" -o $(B)/mcu/tb.vvp sim/tb_mcu.v rtl/mcu/mcu_bus.v
+	@cd $(B)/mcu && vvp -n tb.vvp | tee tb.log && grep -q '^OK' tb.log
 
 # Speed mode of the DAC: the SPI frames bit by bit, when they are sent and when they are not.
 test-dacspeed:
@@ -282,6 +319,38 @@ test-build:
 	@env -u NET $(MAKE) -n -B -C fw | grep -q 'DNET.*build/fw/fw.elf' || { echo "NET is not on by default"; exit 1; }
 	sh ise/test_check_reports.sh
 
+# The program of a box with 32 inputs, on this computer: the benches of the SD16 where the box is only a number, and what only such a box has. Part of test-program.
+# WIDE_BOX: the box that is built, if it has 32 inputs; the scenes compare its page with the one of this program, and the old S32 has a name of its own.
+WIDE_BOX := $(if $(BOX_WIDE),$(BOX),dl32)
+CC_WIDE = cc -O1 -Wall -Wextra -Werror -Ifw -DBOX=$(WIDE_BOX) $(BOX_FEW_BLOCK_RAMS)
+W := $(B)/wide
+test-wide-program: wide-nettest
+	@mkdir -p $(W)
+	$(CC_WIDE) -o $(W)/sgtest tests/host/sgtest.c $(HOSTFW) fw/sg_stagegrid.c -lm
+	$(PYTHON) tests/host/test_stagegrid.py $(W)/sgtest
+	INPUTS=32 $(PYTHON) tests/host/test_mute.py $(W)/sgtest
+	@for s in 1 2 3; do $(PYTHON) tests/host/test_sg.py $(W)/sgtest D $$s || exit 1; done
+	$(CC_WIDE) -o $(W)/audioprog tests/host/audioprog.c $(HOSTFW) fw/sg_stagegrid.c
+	$(PYTHON) tests/host/test_audioprog_wide.py $(W)/audioprog
+	$(CC_WIDE) -o $(W)/audioswitch tests/host/audioswitch.c fw/audio.c $(HOSTFW) fw/sg_stagegrid.c
+	$(CC_WIDE) -DRETIME_STILL=480 -o $(W)/audioswitch_short tests/host/audioswitch.c fw/audio.c $(HOSTFW) fw/sg_stagegrid.c
+	$(PYTHON) tests/host/test_audioswitch.py $(W)/audioswitch_short $(W)/audioswitch wide
+	$(CC_WIDE) -o $(W)/gaintest tests/host/gaintest.c fw/sg_gain.c fw/sg_mute.c -lm
+	$(W)/gaintest
+	$(CC_WIDE) -o $(W)/preamptest tests/host/preamptest.c $(HOSTFW) fw/sg_stagegrid.c
+	INPUTS=32 $(PYTHON) tests/host/test_preamp.py $(W)/preamptest
+	$(CC_WIDE) -o $(W)/fwtest tests/host/fwtest.c fw/mode.c fw/crc32.c fw/led.c fw/rxphase.c $(HOSTFW) fw/sg_stagegrid.c
+	$(PYTHON) tests/host/test_led_dl32.py $(W)/fwtest
+	$(CC_WIDE) -g -fsanitize=address,undefined -fno-sanitize-recover=all -o $(W)/fuzz tests/host/fuzz.c fw/audio.c $(HOSTFW) fw/sg_stagegrid.c -lm
+	@for s in $(FUZZ_SEEDS); do $(W)/fuzz $$s 300000 || exit 1; done
+	$(PYTHON) ../web/test_hold.py fw/web/soundgrid.txt DL32
+	$(PYTHON) tests/host/test_web_wide.py $(W)/nettest
+# The program behind the page, also asked by the scenarios of the complete system.
+wide-nettest:
+	@mkdir -p $(W)
+	$(PYTHON) ../web/pack_page.py --box $(WIDE_BOX) fw/web/soundgrid.txt $(W)/web_page.h $(W)/web_page.bin $(if $(BOX_FEW_BLOCK_RAMS),,1536)
+	$(CC_WIDE) -g -fsanitize=address,undefined -fno-sanitize-recover=all -DNET -I$(W) -o $(W)/nettest tests/host/nettest.c $(NETFW) $(HOSTFW) fw/sg_stagegrid.c -lm
+
 SEEDS ?= 1 2 3 4 5
 HOSTFW := fw/sg.c fw/sg_config.c fw/sg_tables.c fw/sg_preamp.c fw/sg_gain.c fw/sg_mute.c fw/sg_status.c fw/identity.c fw/servo.c fw/util.c
 test-sg:
@@ -329,8 +398,11 @@ test-tunnel:
 	@mkdir -p $(B)/host
 	cc -O1 -Wall -Wextra -Werror -Ifw -o $(B)/host/sgtest tests/host/sgtest.c $(HOSTFW) -lm
 	$(PYTHON) tests/host/test_tunnel.py $(B)/host/sgtest
-	cc -O1 -Wall -Wextra -Werror -Ifw -DBOX_SD8 -o $(B)/host/sgtest_sd8 tests/host/sgtest.c $(HOSTFW) -lm
+	cc -O1 -Wall -Wextra -Werror -Ifw -DBOX=sd8 -o $(B)/host/sgtest_sd8 tests/host/sgtest.c $(HOSTFW) -lm
 	INPUTS=8 $(PYTHON) tests/host/test_tunnel.py $(B)/host/sgtest_sd8
+	@# A board that has no rate above 48 kHz yet (fw/box.h, BOX_RATES).
+	cc -O1 -Wall -Wextra -Werror -Ifw -DBOX_RATES=2 -o $(B)/host/sgtest_48 tests/host/sgtest.c $(HOSTFW) -lm
+	RATES=2 $(PYTHON) tests/host/test_tunnel.py $(B)/host/sgtest_48
 
 # tools/diagnostics/sd16_status.py asks this firmware for its record; no network.
 test-status:
@@ -359,7 +431,7 @@ test-net:
 	$(PYTHON) tests/host/test_web.py $(B)/net/nettest
 	$(PYTHON) tests/host/test_web_api.py $(B)/net/nettest
 	$(PYTHON) tests/host/test_events.py $(B)/net/nettest
-	cc -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -DBOX_SD8 -DNET -Ifw -I$(B)/net -o $(B)/net/nettest_sd8 tests/host/nettest.c $(NETFW) $(HOSTFW) -lm
+	cc -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -DBOX=sd8 -DNET -Ifw -I$(B)/net -o $(B)/net/nettest_sd8 tests/host/nettest.c $(NETFW) $(HOSTFW) -lm
 	$(PYTHON) tests/host/test_inputs.py $(B)/net/nettest_sd8
 
 # Operating mode from the start-up, address from the Device DNA, LED patterns.
@@ -374,44 +446,74 @@ test-rxphase:
 	cc -O1 -Wall -Wextra -Werror -Ifw -o $(B)/host/fwtest_rx tests/host/fwtest.c fw/mode.c fw/crc32.c fw/led.c fw/rxphase.c $(HOSTFW)
 	$(PYTHON) tests/host/test_rxphase.py $(B)/host/fwtest_rx
 
+# Read before the lists of sources, which it changes.
+BOX ?= sd16
+include ../../shared/lineup/box.mk.txt
 RTL := rtl/top.v rtl/soc.v $(CPU) rtl/eth/rmii_in.v rtl/eth/port_select.v rtl/eth/sg_listen.v rtl/eth/eth_rxq.v rtl/eth/eth_txq.v rtl/eth/mdio_poll.v \
        rtl/mcu/mcu_bus.v rtl/mcu/dac_speed.v rtl/mcu/uart_log.v rtl/dna.v rtl/audio/sample_clock.v rtl/audio/pll_mon.v $(AUDIO) rtl/audio/adda.v rtl/audio/aes3_tx.v
-TOPSIM := sim/tb_top.v sim/two_ports.v sim/converters.v sim/phy_model.v
+RTL := $(filter-out $(addprefix %/,$(BOX_RTL_WITHOUT_SOUNDGRID)),$(RTL)) $(BOX_RTL_MORE_SOUNDGRID)
+# Behind the pads of a board: BOARD_FILE, BOARD_DEFINES and RTL come from boxes/shared/lattice or xilinx (make test-box KIND=soundgrid).
+TOPSIM := sim/tb_top.v sim/two_ports.v sim/converters.v sim/phy_model.v $(BOX_SIM_MORE) $(BOARD_FILE)
+TB_DEFINES = -Isim $(BOARD_BENCH) $(if $(BOX_WIDE),-DECP5_CELLS)
 # PHY_NS=6.5: another delay of the RMII clock to the PHY, 8.3 ns if not given. TOP_DEFS: more definitions for the bench.
-# BOX=sd8: program and gateware of an SD8, 8 inputs and a chain of 72 bits; not for the scenarios of web.py and ports.py, which name inputs above 8.
+# BOX=sd8 or another one of docs/lineup.md: program and gateware of that box, for an SD8 8 inputs and a chain of 72 bits; not for the scenarios of web.py and ports.py, which name inputs above 8.
 # NET=0: program and gateware without the web page, and without its scenarios. AES_PINS=0: without the pads of the digital outputs.
 NET ?= 1
 AES_PINS ?= 1
 override NET := $(filter 1,$(NET))
-BOX ?= sd16
-INPUTS := $(if $(filter sd8,$(BOX)),8,16)
-TOP := top$(if $(filter sd8,$(BOX)),-sd8)$(if $(NET),,-no-net)
-TOP_SCENARIOS ?= $(if $(NET),web web-far setup) ionic ionic-9-16 locked late-safe late-1-8 late-9-16 moved-safe bumped switch-safe controller-silent no-dna phases hears-nothing drift ports ports-settle ports-slave ports-safe ports-foreign ports-b config-switch role restart clock-stream resume rates recorder aes
+INPUTS := $(BOX_INPUTS)
+# What the board of a box may not do yet (boxes/shared/lattice/boards).
+BOARD_FWDEFS ?=
+export BOARD_FWDEFS
+TOP := top$(if $(filter-out sd16,$(BOX)),-$(BOX))$(if $(NET),,-no-net)
+# With 8 inputs: every scenario in which the inputs, the preamps, their locks, the ports or the clock play a part, and the digital outputs.
+SCENARIOS_8 := ionic ionic-9-16 locked switch-safe late-safe moved-safe bumped patch role rates rates-short recorder aes phases hears-nothing drift ports ports-settle ports-slave ports-foreign ports-b restart clock-stream resume
+TOP_SCENARIOS ?= $(if $(filter 8,$(INPUTS)),$(SCENARIOS_8),$(if $(BOX_WIDE),$(SCENARIOS_32),$(SCENARIOS_16)))
+# A DL32 has no OUT switch, no digital outputs and no line to the preamps: the scenarios about them have nothing to look at.
+SCENARIOS_32 := web web-far ionic controller-silent no-dna phases hears-nothing drift ports ports-settle ports-slave ports-foreign ports-b config-switch role restart clock-stream resume patch rates rates-short recorder
+SCENARIOS_16 := $(if $(NET),web web-far setup) ionic ionic-9-16 locked late-safe late-1-8 late-9-16 moved-safe bumped switch-safe controller-silent no-dna phases hears-nothing drift ports ports-settle ports-slave ports-safe ports-foreign ports-b config-switch role restart clock-stream resume patch rates rates-short recorder aes
 # Delays shortened for the simulation: controller silent, switch stable, flashes of the mode, activation, mute
 # around a change of rate, wait before a stream is heard (longer than from a change of rate
 # to the configuration that follows it, as on the unit) and the stop that begins it, nothing received (shown first, then another sampling phase), silence of an input whose 48 V
-# is switched (the ramp to zero takes 11 ms).
-TOP_FWDEFS := -DMCU_TIMEOUT_MS=6 -DSEL_STABLE_MS=2 -DMODE_FLASH_MS=2 -DACTIVATE_LEAD=512 -DPAUSE_MS=4 -DSEAT_STILL_MS=4 -DSEAT_MAX_MS=12 -DSETTLE_MS=24 -DSTOP_MS=8 -DDEAF_MS=40 -DRXPHASE_MS=90 -DMUTE_MS=14
-test-top: $(if $(NET),test-net)
+# is switched (the ramp to zero takes 11 ms). With 32 inputs audio_follow() is busy for 16 ms before a switch (SW_PREP): as on the unit, the lead of
+# a configuration and the longest wait for the converter frame, 235 ms and 3 s there, are longer than that, and
+# the lead leaves room for the seat of the converter frame and the ramp of the inputs, 20 ms.
+# Until a stream may be heard, in ms: 3,000 on the unit. The checks of rates.py and aes_lines.py read it too.
+SETTLE_MS := 24
+export SETTLE_MS
+TOP_ENV = BOARD_DEFINES="$(BOARD_DEFINES)" BOX=$(BOX) INPUTS=$(INPUTS) KSZ=$(findstring KSZ_PHYS,$(BOARD_DEFINES)) NETTEST=$(abspath $(B))/$(if $(BOX_WIDE),wide,$(TOP))/nettest
+TOP_FWDEFS := -DMCU_TIMEOUT_MS=6 -DSEL_STABLE_MS=2 -DMODE_FLASH_MS=2 -DACTIVATE_LEAD=$(if $(BOX_WIDE),2048,512) -DPAUSE_MS=4 -DSEAT_STILL_MS=4 -DSEAT_MAX_MS=$(if $(BOX_WIDE),24,12) -DSETTLE_MS=$(SETTLE_MS) -DSTOP_MS=8 -DDEAF_MS=40 -DRXPHASE_MS=90 -DMUTE_MS=14 -DRETIME_STILL=480
+# SIMULATOR=verilator: the bench as a program made by Verilator, many times faster. It knows no X, so it does not replace the other one.
+SIMULATOR ?= iverilog
+ifeq ($(SIMULATOR),verilator)
+TOP_WITH = verilator --binary --timing --default-language 1364-2005 -j 4 -O3 --no-assert -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD -Wno-MULTIDRIVEN --top-module tb_top \
+  --Mdir $(abspath $(B)/$(TOP))/$$sc/verilated -o $(abspath $(B)/$(TOP))/$$sc/tb.vvp
+TOP_RUN := ./tb.vvp
+else
+TOP_WITH = iverilog -g2005 -s tb_top -o $(B)/$(TOP)/$$sc/tb.vvp
+TOP_RUN := vvp -n tb.vvp
+endif
+test-top: $(if $(BOX_WIDE),wide-nettest,$(if $(NET),test-net))
 	@mkdir -p $(B)/$(TOP) $(B)/host
 	$(MAKE) -s -C fw BOX=$(BOX) B=../$(B)/$(TOP) FWDEFS="$(TOP_FWDEFS)$(if $(NET), -DNET_SECOND_MS=2)" NET=$(NET)
-	cc -O1 -Ifw $(if $(filter sd8,$(BOX)),-DBOX_SD8) -o $(B)/host/sgtest_top tests/host/sgtest.c $(HOSTFW) -lm
+	cc -O1 -Ifw $(BOX_C) $(BOARD_FWDEFS) -o $(B)/host/sgtest_top tests/host/sgtest.c $(HOSTFW) $(if $(BOX_WIDE),fw/sg_stagegrid.c) -lm
+	@# The network part of the same box on this computer, with the page that the unit carries: web.py compares with it. That of a box with 32 inputs is made by wide-nettest.
+	test -z "$(if $(BOX_WIDE),,$(NET))" || cc -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all $(BOX_C) $(BOARD_FWDEFS) -DNET -Ifw -I$(B)/$(TOP) -o $(B)/$(TOP)/nettest tests/host/nettest.c $(NETFW) $(HOSTFW) -lm
 	@for sc in $(TOP_SCENARIOS); do \
 	  echo "--- scenario $$sc"; \
-	  mkdir -p $(B)/$(TOP)/$$sc && cp $(B)/$(TOP)/fw.hex $(B)/$(TOP)/fw1.hex $(B)/$(TOP)/fw2.hex $(B)/$(TOP)/fw3.hex $(B)/$(TOP)/$$sc/ || exit 1; \
-	  INPUTS=$(INPUTS) $(PYTHON) tests/sim/test_top.py prepare $(B)/$(TOP)/$$sc $$sc || exit 1; \
-	  iverilog -g2005 -DSIM -DNET=$(if $(NET),1,0) -DINPUTS=$(INPUTS) $(if $(filter 0,$(AES_PINS)),-DAES_PINS_OFF) $(if $(PHY_NS),-DPHY_NS=$(PHY_NS)) $(TOP_DEFS) $$($(PYTHON) tests/sim/test_top.py defines $$sc) -s tb_top -o $(B)/$(TOP)/$$sc/tb.vvp $(TOPSIM) $(RTL) || exit 1; \
-	  (cd $(B)/$(TOP)/$$sc && vvp -n tb.vvp) || exit 1; \
-	  INPUTS=$(INPUTS) NET=$(NET) AES_PINS=$(AES_PINS) $(PYTHON) tests/sim/test_top.py check $(B)/$(TOP)/$$sc $$sc $(B)/host/sgtest_top || exit 1; \
+	  mkdir -p $(B)/$(TOP)/$$sc && cp $(B)/$(TOP)/fw.hex $(B)/$(TOP)/fw1.hex $(B)/$(TOP)/fw2.hex $(B)/$(TOP)/fw3.hex $(if $(BOX_LARGE_MEMORY),$(B)/$(TOP)/fw4.hex $(B)/$(TOP)/fw5.hex) $(B)/$(TOP)/$$sc/ || exit 1; \
+	  $(TOP_ENV) $(PYTHON) tests/sim/test_top.py prepare $(B)/$(TOP)/$$sc $$sc || exit 1; \
+	  $(TOP_WITH) -DSIM -DNET=$(if $(NET),1,0) -DINPUTS=$(INPUTS) $(if $(filter 0,$(AES_PINS)),-DAES_PINS_OFF) $(if $(BOX_WIDE),$(BOX_V),$(filter-out -DAES_PINS_OFF,$(BOX_V))) $(if $(PHY_NS),-DPHY_NS=$(PHY_NS)) $(TOP_DEFS) $(TB_DEFINES) $$($(TOP_ENV) $(PYTHON) tests/sim/test_top.py defines $$sc) $(TOPSIM) $(RTL) || exit 1; \
+	  (cd $(B)/$(TOP)/$$sc && $(TOP_RUN)) || exit 1; \
+	  $(TOP_ENV) NET=$(NET) AES_PINS=$(if $(BOX_WIDE),0,$(AES_PINS)) $(PYTHON) tests/sim/test_top.py check $(B)/$(TOP)/$$sc $$sc $(B)/host/sgtest_top || exit 1; \
 	done
 
 # The image without the web page and without the pads of the digital outputs still builds, and answers as before.
 test-top-no-net:
 	$(MAKE) test-top NET=0 AES_PINS=0 TOP_SCENARIOS=ionic
 
-# The SD8: every scenario in which its inputs, its preamps or their locks play a part, and the digital outputs.
 test-top-sd8:
-	$(MAKE) test-top BOX=sd8 TOP_SCENARIOS="ionic ionic-9-16 locked switch-safe late-safe moved-safe bumped rates recorder aes"
+	$(MAKE) test-top BOX=sd8
 
 # Not a test: cycles of the main loop and of the answers, to compare two versions. One scenario of test-top.
 TIME_SCENARIO ?= ionic
@@ -429,4 +531,4 @@ fw:
 clean:
 	rm -rf build
 
-.PHONY: test-top-sd8 help test test-audio test-level test-meter test-cuts test-rxstat test-late test-servo test-sg test-net test-fuzz test-tunnel test-status test-gain test-mute test-settle test-outputs test-tables test-mode test-rxphase test-top test-top-no-net test-aes3 test-aes-lines test-mac test-rxq test-ports test-cpu test-rom test-rvc test-build loop-time fw clean
+.PHONY: wide-nettest test-wide-program test-top-sd8 help test test-program test-audio test-audio-wide test-level test-meter test-cuts test-rxstat test-late test-rx-sets test-servo test-sg test-net test-fuzz test-tunnel test-status test-gain test-mute test-settle test-outputs test-tables test-mode test-rxphase test-top test-top-no-net test-aes3 test-aes-lines test-mac test-rxq test-ports test-cpu test-rom test-rvc test-build loop-time fw clean

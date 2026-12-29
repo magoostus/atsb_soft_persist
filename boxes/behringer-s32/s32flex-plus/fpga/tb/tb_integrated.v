@@ -1,49 +1,6 @@
 // Copyright (c) 2026 xiaoyu and the S32Flex+ contributors
 `timescale 1ns/1ps
 
-// Functional models for Lattice ECP5 primitives in Icarus Verilog simulation
-module EHXPLLL #(
- parameter integer CLKI_DIV = 1, CLKFB_DIV = 1,
- parameter integer CLKOP_DIV = 1, CLKOS_DIV = 1,
- parameter integer CLKOP_CPHASE = 0, CLKOS_CPHASE = 0,
- parameter integer CLKOP_FPHASE = 0, CLKOS_FPHASE = 0,
- parameter FEEDBK_PATH = "CLKOP",
- parameter CLKOP_ENABLE = "ENABLED", CLKOS_ENABLE = "ENABLED",
- parameter CLKOP_TRIM_POL = "FALLING", CLKOP_TRIM_DELAY = 0,
- parameter CLKOS_TRIM_POL = "FALLING", CLKOS_TRIM_DELAY = 0,
- parameter OUTDIVIDER_MUXA = "DIVA", OUTDIVIDER_MUXB = "DIVB",
- parameter OUTDIVIDER_MUXC = "DIVC", OUTDIVIDER_MUXD = "DIVD",
- parameter PLL_LOCK_MODE = 0,
- parameter PLLRST_ENA = "DISABLED",
- parameter INTFB_WAKE = "DISABLED",
- parameter STDBY_ENABLE = "DISABLED",
- parameter DPHASE_SOURCE = "DISABLED",
- parameter PLUW_ENABLE = "DISABLED"
-)(
- input CLKI, input CLKFB, input PHASESEL1, input PHASESEL0, input PHASEDIR,
- input PHASESTEP, input PHASELOADREG, input STDBY, input PLLWAKESYNC,
- input RST, input ENCLKOP, input ENCLKOS, input ENCLKOS2, input ENCLKOS3,
- output reg CLKOP, output reg CLKOS, output CLKOS2, output CLKOS3,
- output reg LOCK, output INTLOCK, output REFCLK, output CLKINTFB
-);
- initial begin CLKOP = 0; CLKOS = 0; LOCK = 0; #100 LOCK = 1; end
- always #5  CLKOP = ~CLKOP; // 100 MHz
- always @(posedge CLKOP) CLKOS <= ~CLKOS; // 50 MHz phase-aligned 2:1
- assign CLKOS2 = 0; assign CLKOS3 = 0; assign INTLOCK = LOCK; assign REFCLK = CLKI; assign CLKINTFB = CLKOP;
-endmodule
-
-module ODDRX1F(input SCLK, input RST, input D0, input D1, output reg Q);
- initial Q = 0;
- always @(posedge SCLK) Q <= D0;
- always @(negedge SCLK) Q <= D1;
-endmodule
-
-module IDDRX1F(input SCLK, input RST, input D, output reg Q0, output reg Q1);
- initial begin Q0 = 0; Q1 = 0; end
- always @(posedge SCLK) Q0 <= D;
- always @(negedge SCLK) Q1 <= D;
-endmodule
-
 module tb_integrated;
  `include "regs.h"
  `include "common.h"
@@ -119,64 +76,7 @@ module tb_integrated;
   end
  end
 
- // Realistic 4.5 MHz SPI Mode 0 master (~111 ns half-period)
- task automatic spi_byte(input [7:0] tx_b, output [7:0] rx_b);
-  integer k;
-  begin
-   rx_b = 0;
-   for (k = 7; k >= 0; k = k - 1) begin
-    spi_mosi = tx_b[k];
-    #111;
-    spi_clk = 1'b1;
-    rx_b[k] = spi_miso;
-    #111;
-    spi_clk = 1'b0;
-   end
-  end
- endtask
-
- task automatic spi_w32(input [14:0] a, input [31:0] v);
-  reg [7:0] d;
-  begin
-   spi_ncs = 1'b0; #150;
-   spi_byte({1'b1, a[14:8]}, d);
-   spi_byte(a[7:0], d);
-   spi_byte(8'h00, d);
-   spi_byte(v[31:24], d); spi_byte(v[23:16], d); spi_byte(v[15:8], d); spi_byte(v[7:0], d);
-   #150; spi_ncs = 1'b1; #250;
-  end
- endtask
-
- task automatic spi_r32(input [14:0] a, output [31:0] v);
-  reg [7:0] d, b3, b2, b1, b0;
-  begin
-   spi_ncs = 1'b0; #150;
-   spi_byte({1'b0, a[14:8]}, d);
-   spi_byte(a[7:0], d);
-   spi_byte(8'h00, d);
-   spi_byte(8'h00, b3); spi_byte(8'h00, b2); spi_byte(8'h00, b1); spi_byte(8'h00, b0);
-   v = {b3, b2, b1, b0};
-   #150; spi_ncs = 1'b1; #250;
-  end
- endtask
-
- task automatic spi_r64_tick(output [63:0] t);
-  reg [7:0] d, b3, b2, b1, b0;
-  reg [31:0] lo, hi;
-  begin
-   // Burst read 2 words starting at REG_TICK_LO (0x0005, 0x0006) in ONE CS!
-   spi_ncs = 1'b0; #150;
-   spi_byte({1'b0, REG_TICK_LO[14:8]}, d);
-   spi_byte(REG_TICK_LO[7:0], d);
-   spi_byte(8'h00, d);
-   spi_byte(8'h00, b3); spi_byte(8'h00, b2); spi_byte(8'h00, b1); spi_byte(8'h00, b0);
-   lo = {b3, b2, b1, b0};
-   spi_byte(8'h00, b3); spi_byte(8'h00, b2); spi_byte(8'h00, b1); spi_byte(8'h00, b0);
-   hi = {b3, b2, b1, b0};
-   #150; spi_ncs = 1'b1; #250;
-   t = {hi, lo};
-  end
- endtask
+ `include "spi_tasks.h"
 
  reg [7:0] tx_frame[0:255];
  reg [7:0] rx_frame[0:255];
@@ -206,48 +106,7 @@ module tb_integrated;
   end
  endtask
 
- // TDM8 ADC behavioral model (CS5368: updates on falling AD_BCLK, 20 ns propagation delay)
- // Note: AD_REVERSED means hardware slot s carries logical channel (line*8 + (7 - s)).
- reg [23:0] adc_val[0:31];
- reg [7:0]  tdm_bit = 0;
- reg        prev_fs = 0;
- reg [23:0] dac_cap[0:15];
- reg [23:0] dac_sr0 = 0, dac_sr1 = 0;
- reg [7:0]  dac_bit = 0;
- reg        prev_dfs = 0;
-
- always @(posedge ad_bclk) begin
-  if (ad_fsync && !prev_fs) tdm_bit <= 0;
-  else tdm_bit <= tdm_bit + 8'd1;
-  prev_fs <= ad_fsync;
- end
- always @(negedge ad_bclk) begin
-  // 18 ns CS5368 t_d + board delay; verifies rising-edge capture at phase[1:0] == 2.
-  #18;
-  if (tdm_bit[4:0] < 5'd24) begin
-   ad_data[0] <= adc_val[0  + (7 - tdm_bit[7:5])][23 - tdm_bit[4:0]];
-   ad_data[1] <= adc_val[8  + (7 - tdm_bit[7:5])][23 - tdm_bit[4:0]];
-   ad_data[2] <= adc_val[16 + (7 - tdm_bit[7:5])][23 - tdm_bit[4:0]];
-   ad_data[3] <= adc_val[24 + (7 - tdm_bit[7:5])][23 - tdm_bit[4:0]];
-  end else begin
-   ad_data <= 4'b0;
-  end
- end
-
- always @(posedge da_bclk) begin
-  if (da_fsync && !prev_dfs) begin
-   dac_bit <= 0;
-  end else begin
-   dac_sr0 <= {dac_sr0[22:0], da_data0};
-   dac_sr1 <= {dac_sr1[22:0], da_data1};
-   if (dac_bit[4:0] == 5'd23) begin
-    dac_cap[dac_bit[7:5]]     <= {dac_sr0[22:0], da_data0};
-    dac_cap[8 + dac_bit[7:5]] <= {dac_sr1[22:0], da_data1};
-   end
-   dac_bit <= dac_bit + 8'd1;
-  end
-  prev_dfs <= da_fsync;
- end
+ `include "tdm_converters.h"
 
  // Wire-level biphase-mark decoder on AES3_A_TXP (6.144 MHz half-cell clock = PLL_OUT / 8).
  reg [7:0] aes_sr = 0;
@@ -403,7 +262,7 @@ module tb_integrated;
 
   // TEST 2: 100 MHz SPI ID + 64-bit TICK burst read + MDIO bit-bang
   spi_r32(REG_ID, r);
-  check(r == REG_ID_MAGIC, "REG_ID == 0x53333203");
+  check(r == REG_ID_MAGIC, "REG_ID == 0x53333204");
   spi_r64_tick(tk0);
   #5000;
   spi_r64_tick(tk1);
@@ -592,8 +451,8 @@ module tb_integrated;
   check(meters[45] > 32'd0, "Output meter[45] (cross-word ch_map[5]=3) non-zero");
   $display("PASS [8] ACT_ST swap, non-contiguous ch_map (incl. 0xFF & cross-word), +6dB Q4.20 gain, 68-slot burst meters verified");
 
-  // TEST 9: AES3_A_TXP biphase-mark decoded Channel Status Byte 0 == 0x91 (Pro, PCM, No Emphasis, 48 kHz).
-  check(aes_cs_done && aes_cs_byte0 == 8'h91, "AES3_A_TXP BMC-decoded Channel Status Byte 0 == 0x91");
+  // TEST 9: AES3_A_TXP biphase-mark decoded Channel Status Byte 0 == 0x85 (Pro, PCM, No Emphasis, 48 kHz).
+  check(aes_cs_done && aes_cs_byte0 == 8'h85, "AES3_A_TXP BMC-decoded Channel Status Byte 0 == 0x85");
   $display("PASS [9] AES3_A_TXP BMC-decoded Channel Status Byte 0 == 0x%02x verified", aes_cs_byte0);
 
   // TEST 10: 96 kHz double-rate switch (converter clocks, sample counter, loopback audio).

@@ -96,3 +96,8 @@ pub const SCB_SHPR3: u32 = 0xE000_ED20;
 
 /// 96-bit factory unique device identifier (RM0008 / GD32F30x).
 pub const UID_BASE: u32 = 0x1FFF_F7E8;
+
+/// Type and revision of the controller, and its memories in KB: RAM in the high half where the maker says it, flash in the low one. For the console: of the
+/// second kind of the S32 neither is known.
+pub const CHIP_ID: u32 = 0xE004_2000;
+pub const MEMORY_KB: u32 = 0x1FFF_F7E0;

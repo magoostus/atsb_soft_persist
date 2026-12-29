@@ -15,16 +15,18 @@ SHARED := $(filter-out $(AOIP)/main.c $(AOIP)/led.c,$(wildcard $(AOIP)/*.c)) \
 SRC := s32_startup.S $(wildcard *.c) $(SHARED)
 # -Wno-type-limits: web.c compares with PAGE_BESIDE, which is 0 here.
 CFLAGS := -mcpu=cortex-m3 -mthumb -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -std=c11 -Wall -Wextra -Werror -Wno-type-limits -g \
-          -DBOX_S32 -DFW_STAMPED -I. -I$(AOIP) -I$(SD16) -I$(B) -include shadow.h
+          -DBOX=s32 -DFW_STAMPED -I. -I$(AOIP) -I$(SD16) -I$(B) -include shadow.h
 LIBGCC = $(shell $(CROSS)gcc -mcpu=cortex-m3 -mthumb -print-libgcc-file-name)
 PLACE = -Wl,--defsym=SLOT_BASE=$(SLOT_BASE),--defsym=SLOT_BYTES=$(ROM_BYTES)
 LDFLAGS = -nostdlib -static $(PLACE) -Wl,-T,s32.ld -Wl,--gc-sections -Wl,-Map,$(B)/fw.map
-# Where the program lies: `alone` has all blocks from 4 to 0x7F; `shared` is the slot behind the SoundGrid program, blocks 58 to 126 (AOIP_MCU_BASE and _SIZE in
+# Where the program lies: `alone` ends below 0x08010000, 28 blocks of 2 KB. The first kind has 256 KB of flash; that of the second one is not known, and controllers with 20 KB of RAM begin at
+# 64 KB. When somebody has read it (`g` on the console, docs/hardware-test.md, S1) this can grow, up to block 0x7F for the first kind. `shared` is the slot behind the SoundGrid program, blocks 58 to 126 (AOIP_MCU_BASE and _SIZE in
 # ../../mcu/s32-boot/src/layout.rs).
 SLOT ?= alone
 SLOT_BASE := $(if $(filter shared,$(SLOT)),0x0801D000,0x08002000)
-ROM_BYTES := $(if $(filter shared,$(SLOT)),141312,253952)
-RAM_BYTES := 49152
+ROM_BYTES := $(if $(filter shared,$(SLOT)),141312,57344)
+# One kind of S32 has 48 KB, the other one less: s32.ld.
+RAM_BYTES := 20480
 STACK_BYTES := 4096
 # Packing needs a key that is not in this repository.
 MCU_PACK ?= ../../tools/mcu_image.py
@@ -46,8 +48,9 @@ $(B)/build.h: FORCE
 	@sh $(AOIP)/stamp.sh $@ boxes/behringer-s32/s32flex-plus/aoip
 FORCE:
 
-$(B)/fw.elf: $(SRC) $(wildcard *.h $(AOIP)/*.h $(SD16)/*.h) s32.ld Makefile $(B)/web_page.h $(B)/build.h
+$(B)/fw.elf: $(SRC) $(wildcard *.h $(AOIP)/*.h $(SD16)/*.h) s32.ld check_stack.py Makefile $(B)/web_page.h $(B)/build.h
 	$(CROSS)gcc $(CFLAGS) $(LDFLAGS) -o $@ $(SRC) $(LIBGCC)
+	@$(PYTHON) check_stack.py $(CROSS) $@ $(STACK_BYTES)
 
 $(B)/fw.bin: $(B)/fw.elf
 	$(CROSS)objcopy -O binary $< $@
@@ -58,7 +61,7 @@ $(B)/fw_mcubin.bin: $(B)/fw.bin $(MCU_PACK) $(MCU_KEY)
 # ---- tests on the computer, with the sanitizers
 HB ?= ../build/fw-host
 HOSTCC := cc -std=c11 -D_DEFAULT_SOURCE -g -O1 -Wall -Wextra -Werror -Wno-type-limits -fsanitize=address,undefined -fno-sanitize-recover=all \
-          -DBOX_S32 -I. -I$(AOIP) -I$(SD16) -I$(HB) -include shadow.h
+          -DBOX=s32 -I. -I$(AOIP) -I$(SD16) -I$(HB) -include shadow.h
 $(HB)/test_%: tests/test_%.c s32_%.c $(wildcard *.h)
 	@mkdir -p $(HB)
 	$(HOSTCC) -o $@ $< s32_$*.c
@@ -77,20 +80,31 @@ $(HB)/test_start: tests/test_start.c s32_main.c $(WHOLE) $(wildcard *.h $(AOIP)/
 
 # The program as a library for the tests that play a network around it (tests/unit.c), beside its image.
 unit: $(B)/fw.bin $(HB)/web_page.h
-	cc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-type-limits -DFW_STAMPED -DBOX_S32 -I. -I$(AOIP) -I$(SD16) -I$(B) -include shadow.h -shared -fPIC -Dmain=s32_main \
+	cc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-type-limits -DFW_STAMPED -DBOX=s32 -I. -I$(AOIP) -I$(SD16) -I$(B) -include shadow.h -shared -fPIC -Dmain=s32_main \
 	  -o $(B)/unit.lib tests/unit.c s32_main.c $(WHOLE)
 
 OWN_TESTS := hal front led mac preamp conv start
 test: $(addprefix $(HB)/test_,$(OWN_TESTS))
 	@set -e; for t in $^; do $$t; done
+	$(PYTHON) tests/test_check_stack.py $(CROSS) $(HB)/stack
+	$(MAKE) test-limits
+
+# The program with some KB more than there are does not link, neither in flash nor in RAM; with 4 bytes more it does.
+test-limits: $(B)/fw.elf
+	@set -e; mkdir -p $(HB); try() { printf '.section .%s.more,"a%s",%%%s\n.global more\nmore: .space %d\n' "$$1" "$$2" "$$3" "$$4" > $(HB)/more.S; \
+	  $(CROSS)gcc $(CFLAGS) $(LDFLAGS) -Wl,-u,more -o $(HB)/more.elf $(SRC) $(HB)/more.S $(LIBGCC) > $(HB)/more.txt 2>&1; }; \
+	try rodata '' progbits 4; try bss w nobits 4; \
+	if try rodata '' progbits 6144; then echo "too long, and linked"; exit 1; fi; grep -q "region .FLASH. overflowed" $(HB)/more.txt; \
+	if try bss w nobits 6144; then echo "too much RAM, and linked"; exit 1; fi; grep -q "left for the stack" $(HB)/more.txt; \
+	echo "limits: a program above $(ROM_BYTES) bytes of flash or $(RAM_BYTES) - $(STACK_BYTES) of RAM is refused"
 
 # A crash on an emulated Cortex-M3, which has less RAM and begins at the start of the flash.
 FAULT_SRC := s32_startup.S s32_vectors.c s32_fault.c s32_board.c s32_preamp.c s32_conv.c s32_mac.c $(SD16)/util.c
 test-fault: $(FAULT_SRC) tests/crash.c tests/test_fault.py s32.ld
 	@mkdir -p $(HB)
-	sed -e 's/LENGTH = 48K/LENGTH = 8K/' s32.ld > $(HB)/crash.ld
+	sed -e 's/LENGTH = 20K/LENGTH = 8K/' s32.ld > $(HB)/crash.ld
 	$(CROSS)gcc $(CFLAGS) -nostdlib -static -Wl,--defsym=SLOT_BASE=0x08000000,--defsym=SLOT_BYTES=65536 -Wl,-T,$(HB)/crash.ld -Wl,--gc-sections -o $(HB)/crash.elf $(FAULT_SRC) tests/crash.c $(LIBGCC)
 	$(PYTHON) tests/test_fault.py $(HB)/crash.elf
 
 .DELETE_ON_ERROR:
-.PHONY: fw fw-pack test test-fault unit FORCE
+.PHONY: fw fw-pack test test-limits test-fault unit FORCE

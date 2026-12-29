@@ -1,7 +1,7 @@
 # Moving the network part to another FPGA or another box
 
 For somebody who has another board and wants this firmware on it. Each file says at its head what in it has to be looked at; this page has the whole and the order. What it says
-about this design is read from the sources. It was moved once, to a Lattice ECP5 with a microcontroller beside it: the [Behringer S32](../../../behringer-s32/s32flex-plus/aoip/README.md), 32 inputs and
+about this design is read from the sources. How several boxes are built from these sources: [lineup](../../../../docs/lineup.md). It was moved to a Lattice ECP5 with a microcontroller beside it: the [Behringer S32](../../../behringer-s32/s32flex-plus/aoip/README.md), 32 inputs and
 16 outputs. Look there first. What this page says about other chips is **not tried**.
 
 > 48 V, mutes and converter resets are dangerous when a pin floats or a clock is missing. Find them out first, on an opened unit, and bring the box up without the preamps.
@@ -86,18 +86,18 @@ computer. `tests/platform.c` is the smallest example of another platform.
 **With a microcontroller beside the FPGA** leave out `soc.v` and the processor, and bring these registers out over its bus. Whole frames in one transfer: 1,514 bytes. Speed is not critical, the
 gateware takes every time stamp, but for one place: `behind_a_packet()` in `rx_flow.c` counts its reads in place of a clock. From seeing a packet to writing `AUD_OUTPUT` it needs 8 us at least, or outputs change in the
 middle of a copy and lose up to 64 samples; with a slow bus its 400 looks hold the main loop for longer than the 2 ms that they take here. Define `hal_us()`, a count of microseconds, in your `hal.h`, and it uses that.
-A box adds its numbers to `fw/box.h`, brings a `hal.h` and a `shadow.h` of its own, and a main file that includes `port_look.h`, `audio_open.h` and `net_turn.h`: `boxes/behringer-s32/s32flex-plus/aoip/fw`. The program wants 38.5 KB of code, some 1.5 KB more without the instructions beyond RV32IC, and 7.5 KB of RAM, frame to send and stack included, little-endian, no floating point, no operating system. `main.c` is a loop without interrupts; its order
+A box brings its [description](../../../../docs/lineup.md), a `hal.h` and a `shadow.h` of its own, and a main file that includes `port_look.h`, `audio_open.h` and `net_turn.h`: `boxes/behringer-s32/s32flex-plus/aoip/fw`. The program wants 38.5 KB of code, some 1.5 KB more without the instructions beyond RV32IC, and 7.5 KB of RAM, frame to send and stack included, little-endian, no floating point, no operating system. `main.c` is a loop without interrupts; its order
 is explained in [interfaces.md](interfaces.md), section 6. Compilers for other processors: the files of `base/sd16/fw` read words of a frame at addresses that are a multiple of 2.
 
 ## 4. More channels
 
-Fewer, and another name: `fw/box.h` has what differs between two boxes with this board, `tests/box.py` the same for the tests, and `ise/stage.py` makes the gateware for the box of the program.
+Fewer, and another name: the [description of the box](../../../../docs/lineup.md) has what differs, `tests/box.py` the same for the tests, and `ise/stage.py` makes the gateware for the box of the program.
 The [SD8](../../../behringer-sd8/aoip/README.md) is done that way. For more channels than the gateware has:
 
 | What | Where |
 |---|---|
-| inputs, up to 32 | `adc` and `ph` in `audio.v`, `s_a` in `input_ring.v`; parameters `IW` of `audio_tx.v`, `CW` of `level.v` and `meter.v`; `fw/box.h` |
-| outputs, up to 16 | `o`, `ph`, the rings in `audio.v`; parameters `OUTPUTS` and `OWN` of `audio_rx.v`; `fw/box.h` |
+| inputs, up to 32 | `adc` and `ph` in `audio.v`, `s_a` in `input_ring.v`; parameters `IW` of `audio_tx.v`, `CW` of `level.v` and `meter.v`; the description of the box |
+| outputs, up to 16 | `o`, `ph`, the rings in `audio.v`; parameters `OUTPUTS` and `OWN` of `audio_rx.v`; the description of the box |
 | flows | 3 bits everywhere: `flows`, `seen`, `sn`, `senders`, `f`, and the ports 14336 to 14343 in `rx_filter.v`; `RX_FLOWS`, `TX_FLOWS` |
 
 What ends first is the line, not the FPGA: 100 Mbit/s and the round of `audio_tx.v` give 32 slots up to 48 kHz ([interfaces.md](interfaces.md), section 5). Every channel sent to a second receiver

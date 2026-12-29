@@ -55,7 +55,7 @@ with a listener without a name.
 - Silence in and nothing written while the beat is old, the generation is another, or the service is dead.
 - Zero time stamps one period apart, never backwards, never in the future, while the line gets a slope of +-100 parts in 10^6 2000 times a second.
 - With an IO thread running: another generation; the service dies (the driver goes on with its own mapping) and comes back with a new memory, found by the look once a second.
-- A rate chosen by a program: handed to the service as `wanted_rate`; without a service, changed by the driver itself.
+- A rate chosen by a program: handed to the service as `wanted_rate`, also when it has begun another generation that is not in force yet; without a service, changed by the driver itself.
 - Speed on an Apple M-series Mac, optimized build, 512 frames of 64 channels: WriteMix 1.2 to 2.1 µs, ReadInput 2.0 to 5.0 µs (median), GetZeroTimeStamp 0.02 µs.
 - The thread sanitizer is told to leave out three variables of the connection (`tests/tsan.txt`): it does not know that XPC runs handlers on the queue it was given.
 - `make SIGN=...` signed with a Developer ID, hardened runtime and timestamp, and `codesign --verify --strict` accepted it.

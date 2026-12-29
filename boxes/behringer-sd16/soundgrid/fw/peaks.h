@@ -3,9 +3,10 @@
  * takes out must still reach LV1, and the other way round. So each reader leaves for the other what it has read. */
 #ifndef PEAKS_H
 #define PEAKS_H
+#include "sg.h"
 #include <stdint.h>
 
-/* Highest peak of channel `ch` (0 to 15 inputs, 16 to 27 outputs) since the last call for the host: 24 bits, exactly what it
+/* Highest peak of channel `ch` (as sg_meter() in sg.h) since the last call for the host: 24 bits, exactly what it
  * would read from the audio block alone. */
 uint32_t peaks_host(unsigned ch);
 #define PEAKS_MS   200                   /* the values for the web are at least that old before new ones are taken */
@@ -17,7 +18,7 @@ unsigned peaks_db(unsigned ch, uint32_t ms);
 /* Reads the peak for both, when neither has for a while. */
 void peaks_look(unsigned ch);
 /* The channels that were at full scale in a peak read since the last call, bit per channel. */
-uint32_t peaks_clipped(void);
+peaks_t peaks_clipped(void);
 
 /* Provided by the platform: reads the peak out of the audio block, which clears it. */
 uint32_t peaks_take(unsigned ch);

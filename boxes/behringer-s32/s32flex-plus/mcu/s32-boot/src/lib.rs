@@ -13,6 +13,7 @@ pub mod image;
 pub mod layout;
 pub mod loader;
 pub mod picker;
+pub mod progress;
 
 pub const SECTOR: usize = 4096;
 

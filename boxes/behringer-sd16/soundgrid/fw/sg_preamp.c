@@ -8,11 +8,11 @@
 #include "identity.h"
 #include "util.h"
 
-static uint16_t pre_phantom;                              /* the RAM starts at zero: 48 V off */
-static uint16_t msg_48, read_48;                          /* 48 V in the last message, and in the one before, which has been read */
+static inputs_t pre_phantom;                              /* the RAM starts at zero: 48 V off */
+static inputs_t msg_48, read_48;                          /* 48 V in the last message, and in the one before, which has been read */
 static uint8_t host_gain[SG_NPRE];                        /* see sg_host_gain() */
-static uint16_t host_48, host_said48;                     /* 48 V as the host last sent it; channels it has sent one for */
-static uint8_t out_low;                                   /* outputs at +18 dBu */
+static inputs_t host_48, host_said48;                     /* 48 V as the host last sent it; channels it has sent one for */
+static outputs_t out_low;                                   /* outputs at +18 dBu */
 
 void sg_preamp_set(unsigned ch, unsigned step, int phantom)
 {
@@ -23,7 +23,8 @@ void sg_preamp_set(unsigned ch, unsigned step, int phantom)
 
 void sg_phantom_set(unsigned ch, int on)
 {
-    if (on) pre_phantom |= (uint16_t)(1u << ch); else pre_phantom &= (uint16_t)~(1u << ch);
+    if (BOX_PREAMPS_OFF && on) return;
+    if (on) pre_phantom |= (inputs_t)(1u << ch); else pre_phantom &= (inputs_t)~(1u << ch);
     sg_preamp_changed();
 }
 
@@ -32,11 +33,27 @@ unsigned sg_phantom(void) { return pre_phantom; }
 unsigned sg_phantom_waits(void) { return sg_preamp_taken() ? 0 : (pre_phantom ^ msg_48) | (msg_48 ^ read_48); }
 
 int sg_host_gain(unsigned ch) { return host_gain[ch] - 4; }
-int sg_host_phantom(unsigned ch) { return host_said48 >> ch & 1 ? host_48 >> ch & 1 : -1; }
+int sg_host_phantom(unsigned ch) { return host_said48 >> ch & 1 ? (int)(host_48 >> ch & 1) : -1; }
+
+#if BOX_WIDE
+/* The gain in half dB from -3 dB (sg_gain.h): -4 dB does not exist here, it is taken for -3. */
+void sg_host_sets_gain(unsigned ch, int db)
+{
+    sg_gain_want(ch, db < -3 ? 0 : 2 * (unsigned)(db + 3));
+    host_gain[ch] = (uint8_t)(db + 4);
+}
+
+void sg_host_sets_phantom(unsigned ch, int on)
+{
+    sg_phantom_set(ch, on);
+    host_said48 |= (inputs_t)(1u << ch);
+    host_48 = (inputs_t)((host_48 & ~(1u << ch)) | (unsigned)!!on << ch);
+}
+#endif
 
 void sg_out_full(unsigned out, int high)
 {
-    if (high) out_low &= (uint8_t)~(1u << out); else out_low |= (uint8_t)(1u << out);
+    if (high) out_low &= (outputs_t)~(1u << out); else out_low |= (outputs_t)(1u << out);
     sg_level(SG_NPRE + out, high ? SG_LEVEL_0DB : SG_LEVEL_0DB / 2);
 }
 unsigned sg_out_low(void) { return out_low; }
@@ -50,7 +67,7 @@ void sg_preamp_msg(uint32_t w[15])
     _Alignas(4) uint8_t v[52];
     read_48 = msg_48; msg_48 = pre_phantom;
     memset(v, 0, sizeof v);
-    for (unsigned i = 0; i < BOX_INPUTS; i++) v[i] = (uint8_t)(sg_gain_relay(i) | (pre_phantom >> i & 1) << 7);
+    if (!BOX_PREAMPS_OFF) for (unsigned i = 0; i < BOX_INPUTS; i++) v[i] = (uint8_t)(sg_gain_relay(i) | (pre_phantom >> i & 1) << 7);
     w[1] = 0x57534720u;                                   /* "WSG " */
     uint32_t c = (w[1] ^ w[1] >> 16) & 0xffff;
     for (unsigned i = 0; i < 13; i++) {
@@ -110,7 +127,7 @@ void sg_tunnel_ionic(const sg_t *s, uint8_t *d)
     }
     else if (cmd == IONIC_CMD_48V) {
         sg_phantom_set(ch, v == 1);
-        host_said48 |= (uint16_t)(1u << ch);
-        host_48 = (uint16_t)((host_48 & ~(1u << ch)) | (v == 1) << ch);
+        host_said48 |= (inputs_t)(1u << ch);
+        host_48 = (inputs_t)((host_48 & ~(1u << ch)) | (v == 1) << ch);
     }
 }

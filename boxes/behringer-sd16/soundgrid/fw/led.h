@@ -65,7 +65,7 @@ void led_collision(const uint8_t *frame, unsigned len, const uint8_t mac[6], uin
 int led_pattern(const struct led_in *in, int port);
 /* Code (no link << 1 | fault) of a pattern at time `ms`. */
 unsigned led_code(int pattern, int link, uint32_t ms);
-/* Value of R_LED: bit 3 B without a link, 2 A without a link, 1 B faulty, 0 A faulty. */
+/* Value of R_LED: bit 3 B without a link, 2 A without a link, 1 B faulty, 0 A faulty. BOX_FAULT_MUTES: the codes of that controller (led.c), which show less. */
 unsigned led_reg(const struct led_in *in, uint32_t ms);
 /* Value of R_LED while the operating mode is shown at start-up: `n` flashes of the LEDs of both ports, one every
  * MODE_FLASH_MS, then a pause of one flash at least. `t`: milliseconds since the mode is known; over after

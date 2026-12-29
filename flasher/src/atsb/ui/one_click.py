@@ -40,11 +40,12 @@ class State(Enum):
 
 class End(NamedTuple):
     """How a click ended. `title` and `lines` are the whole story, for the (i) and the log. `short`: the same in a few words beside
-    the button."""
+    the button. `checks`: what the user has to check at the start of the stagebox, as visible words."""
     status: str                     # ok, warning, blocked
     title: str
     lines: list[str]
     short: str
+    checks: tuple[str, ...] = ()
 
 
 class OneClick(QObject):
@@ -218,7 +219,7 @@ class OneClick(QObject):
             count = self.progress.total
             return self._end("ok", f"Done. {self.choice.label} is written.",
                              [f"{count} of {count} blocks confirmed by the stagebox.", *also, *self._box.after_write],
-                             f"{self.choice.version}{f' and controller {self.choice.controller}' if self._controller else ''} written")
+                             f"{self.choice.version}{f' and controller {self.choice.controller}' if self._controller else ''} written", result.startup_checks)
         self.can_retry = True
         if error.modified == NOTHING_CHANGED:
             return self._end("blocked", f"{error.title}. Nothing was written.",
@@ -244,14 +245,14 @@ class OneClick(QObject):
             return
         if self.state is State.ENDED and self.wrote:
             more = f"{reason} Nothing more was written."
-            return self._end(*self.outcome[:2], [*(x for x in self.outcome.lines if x != more), more], self.outcome.short)
+            return self._end(*self.outcome[:2], [*(x for x in self.outcome.lines if x != more), more], self.outcome.short, self.outcome.checks)
         self.choice = choice or self.choice
         self.can_retry = self.wrote = False
         self._end("warning", f"{reason} Nothing was written.", [f"Selected: {self.choice.label}."], f"Nothing written: {reason[:1].lower()}{reason[1:].rstrip('.')}")
 
-    def _end(self, status: str, title: str, lines: list[str], short: str) -> None:
+    def _end(self, status: str, title: str, lines: list[str], short: str, checks: tuple[str, ...] = ()) -> None:
         log.info("one click ended: %s", title)
-        self.outcome = End(status, title, lines, short)
+        self.outcome = End(status, title, lines, short, checks)
         self._ticket = None
         self._set(State.ENDED)
 

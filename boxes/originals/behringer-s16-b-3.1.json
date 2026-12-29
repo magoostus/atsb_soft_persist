@@ -1,0 +1,30 @@
+{
+  "note": "SHA-256 of the payloads inside the official S16 updater, those of the Lattice type. No manufacturer content is stored here.",
+  "name": "Original Behringer",
+  "purpose": "For X32, M32",
+  "manufacturer": "Behringer",
+  "title": "S16 Firmware 3.1",
+  "files": [
+    ".zip",
+    ".exe"
+  ],
+  "payloads": {
+    "fpga": {
+      "symbol": "_l_fpgabin",
+      "size": 582690
+    },
+    "controller": {
+      "symbol": "_mcubin",
+      "size": 16384
+    }
+  },
+  "releases": [
+    {
+      "version": "3.1",
+      "sha256": {
+        "fpga": "36531b6d2d54d32a84283bcae49cf18d36573aeb3a2dbeb69390b0b4b63ea398",
+        "controller": "cf1a2185aff4928c5b690c2f48bfc3abb75e476c3ec696ad20c14745d9749634"
+      }
+    }
+  ]
+}

@@ -104,7 +104,7 @@ Sources, short names:
 - Answer: number of the flow from 1, 4 bytes chosen by us, number of networks, result of each, 0. The first 6 bytes are the handle for stop (0x0101, handle
   only) and for other channels in the same slots (0x0102, handle, slots, channels) (netaudio). ifpga answered with the handle alone, and real units
   took it.
-- Real receivers repeat the start every 5 to 38 s (ifpga), so a repeated one changes nothing. Whether they send signs of life to the source
+- Real receivers repeat the start every 5 to 38 s (ifpga), so a repeated one changes nothing. A WING does begin the flow anew, a hole of 0.4 s (Eq-Libre, 2026-12-27; `BOX_LIFE_ON_BOTH`). Whether they send signs of life to the source
   port of the audio like netaudio and inferno do (every 250 ms) was not seen. A flow that had some ends 4 s after the last, as in
   inferno. A flow without any ends 2 minutes after its last request (our own rule): three repeats may be lost, and it is less than the
   5 minutes after which most switches forget where an address was and send unicast audio to every port.
@@ -246,7 +246,8 @@ the head is taken. A set is told from a question by length and content, never by
 | 0x1101 properties | places, used, each number and value; 0x8301 or 0x8205 is the offset of the latency in ns. 0x0211 and 0x0310 may stand beside it (netaudio), they are passed over | the content again (ifpga, seen to work with the controller) | record 0x0106 (guess) |
 
 - What offers them: bit 0x0010 in the first word of 0x1000 the labels of inputs; flag 0x0400 cleared in 0x3000 those of outputs (netaudio, inferno). ifpga has 0x0030 there and was renamed from the
-  controller, so no further bit is needed for the unit (ifpga README, inferred). **Ours: 0x0030.** 0x0020 offers multicast flows (ifpga: with it Dante Controller sends 0x2201; the real units seen all have it), 0x1000 would offer other requests for them (0x2601).
+  controller, so no further bit is needed for the unit (ifpga README, inferred). It is: with 0x0030 Dante Controller 4.18 greys out "Rename device", with 0x0031 it does not, both ways round (Eq-Libre on an S32, 2026-12-27).
+  **Ours: 0x0030, 0x0031 with `BOX_RENAME`.** 0x0020 offers multicast flows (ifpga: with it Dante Controller sends 0x2201; the real units seen all have it), 0x1000 would offer other requests for them (0x2601).
 - 0x2000 lists the fixed names of the inputs, 0x2010 the given ones; discovery has both, so a subscription by the fixed name survives (inferno: a fact only). Ours the same.
 - What we refuse gets result 0x0022, as an unknown request: which one real units give is not known (guess).
 - 0x8112 as result: there are more items, ask again from the next one (netaudio reads it so for 0x2000, 0x3000 and 0x3200).

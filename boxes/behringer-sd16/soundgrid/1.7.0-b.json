@@ -1,0 +1,53 @@
+{
+  "kind": "firmware",
+  "id": "behringer-sd16-b-soundgrid-1.7.0",
+  "name": "ATSB for SoundGrid",
+  "short": "SoundGrid",
+  "purpose": "For Waves LV1",
+  "version": "1.7.0",
+  "note": "Simulated only, never on a real one of this type",
+  "facts": {
+    "Sample rate": "44.1 and 48 kHz",
+    "Gain and 48 V": "locked off, not measured",
+    "Redundancy": "port A + B",
+    "Live use": "no"
+  },
+  "level": "simulated",
+  "device": "behringer-sd16",
+  "revisions": [
+    "B"
+  ],
+  "controller_versions": [
+    "03.00"
+  ],
+  "format": "lattice-bit",
+  "backend": "lattice-usb-hid",
+  "path": "behringer-sd16-b-soundgrid-1.7.0.bit",
+  "size": 356662,
+  "sha256": "725cfa5d2f289eafdac94e2d17298d66f709780d5efd0f6480480e2a397512f5",
+  "payload_sha256": "725cfa5d2f289eafdac94e2d17298d66f709780d5efd0f6480480e2a397512f5",
+  "minimum_manager_version": "0.14.0",
+  "build": {
+    "name": "top",
+    "commit": "b986b84",
+    "date": "2026-12-29"
+  },
+  "authors": [
+    "Rieger Gergő",
+    "Norman Alié and the OpenStagebox contributors",
+    "shaneyake (WavesProtocol)"
+  ],
+  "licence": "PolyForm-Noncommercial-1.0.0 AND MIT",
+  "source": "boxes/shared and boxes/behringer-sd16/soundgrid of this repository, built for this box from the state b986b84 before it was published here.",
+  "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence and the MIT text of WavesProtocol.",
+  "validation": "Never written to a real box. 175 pages; the original has 285. Simulated: what 1.7.0 changes, with every way in which a frame may end and a patch while sound plays. The other scenes of the whole box beside LV1 and a recorder ran with 1.6.0.",
+  "limitations": [
+    "With 1.6.1 of the same sources an output of a real DL32 jumped to full level at the moment of a patch. The likely cause is closed in 1.7.0, shown in the simulation, not on a box: keep loudspeakers and earphones off when you patch for the first time, and watch a meter.",
+    "Write the original firmware once with ATSB Flasher before this one, and check that the box works.",
+    "Every pin was read from the original firmware, nothing was measured on a box.",
+    "Gain and 48 V are meant to be locked off: microphones that need them do not work with it. The level that does it was read from the original firmware, not measured: measure 0 V at every input before anything is connected.",
+    "44.1 and 48 kHz only.",
+    "Only one box of this model with this file on one network: two would have the same address.",
+    "Not for live use."
+  ]
+}

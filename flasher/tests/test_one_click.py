@@ -3,11 +3,19 @@
 import pytest
 
 from one_click_page import KEY, WRITE, box, cards, gui, marked, open_window  # noqa: F401 - first: the Qt platform
+from PySide6.QtCore import QPoint, QRect  # noqa: E402
 from PySide6.QtWidgets import QFileDialog  # noqa: E402
 
 from conftest import UPDATE  # noqa: E402
+from firmware_files import make  # noqa: E402
 from atsb.ui.one_click import ARMED_SECONDS, State  # noqa: E402
 from simulated import SimulatedStagebox  # noqa: E402
+
+
+def checks_in_view(gui) -> bool:
+    """Where they are drawn now, not where they stand in the part that scrolls."""
+    area, frame = gui.w.home.choices.area, gui.w.home.choices.checks
+    return area.viewport().rect().contains(QRect(frame.mapTo(area.viewport(), QPoint()), frame.size()))
 
 
 def test_three_equal_choices(gui, box):
@@ -28,19 +36,42 @@ def test_connected_box_is_written_by_one_click(gui, box):
     assert box.restarted and len(box.reports) == WRITE
     assert "Done. Second 0.1.0 is written." in gui.said() and "291 of 291 blocks confirmed by the stagebox." in gui.said() and marked(gui) == ["Second"]
     assert gui.seen() == "0.1.0 written  Disconnect USB, then restart" and "restarts automatically" in gui.behind()
+    checks = gui.w.s.device().definition.startup_checks
+    assert any("48 V" in x for x in checks) and all(x in gui.text() for x in checks), "visible words, not only behind an (i)"
+    gui.w.resize(gui.w.minimumSize())
+    gui.wait(ms=40)
+    gui.shot("after-write-small")
+    assert checks_in_view(gui), "all of them can be read without scrolling, in the smallest window too"
     assert not any(map(gui.can, cards(gui))), "no click while its statements are hidden"
     for _ in range(3):
         gui.connect(box)                # still in update mode, seen again and again
     assert len(box.reports) == WRITE, "one click never gives two writes"
+    gui.click_state.end_unwritten("The window was not visible.")
+    assert all(x in gui.text() for x in checks), "the end of a write keeps them, whatever else is said"
     gui.click("Done")
     gui.connect(box)
     assert len(box.reports) == WRITE and gui.click_state.state is State.IDLE
+    assert not any(x in gui.text() for x in checks)
+
+
+def test_the_checks_are_seen_after_a_write_from_the_end_of_a_long_list(gui, box, tmp_path):
+    for i in range(6):
+        make(gui.w.s, tmp_path, f"More {i}")
+    gui.w.resize(gui.w.minimumSize())
+    gui.connect(box)
+    bar = gui.w.home.choices.area.verticalScrollBar()
+    bar.setValue(bar.maximum())
+    assert bar.value() > 0
+    gui.write(list(cards(gui))[-1])
+    gui.shot("after-write-long-list")
+    assert gui.w.home.choices.checks.isVisible() and checks_in_view(gui)
 
 
 def test_original_by_one_click(gui, box, factory_file):
     gui.connect(box)
     gui.write("Original Behringer")
     assert box.loaded_image(510716) == factory_file[1] and marked(gui) == ["Original Behringer"]
+    assert "Connect your console to AES50 port A" in gui.text(), "what to check after the original stands there too"
 
 
 def test_armed_click_waits_for_the_box(gui, box):
@@ -167,7 +198,7 @@ def test_unplugged_while_writing_then_tried_again(gui, box):
                                     if gui.click_state.progress.total and gui.click_state.writing else None)
     gui.write("ATSB for SoundGrid")
     assert seen and all(m == [] and not closed and "Do not switch off" in text for m, closed, text in seen)
-    assert gui.seen() == "Incomplete: 1.2.0  Unplug all XLRs, keep USB" and "update mode always remains available" in gui.behind()
+    assert gui.seen() == "Incomplete: 1.2.0  Unplug all XLRs, keep USB" and "Write it again before you use the stagebox" in gui.behind()
     gui.connect()
     assert marked(gui) == [] and gui.seen() == "Incomplete: 1.2.0  Unplug all XLRs, keep USB"
     box.unplug_after, before = None, len(box.reports)
@@ -387,7 +418,6 @@ def test_changed_file_names_its_firmware(gui, box):
 
 
 def test_packages_of_the_details_are_read_again(gui, services, tmp_path):
-    from firmware_files import make
     make(services, tmp_path, "Third")
     gui.w.open_details()
     gui.idle()

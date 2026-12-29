@@ -7,16 +7,17 @@ With the original one, a port without a console flashes red.
 
 | Problem | Solution |
 |---|---|
-| ATSB Flasher does not find the stagebox | Switch it off, connect USB, **then** switch it on. One that was switched on before the cable is connected is not visible. Try another cable and a direct USB port |
+| ATSB Flasher does not find the stagebox | Switch it off, connect USB, **then** switch it on; an S16 or DL16 with CONFIG held. One that was switched on before the cable is connected is not visible. Try another cable and a direct USB port |
 | The stagebox has no network, no audio and no link | The USB cable was connected at power-on, so it is in update mode. Unplug it, then switch off and on |
 | Programming was interrupted | Repeat it: see [interrupted programming](../../docs/restore-original.md#interrupted-programming) |
 | It does not start after an update | Check that USB is unplugged. Then write the firmware again, or [restore the original](../../docs/restore-original.md) |
 | "The original firmware must be updated first" | Write the official 3.1 file, then install the firmware |
 | The button says **Check** instead of **Write** | The firmware is not proven on this model, revision and controller version: [levels](user-guide.md#write-a-firmware) |
 | "duplicate serial number" in the menu | Two connected stageboxes have the same serial number: disconnect one |
-| "This stagebox is not supported" | Revision B, an S32 with the Xilinx FPGA, or another model: see [boxes](../../boxes/README.md) |
+| "This stagebox is not supported" | Another model: see [boxes](../../boxes/README.md) |
 | Live finds no running box | The computer needs a cable to the network of the box and an address in it. Try the [web page](../../boxes/behringer-sd16/soundgrid/docs/web-page.md) of the box in a browser: if it opens, add its address in the menu at the top. macOS: System Settings > Privacy & Security > Local Network |
 | "The stagebox is in use by another program" | Close the Behringer updater, OpenStagebox Manager or a second window |
+| "Data folder not writable" | Nothing was sent. Free disk space, or check the permissions of the [data folder](user-guide.md#where-your-data-is), then write again |
 | "The update server cannot be reached" | Check the internet connection, then try again later. Everything except updates works without it |
 | "The update list was refused" or "A downloaded file is not correct" | Nothing of it was used. Try again later. If it stays, report it |
 

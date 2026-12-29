@@ -8,6 +8,7 @@
  *
  *   H <st> <hex frame>   one main-loop turn with a received frame (time moves to st if later)
  *   L <st>               one main-loop turn without a frame
+ *   O <0|1>              the outputs are closed or open (outputs_playing()); open at the start
  *   S <moff>             make the device a locked clock slave of 00:1c:d1:aa:00:01
  *                        (master counter = local counter + moff)
  *
@@ -26,6 +27,7 @@
 static sg_t dev;
 static uint32_t now;                    /* local sample counter */
 static int show_console;
+static int playing = 1;
 
 void con_putc(char c) { if (show_console) fputc(c, stderr); }
 /* Milliseconds from the sample counter, from the last change of rate on. */
@@ -58,21 +60,23 @@ static void turn(const uint8_t *f, unsigned n)
     if (f) sg_handle(&dev, f, n, now, ms_at(now));
     sg_tick(&dev, now, ms_at(now));
     audio_follow(&dev, 0);
+    audio_retime(playing);
 }
 
 int main(int argc, char **argv)
 {
     uint8_t mac[6] = { 0x02, 0x53, 0x38, 0x00, 0x00, 0x01 };
-    const struct sg_identity *id = &sg_id_ionic;
+    const struct sg_identity *id = &SG_IDENTITY;
     static char line[8192];
     static uint8_t frame[2048];
     show_console = getenv("AUDIOSWITCH_CONSOLE") != NULL;
-    if (argc > 1) id = !strcmp(argv[1], "D") ? &sg_id_d : &sg_id_ionic;
+    if (argc > 1) id = !strcmp(argv[1], "D") ? &sg_id_d : &SG_IDENTITY;
     if (argc > 2) for (int i = 0; i < 6; i++) { unsigned b; sscanf(argv[2] + 2 * i, "%2x", &b); mac[i] = (uint8_t)b; }
     sg_init(&dev, mac, id, SG_NORMAL);
     while (fgets(line, sizeof line, stdin)) {
         unsigned v; int pos = 0;
         if (sscanf(line + 1, "%u %n", &v, &pos) < 1) return 2;
+        if (line[0] == 'O') { playing = (int)v; puts("."); continue; }
         if (line[0] == 'S') {
             static const uint8_t m[6] = { 0x00, 0x1c, 0xd1, 0xaa, 0x00, 0x01 };
             memcpy(dev.master, m, 6);

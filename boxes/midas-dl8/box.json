@@ -2,14 +2,65 @@
   "id": "midas-dl8",
   "manufacturer": "Midas",
   "model": "DL8",
-  "enabled": false,
-  "backend": null,
-  "usb_vid": null,
+  "enabled": true,
+  "backend": "lattice-usb-hid",
+  "usb_vid": "0x26A0",
   "product_pattern": null,
-  "revisions": [],
-  "controller_versions": [],
+  "revisions": [
+    {
+      "id": "B",
+      "name": "Revision B (Lattice FPGA)",
+      "supported": true,
+      "usb_pid": "0xDF02",
+      "fpga": "LFE5U-25F",
+      "fpga_idcode": "0x41111043",
+      "max_pages": 285,
+      "note": "Simulated only, no unit has been tested.",
+      "backend": "lattice-usb-hid",
+      "original": {
+        "update": "midas-dl8-3.1",
+        "level": "simulated",
+        "validation": "Simulated only. The official update was read and recognised, and how its updater writes was read from its machine code. ATSB Flasher has not written it to a real DL8 of this type.",
+        "note": "Not tried on a real one with ATSB Flasher",
+        "caution": "ATSB Flasher has never written a real DL8 of this type. The official updater of Midas, for Windows, does the same job: have it at hand.",
+        "startup_checks": [
+          "Connect your console to AES50 port A, with the outputs still disconnected, and check that it finds the stagebox."
+        ]
+      }
+    }
+  ],
+  "controller_versions": null,
+  "firmware_choices": [
+    {
+      "name": "ATSB for SoundGrid",
+      "purpose": "For Waves LV1"
+    },
+    {
+      "name": "ATSB for AoIP",
+      "purpose": "Dante compatible"
+    }
+  ],
+  "update_mode": [
+    "Switch the stagebox off.",
+    "Connect its USB port to this computer.",
+    "Switch it on with the cable connected."
+  ],
+  "after_write": [
+    "Disconnect USB, then switch the stagebox off and on again. It does not restart by itself.",
+    "With USB connected, it starts in update mode again."
+  ],
+  "connect_line": "Connect USB, then power on",
+  "done_line": "Disconnect USB, then switch off and on",
+  "recovery": "ATSB Flasher does not write to the USB update mode, so a write can be repeated.",
+  "interrupted": "Write it again before you use the stagebox. If you switch it on without USB, it may stay dead or start with a part of the firmware. ATSB Flasher does not write to the USB update mode, so a write can be repeated.",
+  "startup_checks": [
+    "Keep all outputs disconnected until the stagebox has started and its levels are right.",
+    "Check that 48 V is off at every input before you connect sources."
+  ],
   "limitations": [
-    "Planned: no firmware, and ATSB Flasher cannot write a DL8.",
-    "Lattice FPGA only. The USB identifier is known from the official update only; pins and preamps are unknown."
+    "Nobody has written a real DL8 with ATSB Flasher: everything here was tested with a simulated one only.",
+    "Before the first ATSB firmware, write the official update once with ATSB Flasher and check that the stagebox works. It shows that the program can write this unit, not yet the return from an ATSB firmware.",
+    "Which input gets 48 V, and which gain, was read from the official update and never measured. Unplug all sources before every write, and check every input afterwards.",
+    "Only one box of this model with this file on one network. Both would have the same address."
   ]
 }

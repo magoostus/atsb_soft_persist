@@ -78,6 +78,7 @@ static mut USB_BUS: Option<UsbBusAllocator<UsbBus<S32Usb>>> = None;
 static USB_CONSOLE: Mutex<RefCell<Option<UsbConsole>>> = Mutex::new(RefCell::new(None));
 
 /// Initialize USB CDC-ACM, enable IRQ 20, and assert `PA10` to attach to the host.
+#[inline(never)] // the device is built on the stack, 1 KB that the main loop must not carry along
 pub fn init() {
     // Drop D+ pull-up briefly so hosts re-enumerate cleanly after bootloader handoff.
     regs::clr(GPIOA, PA10_DP_PULLUP);

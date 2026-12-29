@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "box.h"
 #include "device.h"
 #include "follow.h"
 
@@ -22,28 +23,38 @@ typedef struct {
     double warm;                         /* ppm of drift over the first 10 minutes */
     double late, very_late;              /* share of messages behind an audio packet (21 us) or a long frame (123 us) */
     double lost;
-    int    change_at, silent;            /* s: another leader takes over after `silent` s without any */
+    int    change_at, silent;            /* s: another leader takes over after `silent` s without any; below 0: it is on the other network, 100 us further away */
     double change_ppm, change_time;      /* its crystal, and the jump of its time in seconds */
     int    cut_at, cut;                  /* s: cable out */
     int    rival;                        /* a second leader talks all the time */
     double max_us;                       /* allowed after the lock, outside the events */
     int    keeps_lock;                   /* must stay locked through the event */
+    int    mute;                         /* s: the leader answers no request before, or below 0 none after it */
 } scene_t;
 
 static const scene_t scenes[] = {
-    { "quiet, 1 h",            3600,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 5, 0 },
-    { "crystals 100 ppm off",  1200, -50,  50, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 5, 0 },
-    { "warming up, 5 ppm",     1800,  30,   0, 0.2, 5, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 5, 0 },
-    { "busy network",          1800,  20, -10, 0.2, 0, .50, .10, 0,    0, 0, 0, 0,      0, 0, 0, 5, 0 },
-    { "one message in 5 lost", 1800,  20, -10, 0.2, 0, .13, .01, .2,   0, 0, 0, 0,      0, 0, 0, 5, 0 },
-    { "new leader, same time", 1200,  20, -10, 0.2, 0, .13, .01, 0,  300, 2, 30, 0,     0, 0, 0, 5, 1 },
-    { "new leader, new time",  1200,  20, -10, 0.2, 0, .13, .01, 0,  300, 2, 5, -7654.321, 0, 0, 0, 5, 0 },
-    { "cable out for 5 min",   1200,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,    300, 300, 0, 5, 0 },
-    { "two leaders at once",   1200,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 1, 5, 0 },
+    { "quiet, 1 h",            3600,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 5, 0, 0 },
+    { "crystals 100 ppm off",  1200, -50,  50, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 5, 0, 0 },
+    { "warming up, 5 ppm",     1800,  30,   0, 0.2, 5, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 5, 0, 0 },
+    { "busy network",          1800,  20, -10, 0.2, 0, .50, .10, 0,    0, 0, 0, 0,      0, 0, 0, 5, 0, 0 },
+    { "one message in 5 lost", 1800,  20, -10, 0.2, 0, .13, .01, .2,   0, 0, 0, 0,      0, 0, 0, 5, 0, 0 },
+    { "new leader, same time", 1200,  20, -10, 0.2, 0, .13, .01, 0,  300, 2, 30, 0,     0, 0, 0, 5, 1, 0 },
+    { "new leader, new time",  1200,  20, -10, 0.2, 0, .13, .01, 0,  300, 2, 5, -7654.321, 0, 0, 0, 5, 0, 0 },
+    { "cable out for 5 min",   1200,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,    300, 300, 0, 5, 0, 0 },
+    { "two leaders at once",   1200,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 1, 5, 0, 0 },
     /* The loop follows a step of the speed of 60 ppm within the 167 us that keep the lock; 100 ppm, the most that two crystals
      * differ, cost the lock for the 40 s of a new search. */
-    { "new leader, 60 ppm off", 1200, 20, -30, 0.2, 0, .13, .01, 0,  300, 2, 30, 0,     0, 0, 0, 5, 1 },
-    { "new leader, 100 ppm off", 1200, 20, -50, 0.2, 0, .13, .01, 0, 300, 2, 50, 0,     0, 0, 0, 5, 0 },
+    { "new leader, 60 ppm off", 1200, 20, -30, 0.2, 0, .13, .01, 0,  300, 2, 30, 0,     0, 0, 0, 5, 1, 0 },
+    { "new leader, 100 ppm off", 1200, 20, -50, 0.2, 0, .13, .01, 0, 300, 2, 50, 0,     0, 0, 0, 5, 0, 0 },
+#ifdef BOX_NO_ANSWER_MS
+    /* The way of 3 us is not known: our time is behind by it. */
+    { "leader never answers",  1200,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 9, 0, 100000 },
+    { "answers after 100 s",   1200,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 9, 0, 100 },
+    { "2 answers, then none",  1200,  20, -10, 0.2, 0, .13, .01, 0,    0, 0, 0, 0,      0, 0, 0, 9, 0, -14 },
+    /* The place is searched from the 22nd second on. The first leader answers nobody; that of the other network, 18 s later, does from its 5th second on. It gets as long for that as the
+     * first one had: its way must not be taken for 0. */
+    { "silent, then another",   600,  20, -10, 0.2, 0, .13, .01, 0,   41, -1, -10, 0,   0, 0, 0, 5, 0, 45 },
+#endif
 };
 
 static double rnd(void) { return rand() / (RAND_MAX + 1.0); }
@@ -51,7 +62,7 @@ static double rnd(void) { return rand() / (RAND_MAX + 1.0); }
 /* Delay of one message in seconds: 3 us of path, plus waiting. */
 static double delay(const scene_t *s)
 {
-    double r = rnd(), d = 3e-6 + rnd() * 2e-7;
+    double r = rnd(), d = (s->silent < 0 ? 103e-6 : 3e-6) + rnd() * 2e-7;
     if (r < s->very_late) d += rnd() * 123e-6;
     else if (r < s->very_late + s->late) d += rnd() * 21e-6;
     return d;
@@ -82,13 +93,15 @@ static int run(const scene_t *s, int seed)
 #define LOCAL(x) ((uint64_t)(floor((local + (x) * rate) / rate * 16e6) / 16e6 * rate * 65536) & 0xffffffffffffull)
         if (s->change_at && !changed && t >= s->change_at + s->silent) {
             changed = 1; theirs = s->change_ppm; leader += s->change_time; id = 2;
+            if (s->silent < 0) follow_other(&f, ms);
         }
         if (follow_tick(&f, ms) && !cut) {
             ptp1_msg_t m = { .kind = PTP1_DELAY_RESP, .seq = f.req_seq, .source = { id } };
             double d = delay(s);
             follow_sent(&f, LOCAL(0));
             stamp(&m, leader + d * lrate);
-            if (!gone && rnd() >= s->lost) follow_msg(&f, &m, 0, ms);
+            int mutes = s->mute < 0 ? t >= -s->mute : t < s->mute;       /* below 0: it answers until then */
+            if (!gone && !mutes && rnd() >= s->lost) follow_msg(&f, &m, 0, ms);
         }
         if (t >= next) {
             ptp1_msg_t m = { .kind = PTP1_SYNC, .seq = ++seq, .two_step = 1, .source = { id } };
@@ -131,7 +144,7 @@ static int run(const scene_t *s, int seed)
     }
     double us = 1e6 / HZ;
     int ok = lock_at >= 0 && lock_at < 60 && worst * us < s->max_us && spd < 1 && lost_lock != 2 &&
-             !(s->keeps_lock && lost_lock) && event * us < 250;
+             !(s->keeps_lock && lost_lock) && event * us < (s->silent < 0 ? 10 : 250);
     printf("%-4s %u Hz, %-24s seed %d: locked after %4.1f s, worst %5.2f us, speed within %.2f ppm", ok ? "ok" : "FAIL",
            HZ, s->name, seed, lock_at, worst * us, spd);
     if (s->change_at || s->cut_at)

@@ -2,6 +2,21 @@
 
 Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
 
+## 0.3.4, test release, 2026-12-29
+
+Not on a box yet: simulated and tested with software. The gateware is that of 0.3.2, on the boxes with 32 inputs with one change. 0.3.3 was a version of the S32 and of the old S32 and DL32 only, and never released.
+Which boxes have an image of it: [table](../../README.md). 0.3.2 of the SD16 stays beside it, because it has run on a real one.
+
+- **After 24.86 days without a break** a date from long ago counted as one that is still to come, for another 24.86 days or until power-off. All such dates are now asked for in one way (`fw/is_time.h`). What it ended:
+  - The first cable ever in port B, a fixed address given back to automatic, or the address of the OUT switch on 17-24 taken by another unit: no address was asked for, and with one network the unit was gone.
+  - No network at all for that long: when the cable was back no output looked for its sender, places of ended flows stayed taken, and a switch heard nothing of our multicast groups. All outputs stayed silent.
+  - Port B used for the first time, or again, after that long: no heartbeat and no repeated record there.
+  - A unit that leads the clock and goes from A to B alone: it said that it leads B, and sent no Sync.
+  - The LEDs blinked again, for weeks, after somebody had once asked where the unit is.
+- **Port B was not read while port A had more than the program can take**, a broadcast storm for example: the second network was away exactly when the first one was in trouble. Now B gets one frame after three of A.
+- Boxes with 32 inputs (S32, DL32): a mute of the outputs takes whole frames. On the two lines of 8 channels it could cut a word, which for a quiet negative sample is one sample at full scale. With this firmware the words are zero by then as a rule;
+  the same link is in the SoundGrid firmware of these boxes, where they need not be.
+
 ## 0.3.2, 2026-12-26
 
 Played on one real SD16 on 2026-12-27, at 96 kHz on one network: outputs patched and changed while music played, no gap in 85 s.

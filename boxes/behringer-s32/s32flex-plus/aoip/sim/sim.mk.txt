@@ -3,6 +3,7 @@
 # Tests and simulations. Those of the network come from the SD16 and run with the numbers of the S32 (BOX=s32).
 IVERILOG := iverilog -g2005 -DSIM -I$(AOIP)/rtl/eth -Isim
 BENCH := $(AOIP)/sim/rmii.v $(AOIP)/base/sd16/sim/phy_model.v
+STEREO := ../../../shared/audio/stereo_dac_model.v
 SHARED := $(MAKE) -C $(AOIP) BOX=s32
 
 ## make sim-top            the whole gateware at its pins: safe states, registers, clocks, frames, aborted transfers; without port B, then with it
@@ -11,14 +12,19 @@ sim-top: $(RTL) $(BENCH) sim/tb_s32.v sim/spi_tasks.v sim/s32_top_test.py
 	  $(IVERILOG) -DPORT_B=$$b -s tb_s32 -o $$d/tb.vvp sim/tb_s32.v $(BENCH) $(RTL); $(PYTHON) sim/s32_top_test.py prepare $$d; \
 	  (cd $$d && vvp -n tb.vvp > vvp.log 2>&1); $(PYTHON) sim/s32_top_test.py check $$d $$b; done
 
-## make sim-audio          the audio of the whole gateware at its pins on two networks, one of them out for a while: 32 inputs, 16 outputs. RATES="48000 ..."
+## make sim-bridge         the SPI bridge when the program writes before its reset is over: no value goes into the register of another one
+sim-bridge: rtl/s32_regs.v rtl/s32_spi.v rtl/s32_whole.v sim/tb_s32_bridge.v sim/spi_tasks.v
+	@mkdir -p $(B)/bridge; $(IVERILOG) -s tb_s32_bridge -o $(B)/bridge/tb.vvp sim/tb_s32_bridge.v rtl/s32_regs.v rtl/s32_spi.v rtl/s32_whole.v $(AOIP)/base/sd16/rtl/audio/sample_clock.v
+	@vvp -n $(B)/bridge/tb.vvp > $(B)/bridge/vvp.log; grep -E '^(OK|FAIL)' $(B)/bridge/vvp.log; ! grep -q FAIL $(B)/bridge/vvp.log
+
+## make sim-audio          the audio of the whole gateware at its pins on two networks, one of them out for a while: 32 inputs, 16 outputs on the lines of both kinds of S32, AES/EBU, silence. RATES="48000 ..."
 RATES ?= 44100 48000 88200 96000
-sim-audio: $(RTL) $(BENCH) sim/tb_s32_audio.v sim/spi_tasks.v sim/s32_audio_test.py
-	@set -e; mkdir -p $(B); $(IVERILOG) -s tb_s32_audio -o $(B)/audio.vvp sim/tb_s32_audio.v $(BENCH) $(RTL); \
+sim-audio: $(RTL) $(BENCH) $(STEREO) sim/tb_s32_audio.v sim/spi_tasks.v sim/s32_audio_test.py
+	@set -e; mkdir -p $(B); $(IVERILOG) -s tb_s32_audio -o $(B)/audio.vvp sim/tb_s32_audio.v $(BENCH) $(STEREO) $(RTL); \
 	for r in $(RATES); do d=$(B)/audio$$r; $(PYTHON) sim/s32_audio_test.py prepare $$d $$r; (cd $$d && vvp -n ../audio.vvp > vvp.log 2>&1); $(PYTHON) sim/s32_audio_test.py check $$d $$r; done
 
 # The network program with the numbers of the S32. Those that need the packets of real units: `make captures` first (tests/captures/fetch.sh of the SD16). SHARED_TESTS="..." for single ones.
-PROGRAM_TESTS := test-packet test-rate test-side test-rx test-rx-two test-rx-try test-rx-arc fuzz-rx test-txflow test-txflow-two test-txgroup test-mdns test-requests test-gain test-settle \
+PROGRAM_TESTS := test-packet test-rate test-side test-is-time test-rx test-rx-two test-rx-try test-rx-arc fuzz-rx test-txflow test-txflow-two test-txgroup test-mdns test-requests test-gain test-settle \
                  test-web test-page test-follow test-clock test-clock-two test-two-ports
 CAPTURE_TESTS := test-control test-udp test-ptp1
 SHARED_TESTS ?= $(PROGRAM_TESTS)
@@ -43,9 +49,9 @@ sim-network:
 	$(SHARED) $(SIM_NETWORK)
 
 ## make test               all of these, hours one after the other
-test: test-fw captures test-captures sim-top sim-audio sim-network
+test: test-fw captures test-captures sim-top sim-bridge sim-audio sim-network
 
-.PHONY: sim-top sim-audio test-fw test-two-networks captures test-captures sim-network test
+.PHONY: sim-top sim-bridge sim-audio test-fw test-two-networks captures test-captures sim-network test
 
 ## make test-fault         a crash of the program on an emulated Cortex-M3: silence, 48 V off, reset. Needs qemu-system-arm
 test-fault:
@@ -58,3 +64,13 @@ test-record:
 	$(MAKE) -s -C fw unit B=$(abspath $(B)/record) HB=$(abspath $(B)/record)
 	BOX=s32 $(PYTHON) tools/test_s32_record.py $(B)/record/unit.lib $(B)/record
 .PHONY: test-record
+
+## make sim-mute           the mute of the two lines of 8 output channels, at every place of a frame, long and short, and while the frame moves: whole words or none
+# As the S32 has it; as DL32 and old S32; those with zeros above 48 kHz; without the empty bit in front of the frame, with both kinds of FSYNC.
+MUTE := tb_adda_mute
+sim-mute: rtl/adda_s32.v sim/$(MUTE).v
+	@set -e; mkdir -p $(B); for v in "-P$(MUTE).FS_CELLS=128 -P$(MUTE).FS_EARLY=0" "" "-DDAC_SINGLE -P$(MUTE).BY_RATE=1" "-P$(MUTE).CFG=3" "-P$(MUTE).CFG=3 -P$(MUTE).FS_CELLS=128 -P$(MUTE).FS_EARLY=0"; do \
+	  iverilog -g2005 -DSIM -s $(MUTE) $$v -o $(B)/mute.vvp sim/$(MUTE).v rtl/adda_s32.v; \
+	  vvp -n $(B)/mute.vvp > $(B)/mute.log; cat $(B)/mute.log; grep -q '^OK' $(B)/mute.log; done
+test: sim-mute
+.PHONY: sim-mute

@@ -14,6 +14,7 @@ typedef struct {
     int      identify;                   /* somebody wants to see which box this is */
     int      activity;                   /* port A has received something in the last 100 ms */
     unsigned b;                          /* side_state() of port B (side.h) */
+    int      two;                        /* B has been in use since power-on: without its cable something is missing now */
 } s32_led_in_t;
 
 /* The number for time `ms`. Call every 50 ms. */

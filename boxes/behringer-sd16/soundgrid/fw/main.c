@@ -52,20 +52,21 @@ static sg_t dev;
 static int mode;                                         /* enum mode */
 static uint32_t rxbuf[(FRAME_MAX + 3) / 4 + 1];
 _Static_assert(SG_MAXCFG == FRAME_MAX - 14 - 22, "see FRAME_MAX in hal.h");
+_Static_assert(SG_MAXREPLY <= TX_FRAME_MAX, "the longest frame does not fit the place of the frame to send");
 
 void con_putc(char c) { R_CONSOLE = (uint8_t)c; }
 
 /* The audio PLL multiplies the word clock by 512. At 88.2 and 96 kHz it gets the sample rate itself and the converters
- * go to double speed; in MODE_SAFE there is no audio at these rates, the PLL gets half the rate and the converters stay at
+ * go to double speed; in MODE_SAFE, and on a board without these rates (BOX_RATES), there is no audio at them, the PLL gets half the rate and the converters stay at
  * 44.1 or 48 kHz. */
 void sg_set_rate(uint32_t rate)
 {
     outputs_pause(1);                                    /* first: the DAC is only written while muted (dac_speed.v) */
     R_ST = rate;
     /* 1: word clock to the PLL; 2: divided by 2; 4: converters in double speed (hal.h). */
-    R_CLKCTL = rate <= 50000 ? 1 : mode == MODE_NORMAL ? 1 | 4 : 1 | 2;
+    R_CLKCTL = rate <= 50000 ? 1 : BOX_RATES > 2 && mode == MODE_NORMAL ? 1 | 4 : 1 | 2;
     /* What the AES3 channel status says: the rate of the PLL. */
-    AUD(28) = (rate > 50000 && mode == MODE_NORMAL) << 1 | (rate != 44100 && rate != 88200);
+    AUD(28) = (rate > 50000 && BOX_RATES > 2 && mode == MODE_NORMAL) << 1 | (rate != 44100 && rate != 88200);
 }
 void sg_clock_trim(int32_t trim) { R_TRIM = (uint32_t)trim; }
 
@@ -77,14 +78,19 @@ void sg_level(unsigned ch, unsigned level)
 }
 uint32_t audio_ms(void) { return R_MS; }
 uint32_t sg_now(void) { return R_ST; }
-/* Outputs 9 to 12 share the addresses of 1 to 4, register 29 chooses. */
+/* Outputs 9 to 12 share the addresses of 1 to 4, register 29 chooses. The wide block has its 48 channels in two halves there. */
 static uint32_t meter(unsigned ch)
 {
+#if BOX_WIDE
+    AUD(29) = ch >= 24;
+    return AUD(8 + (ch < 24 ? ch : ch - 24)) & 0xffffff;
+#else
     if (ch < SG_NPRE + SG_NXLR) return AUD(ch < 8 ? 16 + ch : ch < 16 ? ch : ch + 8) & 0xffffff;
     AUD(29) = 1;
     uint32_t v = AUD(ch) & 0xffffff;
     AUD(29) = 0;
     return v;
+#endif
 }
 #ifdef NET                                               /* the web page reads them too */
 uint32_t peaks_take(unsigned ch) { return meter(ch); }
@@ -124,7 +130,7 @@ static void preamp_send(void)
     R_MB_CTL = 1;
     pre_dirty = 0;
     con_puts("preamps:");
-    for (unsigned i = 2; i < 6; i++) { con_putc(' '); con_hex(w[i], 8); }
+    for (unsigned i = 2; i < 2 + SG_NPRE / 4; i++) { con_putc(' '); con_hex(w[i], 8); }
     con_putc('\n');
 }
 
@@ -184,7 +190,7 @@ static void net_turn(unsigned len, uint32_t ms, uint32_t links)
 {
     uint32_t token, at;
     int busy = R_TX & 1;
-    if (!sg_switch_pending(&dev, &token, &at) || at - R_ST > dev.rate / 100) {
+    if (!sg_switch_pending(&dev, &token, &at) || at - R_ST > dev.rate / (BOX_WIDE ? 55 : 100)) {
         if (busy) return;
         /* Read where it lies: the queue shows the same frame until R_RX is written. */
         if (len) net_frame((const uint8_t *)(uintptr_t)RX_FRAME, len, ms);
@@ -207,7 +213,7 @@ static void enter_mode(int m)
     m = MODE_NORMAL;                                       /* "network"; the identity is that of the D */
 #else
     if (mode_network(m)) {
-        id = &sg_id_ionic;
+        id = &SG_IDENTITY;
         if (!(R_DNA_HI >> 31)) m = MODE_ERR_DNA;
         /* An address for each mode: LV1 keeps what a device can do under its address, and a session made with all rates must
          * not meet a stagebox with other capabilities under the same one. */
@@ -310,7 +316,7 @@ int main(void)
     jtag_seq = (uint8_t)(JREG(1) >> 24);
     /* The audio block starts at 0 dB, but keeps its levels if only the processor starts again. */
     for (unsigned ch = 0; ch < SG_NPRE + SG_NOUT; ch++) sg_level(ch, SG_LEVEL_0DB);
-    con_puts(BOX_NAME "-soundgrid V2, waiting for the MCU\n");
+    con_puts(BOX_SHORT_NAME "-soundgrid V2, waiting for the MCU\n");
 #ifdef IDENTITY_D
     enter_mode(MODE_NORMAL);
 #endif
@@ -353,6 +359,7 @@ int main(void)
             sg_tick(&dev, R_ST, ms);
             /* The streams are cut by then, and the outputs fade as in any gap: nothing to wait for. */
             if (audio_follow(&dev, JREG(2) & 0xffff)) outputs_pause(0);
+            outputs_hold(audio_retime(outputs_playing()));
         } else if (mode != MODE_WAIT && ms - err_ms >= 1000) {
             err_ms = ms;
             con_puts(mode_name(mode)); con_putc('\n');

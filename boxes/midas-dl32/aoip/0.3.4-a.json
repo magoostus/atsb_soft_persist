@@ -1,0 +1,51 @@
+{
+  "kind": "firmware",
+  "id": "midas-dl32-a-aoip-0.3.4",
+  "name": "ATSB for AoIP",
+  "short": "AoIP",
+  "purpose": "Dante compatible",
+  "version": "0.3.4",
+  "note": "Simulated only, never on a real one of this type",
+  "facts": {
+    "Sample rate": "44.1 and 48 kHz",
+    "Gain and 48 V": "as SoundGrid, not tried",
+    "Redundancy": "port A + B",
+    "Live use": "no"
+  },
+  "level": "simulated",
+  "device": "midas-dl32",
+  "revisions": [
+    "A"
+  ],
+  "format": "xilinx-bit",
+  "backend": "sdx-usb-hid",
+  "path": "midas-dl32-a-aoip-0.3.4.bit",
+  "size": 593487,
+  "sha256": "0135ba3e1bdb52d119a26ecb0a0297673fef753976331c139b3bc383564263cf",
+  "payload_sha256": "4c0327cb9240530de08e4a8dfb86c327d43dd65d4a196118798fecd043774ad4",
+  "minimum_manager_version": "0.14.0",
+  "build": {
+    "name": "top",
+    "commit": "103cce4",
+    "date": "2026-12-29"
+  },
+  "authors": [
+    "Rieger Gergő",
+    "Norman Alié and the OpenStagebox contributors",
+    "Nick (Inferno-FPGA)"
+  ],
+  "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0",
+  "source": "boxes/shared and boxes/behringer-sd16/aoip of this repository, built for this box from the state 103cce4 before it was published here.",
+  "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence, the Apache 2.0 licence and the notice for Inferno-FPGA.",
+  "validation": "Never written to a real box. 290 pages; the original has 250. Built with every check of the build passed, 0.160 ns to spare. The start of the compiled circuit was compared with the sources for earlier builds, not for this file. Simulated: what 0.3.4 changes, each fault by a test that fails with 0.3.2. The whole box, with a network, a clock leader and a better one and both directions of the audio, was simulated with 0.3.2.",
+  "limitations": [
+    "Nobody has heard this version on a real box: keep loudspeakers and earphones off at the first start and the first patch, and watch a meter.",
+    "Write the original firmware once with ATSB Flasher before this one, and check that the box works.",
+    "Larger than the original firmware. The way back was done once, over SoundGrid 1.6.2 with 271 pages. This file is larger: the way back may not work.",
+    "Gain and 48 V are switched by the original controller. With SoundGrid 1.6.1 and 1.6.2 both worked on a real DL32, with this file nobody has tried: unplug all sources and check 48 V at every input first.",
+    "Two kinds of output board exist. With the one that was not in the DL32 of the test the outputs may stay silent or be in another order.",
+    "Without a password: whoever is on the network can switch on 48 V.",
+    "44.1 and 48 kHz only.",
+    "Not for live use."
+  ]
+}

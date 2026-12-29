@@ -10,7 +10,8 @@
 #define OFFSET 0x00300000u               /* network sample number - local counter */
 #define SECOND 65u                       /* 65 x 48000 = 3,120,000 = OFFSET - 25,728 */
 
-#define FIRST_OF_FOUR (BOX_OUTPUTS > 8 ? 8u : 1u)       /* receive flow 5 feeds four outputs from this one on: the digital ones, or 2 to 5 where they are not offered */
+#define FIRST_OF_FOUR (BOX_OUTPUTS > 8 ? 8u : 1u)       /* receive flow 5 feeds four outputs from this one on: 9 to 12, digital on an SD16, or 2 to 5 of a box with 8 */
+#define SIXTH (RAM_BYTES > 9216 ? 10240u : 9216u)       /* first word of the last part of the program memory (rtl/cpu/prog_rom.v) */
 #define RATES_LEN 100u                   /* the frame that starts all_rates(); no question has that length */
 #define PLAN 250u                        /* first change of the rate, sample counter; then one every STEP samples */
 #define STEP 990u
@@ -56,7 +57,7 @@ static void port_b(void)
 
 static void levels(unsigned gain)
 {
-    for (unsigned c = 16; c < 28; c++) AUD(AUD_LEVEL) = c << 16 | gain;
+    for (unsigned c = SG_NPRE; c < SG_NPRE + SG_NOUT; c++) AUD(AUD_LEVEL) = c << 16 | gain;
 }
 
 static void until(uint32_t st)
@@ -101,13 +102,15 @@ int main(void)
     unsigned known = 0;                  /* port B has been set up */
     R_CLKCTL = 1;
     R_MAC_LO = 0x123d5302u; R_MAC_HI = 0x5634u;
-    for (unsigned c = 0; c < 28; c++) AUD(AUD_LEVEL) = c << 16 | 8192;
+    for (unsigned c = 0; c < SG_NPRE + SG_NOUT; c++) AUD(AUD_LEVEL) = c << 16 | 8192;
     flows();
     AUD(AUD_OFF) = OFFSET;
     AUD(AUD_SEC_POS) = SECOND * SAMPLE_RATE;
     AUD(AUD_SEC) = SECOND;
     AUD(AUD_CTL) = AUD_RECEIVE | AUD_SEND;
+    R_MCU_RUN = 1;                       /* without it the lines to stereo converters are silent (stereo_out.v) */
     R_PRE = PRE_KEY;
+    if (BOX_INPUTS > 16) R_MCU_RUN = 1;  /* the controller of a DL32 mutes in the bench too (controller_dl32.v) */
     R_MB_CTL = 1;                        /* a message for the controller, as the firmware has one at each start */
     for (;;) {
         uint32_t port = R_STATUS & ST_RX_B ? TX_ON_B : 0;
@@ -126,7 +129,7 @@ int main(void)
         AUD(AUD_LOOK) = 3;
         w[11] = AUD(AUD_SEC);
         w[12] = R_PRE;
-        w[13] = PAGE_NIBBLES[8199] >> 28 | PAGE_NIBBLES[9223] >> 24;       /* fifth and sixth part of the program memory */
+        w[13] = PAGE_NIBBLES[8199] >> 28 | PAGE_NIBBLES[SIXTH + 7] >> 24;       /* fifth and sixth part of the program memory */
         w[14] = (uint32_t)(uintptr_t)main;
         w[15] = R_RATE + REG(0x4C) + REG(0x6C) + *(volatile uint32_t *)0x80030040u;
         w[16] = AUD(AUD_SEC_POS);

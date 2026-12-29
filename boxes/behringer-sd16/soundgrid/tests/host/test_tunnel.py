@@ -19,6 +19,7 @@ import sd16_status
 
 MAC = bytes.fromhex('02533aaabbcc')
 C1 = bytes.fromhex('0a0000000001')
+RATES = int(os.environ.get('RATES', 4))      # offered in the normal mode: BOX_RATES of the program (fw/box.h)
 INPUTS = int(os.environ.get('INPUTS', 16))   # inputs with a preamp
 BOX = b'sd%d' % INPUTS
 CHANNELS = 28    # inputs and outputs that have a meter
@@ -167,7 +168,7 @@ def main():
     if [v.replace(b'grid %d)' % m, b'') for m, v in zip((2, 3), says)] != [says[0].replace(b'grid 2)', b'')] * 2 \
             or not all(b'(%s-soundgrid %d)\0' % (BOX, m) in v for m, v in zip((2, 3), says)):
         errors.append('firmware reply: %s' % says)
-    for mode, n in ((2, 4), (3, 2)):
+    for mode, n in ((2, RATES), (3, 2)):
         for ident, (ni, no) in (('IONIC', (18, 18)),):
             c = bench(sys.argv[1], [caps], ident, mode)[0][0][0][36:]
             rates = [struct.unpack_from('<IIHHHH', c, 36 + 16 * i) for i in range(n)]

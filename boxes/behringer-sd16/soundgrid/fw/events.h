@@ -23,10 +23,10 @@ enum event_kind {
     EV_GAP,              /* an output ran out of samples */
     EV_LOST,             /* packets lost or late; received stream 0 to 3 */
     EV_SILENCE,          /* digital silence inside good packets; bit per output 1 to 8 */
-    EV_CLIP,             /* full scale; channel, inputs 0 to 15, outputs 16 to 27 */
-    EV_48V,              /* 48 V asked for on input (bits 3:0), bit 7: on */
+    EV_CLIP,             /* full scale; channel, as sg_meter() in sg.h */
+    EV_48V,              /* 48 V asked for on input (bits 3:0, or 4:0 with 32 inputs), bit 7: on */
     EV_QUEUE,            /* control frames lost: the receive queue was full */
-    EV_SILENCE_AES,      /* as EV_SILENCE; bit per output 9 to 12 */
+    EV_SILENCE_AES,      /* as EV_SILENCE; bit per output 9 to 12, or to 16 */
     EV_PORT,             /* change-over: the port now in use, 0 A, 1 B */
 };
 

@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Main board of the Midas DL16, new revision, for ../Makefile. What each line means is said there. Module, settings and locks are those of the old revision: the image of this one was read as
+# well and answers its controller with the same version, 0x80030002, and selects the PLL with the same number.
+include ../xilinx/boards/dl16.mk.txt
+BOARD := dl16
+BOARD_V := ../xilinx/boards/dl16.v
+# This board has no line that silences the management of the PHYs.
+# The data of the eight outputs leaves on M19. The research looked for it on P20, but the original has a coded stream there and not the plain words that a converter takes; on M19 its eight
+# channels come out, with clocks and frame as on the data ball of an SD16, cycle for cycle. So M19 is likely, and nobody has measured it. The original drives it too, so nothing drives against us.
+# OUTPUTS_OFF, as a definition here and with dac_d0 taken out of dl16.lpf.txt, makes the outputs silent again: with one alone the check refuses the image.
+BOARD_DEFINES := $(filter-out SMI_OFF,$(BOARD_DEFINES)) DL16_B
+# E1 low keeps the headphone converter in reset; the others are the lines of headphones and ADAT.
+BOARD_LEVELS := E1=0 G1=0 F1=0 H1=0 P1=0 P2=0

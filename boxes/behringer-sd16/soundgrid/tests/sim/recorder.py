@@ -4,7 +4,7 @@
 In each step the line is as full as the program lets it get (LINE_BYTES in fw/sg_config.c) with one packet size, and all 4 streams are in
 use. The recorder is listed first, and must be sent last. rates.py checks every sample of both, that no packet is missing and that the outputs go on, and
 test_top.py that the processor still answers and when each packet leaves."""
-from rates import A, B, REC, SERV
+from rates import A, B, C, REC, SERV, WIDE
 
 LV1 = [(SERV, 1, 1, A), (SERV, 2, 2, B)]
 
@@ -20,3 +20,19 @@ STEPS = [(44100, 0x55550005, 16, 80, beside(10), [0] * 4),
          (88200, 0x22220002, 16, 160, beside(10), [0] * 4),          # 3,928
          (96000, 0x33330003, 32, 160, beside(11), [0] * 4),          # 3,756; a packet takes no 12th channel
          (48000, 0x44440004, 16, 80, beside(10), [0] * 4)]
+
+
+def of_32(lv1, recorder):
+    """A DL32: `lv1` and `recorder`, the streams that each of them gets, the recorder listed first, with its clock stream."""
+    n = len(recorder)
+    return [(REC, i, 10 + i, c) for i, c in enumerate(recorder)] + [(SERV, n + i, 1 + i, c) for i, c in enumerate(lv1)] + [(REC, n + len(lv1), 6, [])]
+
+
+# 32 inputs to LV1 at 44.1 and 48 kHz, and 22 beside them; above that what fits. The recorder never gets all, at no rate: 7,800 of 8,000 bytes in the first step.
+if WIDE:
+    LOW, HIGH = of_32([A, B, C], [A, B]), list(range(11, 16))
+    STEPS = [(44100, 0x55550005, 16, 80, LOW, [0] * 6),
+             (96000, 0x11110001, 8, 160, of_32([A, HIGH], [A[:5]]), [0] * 4),
+             (88200, 0x22220002, 16, 160, of_32([A, HIGH], [A[:10]]), [0] * 4),
+             (96000, 0x33330003, 32, 160, of_32([A, B], [A[:6]]), [0] * 4),
+             (48000, 0x44440004, 16, 80, LOW, [0] * 6)]

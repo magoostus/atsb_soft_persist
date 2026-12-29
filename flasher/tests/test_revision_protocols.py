@@ -5,6 +5,8 @@ import json
 
 import pytest
 
+from window_driver import open_window  # noqa: F401 - first: chooses the Qt platform
+
 from atsb.core.errors import ManagerError
 from atsb.core.fsutil import sha256_bytes, write_json
 from atsb.devices.base import RawDevice, identify
@@ -47,9 +49,8 @@ def test_an_image_of_one_type_is_refused_for_the_other(s32_services, tmp_path): 
     bit.write_bytes(placeholder_bit(b"\x5a\xa5"))
     with pytest.raises(ManagerError):
         make_package(s32_services, bit, name="Old", version="0.1", device="behringer-s32", revision="B", purpose="Test")
-    with pytest.raises(ManagerError) as e:             # the board itself is not on the list of the protocol: a line of the program, not of a box.json
-        make_package(s32_services, bit, name="Old", version="0.1", device="behringer-s32", revision="A", purpose="Test")
-    assert e.value.code == "UNSUPPORTED_DEVICE"
+    p = make_package(s32_services, bit, name="Old", version="0.1", device="behringer-s32", revision="A", purpose="Test")
+    assert p.targets == {("behringer-s32", "A")}
 
 
 def test_a_manifest_must_name_the_protocol_of_its_revisions(s32_root):  # noqa: F811
@@ -98,3 +99,15 @@ def test_the_way_back_takes_the_image_of_the_connected_type(s32_services, s32_us
     op = RestoreFactory(s32_services, official)
     op.prepare()
     assert op.firmware.update.id == update
+
+
+@pytest.mark.parametrize("update", ["old-type", UPDATE])
+def test_two_originals_with_one_name_are_told_apart(s32_services, official, update):  # noqa: F811
+    """The window asks before each write whether the chosen firmware is still the same. Found by a review: the original of the other type counted as a changed file."""
+    from atsb.operations.choices import versions_for
+    from atsb.ui.firmware_panel import FirmwarePanel
+    s32_services.original.add(official)
+    box = next(d for d in s32_services.registry.devices if d.id == "behringer-s32")
+    firmwares = versions_for(s32_services, box)
+    chosen = next(c for v in firmwares for c in v if c.update and c.update.id == update)
+    assert chosen.ready and FirmwarePanel._now(chosen, firmwares) is chosen

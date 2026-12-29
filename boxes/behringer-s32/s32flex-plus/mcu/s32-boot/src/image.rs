@@ -4,7 +4,7 @@
 use core::cmp::min;
 
 use crate::crc::WordCrc;
-use crate::layout::Mode;
+use crate::layout::{Mode, RAM_END};
 use crate::{InternalFlash, SectorFlash, SECTOR};
 
 pub const MCU_TAG: u32 = u32::from_le_bytes(*b"S32 ");
@@ -60,7 +60,7 @@ pub fn validate_mcu(int: &mut impl InternalFlash, base: u32, size: u32) -> Optio
     let stored_crc = le_u32(&head, MCU_CRC_OFF);
     let marker = le_u32(&head, MCU_MARKER_OFF);
 
-    if sp <= 0x2000_0000 || sp > 0x2000_C000 || sp & 7 != 0 {
+    if sp <= 0x2000_0000 || sp > RAM_END || sp & 7 != 0 {
         return None;
     }
     if tag != MCU_TAG || marker != MCU_MARKER {

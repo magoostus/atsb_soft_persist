@@ -137,6 +137,11 @@ CATALOG: dict[str, _Entry] = {
         "The USB component of ATSB Flasher could not be loaded.",
         "Copy ATSB Flasher again from its original download, then export a diagnostic report if it persists.",
     ),
+    "RECORD_NOT_KEPT": _Entry(
+        "Data folder not writable",
+        "ATSB Flasher notes every write before it begins, and could not do that.",
+        "Free disk space or check the permissions of the data folder, then try again.",
+    ),
     "UPDATE_UNREACHABLE": _Entry(
         "The update server cannot be reached",
         "The server did not answer as expected.",

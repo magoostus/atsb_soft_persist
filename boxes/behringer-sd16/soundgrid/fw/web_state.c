@@ -7,6 +7,7 @@
 #include "net_choice.h"
 #include "net_dhcp.h"
 #include "peaks.h"
+#include "sg_config.h"
 #include "sg_gain.h"
 #include "sg_status.h"
 #include "util.h"
@@ -18,20 +19,44 @@ struct view { uint32_t w[WORDS], ms, lease; };
 /* At the last clear. `least`: 255 minus the least reserve since then, so that the RAM starts right. */
 static struct { uint16_t damaged, gaps, cut, lost; uint8_t least; } ws;
 
+#define IS_LIST(n) (BOX_WIDE ? (n) != 1 : (n) > 1)   /* an empty list too; no other box has one */
 static uint8_t *put_text(uint8_t *d, const char *s) { while (*s) *d++ = (uint8_t)*s++; return d; }
 
-/* The fields: how many values and how many places for each, as characters from '0' on ('@' is 16), then the name. An empty one ends a
+/* The fields: how many values and how many places for each, as characters from '0' on ('@' is 16, 'P' 32), then the name. An empty one ends a
  * part. In the order of enum field. */
+#if BOX_WIDE
+#define WS_IN "P"
+#define WS_OUT "@"
+#define WS_AES "0"
+/* 32 inputs: no part may hold more numbers than one of 16 inputs does, for its time (web_state.h). So a part ends behind each list of the inputs and behind `ref`, and the list `in` runs on in the next one, as a field
+ * without a name. */
+#define WS_CUT "\0"
+#define WS_IN_LEVELS "@3in\0" "\0" "@3\0"
+#define OPENS(field) ((field) != IN_MORE)
+#define CLOSES(field) ((field) != IN)
+#else
+#define WS_IN "@"
+#define WS_OUT "8"
+#define WS_AES "4"
+#define WS_CUT
+#define WS_IN_LEVELS WS_IN "3in\0"
+#define OPENS(field) 1
+#define CLOSES(field) 1
+#endif
 static const char ws_fields[] =
     "11safe\0" "11locked\0" "11lv1\0" "11clock\0" "15rate\0" "11identify\0" "\0" "15damaged\0" "15gaps\0" "14silence\0" "43reserve\0"
-    "@2gain\0" "@1p48\0" "\0" "82ref\0" "@2lv1gain\0" "@2lv1p48\0" "\0"
-    "@3in\0" "\0" "83out\0" "43aes\0" "\0"
-    "63mac\0" "11ipset\0" "17lease\0" "15lost\0" "13worst\0" "\0" "43ip\0" "43mask\0" "43router\0" "21link\0" "21speed\0" "11port\0" "13changes\0" "13crc\0" "11switch\0" "11preamps\0" "11aes\0" "\0"
+    WS_IN "2gain\0" WS_CUT WS_IN "1p48\0" "\0" WS_OUT "2ref\0" WS_CUT WS_IN "2lv1gain\0" WS_CUT WS_IN "2lv1p48\0" "\0"
+    WS_IN_LEVELS "\0" WS_OUT "3out\0" WS_AES "3aes\0" "\0"
+    "63mac\0" "11ipset\0" "17lease\0" "15lost\0" "13wait\0" "13worst\0" "\0" "43ip\0" "43mask\0" "43router\0" "21link\0" "21speed\0" "11port\0" "13changes\0" "13crc\0" "11switch\0" "11preamps\0" "11aes\0" "\0"
     "16pll\0" "23cell\0" "15adc\0" "11phase\0" "13phases\0" "15tx\0" "15rx\0" "25control\0" "\0";
 enum field { SAFE, LOCKED, LV1, CLOCK, RATE, IDENTIFY, DAMAGED, GAPS, SILENCE, RESERVE,
              GAIN, P48, REF, LV1GAIN, LV1P48,
-             IN, OUT, AES,
-             MAC, IPSET, LEASE, LOST, WORST, ADDRESS, MASK, ROUTER, LINK, SPEED, PORT, CHANGES, CRC, SWITCH, PREAMPS, AES_ON,
+             IN,
+#if BOX_WIDE
+             IN_MORE,
+#endif
+             OUT, AES,
+             MAC, IPSET, LEASE, LOST, WAIT, WORST, ADDRESS, MASK, ROUTER, LINK, SPEED, PORT, CHANGES, CRC, SWITCH, PREAMPS, AES_ON,
              PLL, CELL, ADC, PHASE, PHASES, TX, RX, CONTROL, FIELDS };
 /* From ADDRESS on a value is `bits` bits of a word, the next one the bits above them. */
 static const struct { uint8_t word, shift, bits; } ws_bits[FIELDS - ADDRESS] = {
@@ -79,6 +104,9 @@ static int ws_value(const struct view *v, unsigned field, unsigned i)
     case REF: return sg_out_low() >> i & 1 ? 18 : 24;
     case LV1GAIN: return sg_host_gain(i);
     case LV1P48: return sg_host_phantom(i);
+#if BOX_WIDE
+    case IN_MORE: return -(int)peaks_db(i + 16, v->ms);
+#endif
     case AES: i += SG_NXLR;              /* fall through */
     case OUT: i += SG_NPRE;              /* fall through */
     case IN: return -(int)peaks_db(i, v->ms);
@@ -86,6 +114,7 @@ static int ws_value(const struct view *v, unsigned field, unsigned i)
     case IPSET: return choice_state();
     case LEASE: return v->lease > 9999999 ? 9999999 : (int)v->lease;
     case LOST: return (uint16_t)(event_lost_sum() - ws.lost);
+    case WAIT: return (int)sg_play_wait(s);
     default: return 255 - ws.least;
     }
 }
@@ -124,14 +153,15 @@ APART unsigned web_state(unsigned part, uint8_t *d, uint32_t ms)
     }
     for (; *p; field++) {
         unsigned n = (unsigned)*p++ - '0', width = (unsigned)*p++ - '0';
-        d = put_text(d, ",\""); d = put_text(d, p); d = put_text(d, n > 1 ? "\":[" : "\":");
+        if (OPENS(field)) { d = put_text(d, ",\""); d = put_text(d, p); d = put_text(d, IS_LIST(n) ? "\":[" : "\":"); }
+        else *d++ = ',';
         p += strlen(p) + 1;
         for (unsigned i = 0; i < n; i++) {
             if (i) *d++ = ',';
             web_number(d, ws_value(&v, field, i), width);
             d += width;
         }
-        if (n > 1) *d++ = ']';
+        if (IS_LIST(n) && CLOSES(field)) *d++ = ']';
     }
     if (part == WEB_STATE_PARTS) *begin = '{';           /* in place of the first comma */
     if (field == MAC || field == FIELDS) *d++ = '}';

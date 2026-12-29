@@ -1,9 +1,10 @@
-"""Operating system services: description, elevation, sleep, locking."""
+"""Operating system services: description, elevation, sleep, signals, locking."""
 from __future__ import annotations
 
 import ctypes
 import os
 import platform
+import signal
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -43,6 +44,22 @@ def reveal(path: Path) -> None:
         subprocess.Popen(["open", "-R", str(path)])
 
 
+# Ctrl+C, a closed terminal, kill, and the keys that end or halt a program. Not every system has them all.
+STOPPERS = [getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT", "SIGTSTP", "SIGBREAK") if hasattr(signal, name)]
+
+
+@contextmanager
+def unstoppable():
+    """No signal ends this program: around a write, because a stagebox that is written in part does not start. Only for the main thread.
+    Ignored and not handled: a handler would still break off a USB call that is waiting."""
+    before = {s: signal.signal(s, signal.SIG_IGN) for s in STOPPERS}
+    try:
+        yield
+    finally:
+        for s, handler in before.items():
+            signal.signal(s, handler or signal.SIG_DFL)
+
+
 @contextmanager
 def keep_awake():
     """Prevent the computer from sleeping while a stagebox is being programmed."""
@@ -60,7 +77,7 @@ def keep_awake():
         if WINDOWS:
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
         elif proc:
-            proc.terminate()
+            proc.kill()             # it was started inside unstoppable() and ignores a polite request, as this program does
             proc.wait()
 
 

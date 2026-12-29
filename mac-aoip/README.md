@@ -25,6 +25,19 @@ An earlier version is replaced and its settings are kept. To remove it, open `Re
 
 Then choose "ATSB VSC" as the output of the Mac, choose the two interfaces in the window, and patch `ATSB-MAC` in the controller.
 
+## On, off, and gone
+
+From version 0.3.0:
+
+- **It is on the network only while the app runs.** Quit, Force Quit and logging out take it off, and it is gone from the controller. If another user of the Mac has the app open too, it stays until that one is quit. Closing the window does not: the icon in the menu bar stays.
+- **Off**, in the window or in the menu of the icon, does the same while the app runs, and is kept.
+- Each time it comes on it knows nothing of the network: it listens to the clock first and searches for the senders of its inputs, so sound begins some 5 s later.
+- **Stay On without This App**, in the menu of the icon, keeps it on the network when the app is quit, and from the start of the Mac. Off at first, also after an update from 0.2.0.
+- The service `atsb-aoip` itself stays in the background, as the driver needs it, and macOS starts it again if it is ended. Off the network it sends nothing and answers nobody. The device "ATSB VSC" stays in the sound settings.
+- To take all of it away, open `Remove ATSB VSC` in `/Library/Application Support/ATSB AoIP`.
+
+**With 0.2.0** quitting leaves it on the network, also after a restart of the Mac. Choose **Off** in the window before you quit: that is kept.
+
 ## Without the driver
 
     cargo build --release
@@ -36,7 +49,9 @@ runs the network part alone in a terminal, for tests. B may be left out. Orders 
 ## The clock
 
 It runs beside Dante Virtual Soundcard: its ports are its own (24440, 24456, 24700, 24800) and are announced. It follows the clock of the network (`lead never`, as at the first start). `lead auto`: it leads while no other device does; `lead prefer`, also "preferred leader" in a controller: before
-all others. **Only with a Thunderbolt or built-in Ethernet port on network A:** an SD16 wants a clock that is even to some 5 us. Over a Thunderbolt adapter it locked after 10 s, over a USB adapter never, so with one
+all others. It begins only after 4 s on the network in which no other device led, or with `prefer` with the time that the leader before it had. Its own time from before goes on only if nobody else led, so that a short Off is no step for those who follow it.
+Who leads goes on leading while all its cables are out. **Before you plug a Mac that leads into another network, choose Off, and On again there:** otherwise it comes with its own time, and with `prefer` every device there has to take that.
+**Only with a Thunderbolt or built-in Ethernet port on network A:** an SD16 wants a clock that is even to some 5 us. Over a Thunderbolt adapter it locked after 10 s, over a USB adapter never, so with one
 on network A leading is refused. The window also warns of every USB adapter in use: packets come late over it when the Mac is busy.
 
 ## The sound of the Mac without the driver
@@ -53,7 +68,7 @@ plays inputs 1 and 2 into that device (as many as it has channels), some 30 ms l
 
 ## Multicast
 
-Made and ended in the controller, as with any other device; kept for the next start. Inputs take a multicast flow by themselves if the channel is in one.
+Up to 32 flows, each to an address of its own. Made and ended in the controller, as with any other device; kept for the next start. Inputs take a multicast flow by themselves if the channel is in one.
 
 ## Addresses
 
@@ -93,6 +108,10 @@ Addresses that cannot be, or lie in the network of another interface of the Mac,
 | Version 0.2.0: separate counts of inputs and outputs, up to 64 x 64, every sample the same, also with all cores busy; silence without a leader; the new window | Software |
 | The package of 0.2.0 installed over 0.1.0 with `installer`, settings kept; Core Audio loads the driver, which is only signed ad hoc | Hardware, 2026-12-26 |
 | Version 0.2.0 with an SD16 (0.3.1), 16 x 16 at 96 kHz over both networks: no gap in 20 s, 12,000 packets a second from it on each network in place of 24,000; 28 % of a core, 30 % with 0.1.0 just before, most of it the system's work for each packet | Hardware, 2026-12-26 |
+| Version 0.3.0: on the network only while the app holds it, kept without it if that is chosen, also after a restart of the service | Software |
+| The same with the installed app, Dante Controller and a restart of the Mac; the update from 0.2.0 | Pending |
+| Coming on beside a leader with `lead auto` and `prefer`: no moment with another time than the network's; off and on as the only leader: its time goes on without a step; the search for senders begins at once; a network B that was given up is not asked for any more | Software |
+| 32 multicast flows, each to an address of its own; 16 programs that hold the device, and an order still gets in | Software |
 | More than 16 channels, or other counts in than out, with real units; the package opened in the Finder; its removal | Pending |
 | All 18 cores busy, 16 x 16, network B on a USB adapter: 5,761 packets late over USB, 15 over Thunderbolt, 12 samples missing in 22 s. This program had sent them all in time | Hardware, 2026-12-26 |
 | 16 x 16 at 96 kHz with an SD16, 16 inputs over both networks; 14 to 22 % of a core with 0.1.0 | Hardware, 2026-12-26 |

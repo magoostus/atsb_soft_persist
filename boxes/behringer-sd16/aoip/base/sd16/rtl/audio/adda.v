@@ -60,7 +60,11 @@ module adda(
     input seat_t, input mute,            // each change of seat_t asks for a seat; mute: analogue outputs muted
     output reg [7:0] dac_cell = 0,       // cell in which the DAC sample before the last one arrived
     output reg [15:0] spare_n = 0,       // frames misread, see above (c16 domain)
-    output reg [15:0] frames = 0);                            // frames seen (c16 domain)
+    output reg [15:0] frames = 0                              // frames seen (c16 domain)
+`ifdef DAC_CARD
+    , output mclk2, output bclk2, output fs2                  // the three clocks once more, for a second board: a flip-flop of a pad drives that pad only
+`endif
+    );
 
     reg [7:0] cf1 = 8'h03, cf = 8'h03;
     reg hi1 = 0, hi = 0;
@@ -173,11 +177,25 @@ module adda(
     always @(negedge aclk) begin mq <= d1; fq <= fs1; end
     assign mclk = mq;
     assign fs = fq;
+`ifdef DAC_CARD
+    assign mclk2 = mq, fs2 = fq;
+`endif
 `else
     ODDR2 #(.DDR_ALIGNMENT("NONE"), .SRTYPE("SYNC")) ofs (.Q(fs), .C0(aclk), .C1(~aclk),
         .CE(1'b1), .D0(fsn), .D1(fs1), .R(1'b0), .S(1'b0));
     ODDR2 #(.DDR_ALIGNMENT("NONE"), .SRTYPE("SYNC")) om (.Q(mclk), .C0(aclk), .C1(~aclk),
         .CE(1'b1), .D0(d0), .D1(d1), .R(1'b0), .S(1'b0));
+`ifdef DAC_CARD
+    ODDR2 #(.DDR_ALIGNMENT("NONE"), .SRTYPE("SYNC")) ofs2 (.Q(fs2), .C0(aclk), .C1(~aclk),
+        .CE(1'b1), .D0(fsn), .D1(fs1), .R(1'b0), .S(1'b0));
+    ODDR2 #(.DDR_ALIGNMENT("NONE"), .SRTYPE("SYNC")) om2 (.Q(mclk2), .C0(aclk), .C1(~aclk),
+        .CE(1'b1), .D0(d0), .D1(d1), .R(1'b0), .S(1'b0));
+`endif
+`endif
+`ifdef DAC_CARD
+    (* IOB = "TRUE" *) reg bclk2_o = 0;
+    always @(posedge aclk) bclk2_o <= ~bc;
+    assign bclk2 = bclk2_o;
 `endif
 
     // ---------------------------------------------------------------- 16 MHz domain

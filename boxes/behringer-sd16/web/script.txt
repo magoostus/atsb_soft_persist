@@ -4,11 +4,12 @@
    that firmware, {{name}}. All lines are joined by pack_page.py: each statement ends with a semicolon, and there are no line
    comments. Short names, because every byte counts. */
 $=i=>document.getElementById(i);
-/* H: peak hold; Q: changes not yet confirmed, path: value; N: selected channel, 0-15 inputs, 16-23 outputs 1-8, from 24 on digital
+/* {{n_...}}: numbers of the box, from pack_page.py. n_in: inputs; n_aes: they and the analogue outputs; n_all: all sockets; n_in1, n_aes1: one less.
+   H: peak hold; Q: changes not yet confirmed, path: value; N: selected channel, on an SD16 0-15 inputs, 16-23 outputs 1-8, from 24 on digital
    outputs, where a firmware has them;
    M: message of a refused change; Y: time of the last answer; Z: the press that is going on may switch 48 V off */
 H=[];Q={};N=y=M=X=J=t=Y=I=h_=b_=0;Z=1;
-C=n=>n<16?'Input '+(n+1):'Output '+(n-15);
+C=n=>n<{{n_in}}?'Input '+(n+1):'Output '+(n-{{n_in1}});
 /* level of channel n */
 U=n=>[...S.in,...S.out{{aes_levels}}][n];
 O=['no master','locked','synchronising','master'];
@@ -22,7 +23,7 @@ let b=document.createElement('button');
 if(n%8<1){G=document.createElement('div');G.className='g';{{aes_heading}}{{inputs}}$('g').append(G)}
 G.append(b);
 B.push(b);
-b.innerHTML=`<i><u></u><s></s></i><b>${n%16+1}</b><em>${n<16?'48V':''}</em><a></a><span></span><span></span><small></small>`;
+b.innerHTML=`<i><u></u><s></s></i><b>${n%{{n_in}}+1}</b><em>${n<{{n_in}}?'48V':''}</em><a></a><span></span><span></span><small></small>`;
 b.onclick=_=>{V();Z=1;N=n;D()}
 }
 /* what a control shows: the change on its way, else the state */
@@ -32,26 +33,26 @@ R=n=>A(`/gain/${n+1}/`,S.gain[n]);
 D=_=>{
 let L=S.locked||X;
 B.forEach((b,n)=>{
-let i=n<16,l=U(n),c=b.children,h=H[n]=Math.max(l,H[n]??-94),{{host_gain}}v=i&&S.p48[n],{{host_48v}}k=n<24?16:7;
-b.className=(i?'i':n<24?'o':'a')+(v?' v':'')+(h?'':' c');
+let i=n<{{n_in}},l=U(n),c=b.children,h=H[n]=Math.max(l,H[n]??-94),{{host_gain}}v=i&&S.p48[n],{{host_48v}}k=n<{{n_aes}}?16:7;
+b.className=(i?'i':n<{{n_aes}}?'o':'a')+(v?' v':'')+(h?'':' c');
 b.ariaPressed=n==N;
 b.style.cssText=`--l:${q(l,k)};--p:${q(h,k)}`;
-c[3].innerHTML=i?R(n)+'<small>dB':'+'+A(`/out/${n-15}/`,S.ref[n-16])+'<small>dBu';
+c[3].innerHTML=i?R(n)+'<small>dB':'+'+A(`/out/${n-{{n_in1}}}/`,S.ref[n-{{n_in}}])+'<small>dBu';
 c[4].textContent=l<-90?'-':l;
 c[5].textContent=h<-90?'':h?'pk '+h:'clip';
 {{host_note}}
 });
-let i=N<16,l=U(N),v=S.p48[N];
+let i=N<{{n_in}},l=U(N),v=S.p48[N];
 $('h').textContent=C(N);
-$('j').textContent=(l<-90?'No signal':l+' dBFS')+(N>23?', fixed 0 dB':''){{host_warning}};
+$('j').textContent=(l<-90?'No signal':l+' dBFS')+(N>{{n_aes1}}?', fixed 0 dB':''){{host_warning}};
 $('q').textContent=R(N)+' dB';
 p.textContent=v?'48 V on, tap for off':{{host_hold}}S.locked?'48 V locked':'Hold 2 s for 48 V';
 p.className=v?'v':'';
 $('a').hidden=$('b').hidden=!i;
-$('r').hidden=i||N>23;
+$('r').hidden=i||N>{{n_aes1}};
 document.querySelectorAll('#c button').forEach(b=>b.disabled=i?L:X);
 {{host_off}}
-[18,24].forEach((x,k)=>$('r').children[k+1].ariaPressed=A(`/out/${N-15}/`,S.ref[N-16])==x);
+[18,24].forEach((x,k)=>$('r').children[k+1].ariaPressed=A(`/out/${N-{{n_in1}}}/`,S.ref[N-{{n_in}}])==x);
 $('f').disabled=$('y').disabled=X;
 /* a fault is a text in brackets: it gets the class f, a red lamp */
 $('w').innerHTML=[X&&['No answer, old values'],M&&[M],S.clock%2<1&&[O[S.clock]],S.identify&&'Port LEDs blink',S.safe?['Safe mode, gain and 48 V locked']:{{host_label}}S.locked?['Gain and 48 V locked']:{{label}},S.rate/1e3+' kHz','Clock '+O[S.clock]{{status}}].map(x=>x?`<span class=${x.trim?0:'f'}>${x}</span>`:'').join('');
@@ -59,7 +60,7 @@ document.body.className=X?'x':''
 };
 [-5,-1,0,1,5].forEach((d,k)=>d&&($('a').children[k].onclick=_=>E(`/gain/${N+1}/`,Math.min(60,Math.max(-3,R(N)+d)))));
 $('b').children[0].onclick=_=>E(`/gain/${N+1}/`,0);
-[18,24].forEach((x,k)=>$('r').children[k+1].onclick=_=>E(`/out/${N-15}/`,x));
+[18,24].forEach((x,k)=>$('r').children[k+1].onclick=_=>E(`/out/${N-{{n_in1}}}/`,x));
 $('f').onclick=_=>E('/identify','');
 $('y').onclick=_=>{H=[];y=0;E('/clear','')};
 /* 48 V: on after a press of 2 s, off with a tap. The press that switched it on ends with a click, which must not switch it off. */

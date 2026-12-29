@@ -6,6 +6,7 @@ with another time.
 The hosts that lead have a crystal of their own; the time of everybody is that of the leader, or that of our unit while it leads."""
 import struct
 
+from box import INPUTS
 from cosim import STEP, nb
 from peers import HOST_PORT, MDNS_GROUP, PTP_GROUP, STAGE, STAGE_AUDIO, STAGE_IP, STAGE_LISTENS, STAGE_MAC, WAITS, Peers, dns_name, group_mac, sample
 
@@ -20,7 +21,7 @@ STRANGER_MAC = bytes.fromhex('001dc10000aa')
 SECOND_IP = bytes([10, 1, 2, 4])                             # what the server of A gives port B, when both cables end there
 SPREAD = 120_000                                             # ns that the copies on B come after those on A
 WAY = 3_000, 4_000                                           # ns from the leader to our unit on each network
-SYNC = 12_000_000                                            # ns between two Syncs of a leader, as often as those of our unit (sim/system.mk.txt)
+SYNC = 20_000_000                                            # ns between two Syncs of a leader, as often as those of our unit (sim/system.mk.txt)
 CRYSTAL = 10                                                 # ppm by which the clock of a leader is fast
 
 
@@ -262,7 +263,7 @@ class TwoNetworks(Peers):
         self.sim.send(nb.udp(HOST_PORT, 4455, d, src=source, dst=(nb.IP_US, UNIT_B)[side], mac=(nb.US, self.mac_b)[side], from_mac=mac), side=side)
 
     def all_want(self):
-        """STAGE-A asks for inputs 1, 2 and 16 on both networks, PLAIN-A for 3 and 4, PLAIN-B for 5 and 6."""
-        self.wants_flow(0, [1, 2, 16], [(STAGE_IP, STAGE_LISTENS), (STAGE_B, STAGE_LISTENS)])
+        """STAGE-A asks for inputs 1, 2 and the last one on both networks, PLAIN-A for 3 and 4, PLAIN-B for 5 and 6."""
+        self.wants_flow(0, [1, 2, INPUTS], [(STAGE_IP, STAGE_LISTENS), (STAGE_B, STAGE_LISTENS)])
         self.wants_flow(0, [3, 4], [(PLAIN_IP[0], PLAIN_LISTENS)])
         self.wants_flow(1, [5, 6], [(PLAIN_IP[1], PLAIN_LISTENS)])

@@ -53,7 +53,8 @@ impl Flows {
             if self.places[k].is_some() { continue; }
             self.began += 1;
             // 239.255.x.y as real units have it; x never 0 or 255, where others have fixed groups. One that is made again gets another group: the cure if two units have chosen the same.
-            let ip = Ipv4Addr::new(239, 255, 64 | (mac[4] & 127), mac[5].wrapping_add(self.began as u8) << 4 | k as u8);
+            // The last five bits are the place, 0 to 31, so that no two of ours are the same.
+            let ip = Ipv4Addr::new(239, 255, 64 | (mac[4] & 127), mac[5].wrapping_add(self.began as u8) << 5 | k as u8);
             let to = Some(SocketAddrV4::new(ip, PORT));
             self.places[k] = Some(Place { flow: Flow { to: [to, to], samples: samples(rate), channels: channels.clone() }, cookie: self.began << 8, seen: 0, alive: false });
         }
@@ -115,6 +116,17 @@ mod tests {
             assert_eq!(read(&wrong, &[], 96000, 4), (r, vec![]));
         }
         for n in 0..d.len() - 2 { read(&d[..n], &[], 96000, 4); }
+    }
+
+    #[test]
+    fn every_flow_has_a_group_of_its_own() {
+        const _: () = assert!(MOST == 32, "the place has five bits of the address");
+        for last in 0..=255 {
+            let mut f = Flows::default();
+            for id in 1..=MOST as u16 { f.make_groups(&vec![(id, vec![2 * id - 1, 2 * id])], [2, 0, 0, 0, 5, last], 96000, 64); }
+            let ips: std::collections::HashSet<_> = f.groups().iter().map(|g| g.ip).collect();
+            assert_eq!(ips.len(), MOST, "{last}");
+        }
     }
 
     #[test]

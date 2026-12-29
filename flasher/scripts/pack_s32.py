@@ -30,12 +30,14 @@ from atsb.flashing.factory import holds_manufacturer_content  # noqa: E402
 from atsb.packages.manifest import ManifestError, validate_manifest  # noqa: E402
 from atsb.packages.registry import Registry  # noqa: E402
 
-SG_AUTHORS = ["xiaoyu and the S32Flex+ contributors", "SoundFlex (S32flex)", "shaneyake (WavesProtocol)"]
+EQ_LIBRE = "Eq-Libre (second kind of the S32)"
+SG_AUTHORS = ["xiaoyu and the S32Flex+ contributors", "SoundFlex (S32flex)", "shaneyake (WavesProtocol)", EQ_LIBRE]
 AOIP_AUTHORS = ["S32 AoIP port contributors", "Rieger Gergő", "Norman Alié and the OpenStagebox contributors", "Nick (Inferno-FPGA)",
-                "The RadioFoundry Authors"]
+                "The RadioFoundry Authors", EQ_LIBRE]
 SG_TERMS = "SoundGrid program, gateware and loader: GPL-3.0-only. Whoever passes the image on adds the text of that licence, the complete " \
-           "source of exactly this build and the MIT text of WavesProtocol. The README of the sources also names work of SoundFlex under " \
-           "MPL-2.0; no file there is marked with that licence, so the licence field does not list it."
+           "source of exactly this build and the MIT text of WavesProtocol. The program holds two crates of SoundFlex under MPL-2.0: the protocol crate, " \
+           "changed, whose source is boxes/behringer-s32/s32flex-plus/mcu/soundflex-protocol, and the device crate, unchanged, whose source is " \
+           "github.com/soundflex-audio/soundflex at commit 893f080. Whoever passes the image on adds the text of that licence and offers both sources."
 AOIP_TERMS = "AoIP program and gateware: PolyForm Noncommercial 1.0.0, not for commercial use. Whoever passes the image on adds that licence " \
              "with its Required Notice lines, the Apache 2.0 licence, the notice for Inferno-FPGA and the MIT text of RadioFoundry."
 SAFETY = ["ATSB Flasher has never written a real S32.",
@@ -43,28 +45,39 @@ SAFETY = ["ATSB Flasher has never written a real S32.",
           "Unplug every source before the write, then check that 48 V is off at every input. Outputs disconnected at the first start.",
           "Not for live use. Without a password: whoever is on the network can switch on 48 V."]
 
+# The two kinds of this S32: boxes/behringer-s32/README.md, "Two kinds of the new revision". A single firmware is made for both; the combined one is not:
+# its AoIP program lies behind the first 116 KB of a flash whose size on the second kind is not known.
+BOTH_KINDS = {"Kinds of this S32": "both, simulated only"}
+DARK = "If it stays dark, disconnect everything, bring it into update mode again and write the original firmware."
+FOR_BOTH = ["Made for both kinds of the S32 with the Lattice FPGA. Simulated only: this file has not been on a real S32 of either kind.", DARK]
+NOT_FOR_BOTH = ["Not for every S32 with this FPGA: on some the controller has less memory, how much is not known, and a part of this file may land outside of it. "
+                "Nothing tells the kinds apart before the write.", DARK]
+
 # What a manifest says of each version. `files`: the layout, in the names of the build.
 VERSIONS = {
     "soundgrid": {
         "files": ("soundgrid.bit", "soundgrid-program.bin"),
         "words": {"name": "ATSB for SoundGrid", "short": "SoundGrid", "purpose": "For Waves LV1",
-                  "facts": {"Sample rate": "48 and 96 kHz", "Redundancy": "port A + B", "Live use": "not recommended yet"}},
-        "authors": SG_AUTHORS, "licence": "GPL-3.0-only AND MIT", "terms": SG_TERMS, "limits": []},
+                  "facts": {"Sample rate": "48 and 96 kHz", "Redundancy": "port A + B", **BOTH_KINDS, "Live use": "not recommended yet"}},
+        "authors": SG_AUTHORS, "licence": "GPL-3.0-only AND MIT AND MPL-2.0", "terms": SG_TERMS,
+        "limits": [*FOR_BOTH, "At most 16 streams for each direction in a patch, 8 of them play; a patch with more is not taken.", "AES/EBU 1 and 2 carry channels 17 to 20 of LV1."]},
     "aoip": {
         "files": ("aoip.bit", "aoip-program.bin"),
         "words": {"name": "ATSB for AoIP", "short": "AoIP", "purpose": "Dante compatible",
-                  "facts": {"Sample rate": "up to 96 kHz", "Redundancy": "yes, ports A and B", "Live use": "not recommended yet"}},
-        "authors": AOIP_AUTHORS, "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0 AND MIT", "terms": AOIP_TERMS, "limits": []},
+                  "facts": {"Sample rate": "up to 96 kHz", "Redundancy": "yes, ports A and B", **BOTH_KINDS, "Live use": "not recommended yet"}},
+        "authors": AOIP_AUTHORS, "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0 AND MIT", "terms": AOIP_TERMS,
+        "limits": [*FOR_BOTH, "Patches and names are lost at power-off."]},
     "combined": {
         "files": ("loader.bin", "soundgrid-program.bin", "aoip-program.bin", "soundgrid.bit", "aoip.bit"),
         "words": {"name": "SoundGrid and AoIP", "purpose": "LV1 or Dante compatible",
                   # Behind the (i) of its row: how to change the mode is what everybody asks first.
                   "facts": {"Power on": "SoundGrid", "Power on + MUTE ALL": "Dante (AoIP)", "Port A green / red": "SoundGrid / Dante",
-                            "While it changes": "keep the power on", "Live use": "not recommended yet"}},
-        "authors": [*SG_AUTHORS, *AOIP_AUTHORS], "licence": "GPL-3.0-only AND PolyForm-Noncommercial-1.0.0 AND Apache-2.0 AND MIT",
+                            "While it changes": "keep the power on", "Known issue": "not for every S32", "Live use": "not recommended yet"}},
+        "authors": list(dict.fromkeys([*SG_AUTHORS, *AOIP_AUTHORS])), "licence": "GPL-3.0-only AND PolyForm-Noncommercial-1.0.0 AND Apache-2.0 AND MIT AND MPL-2.0",
         "terms": f"Separate programs, only stored side by side in one file; each keeps its own licence. {SG_TERMS} {AOIP_TERMS}",
-        "limits": ["Hold MUTE ALL at power-on for AoIP. Without it, SoundGrid starts.",
-                   "Do not switch off while it changes from one to the other. If that happens, write it again."]},
+        "limits": [*NOT_FOR_BOTH, "Hold MUTE ALL at power-on for AoIP. Without it, SoundGrid starts.",
+                   "Keep the power on while the LED of port A is the only one that is on or blinks: at every start, and for half a minute or more when it changes from one to the other. "
+                   "Whoever switches off then has to write it again."]},
 }
 
 

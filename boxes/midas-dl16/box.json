@@ -2,14 +2,87 @@
   "id": "midas-dl16",
   "manufacturer": "Midas",
   "model": "DL16",
-  "enabled": false,
-  "backend": null,
-  "usb_vid": null,
+  "enabled": true,
+  "backend": "lattice-usb-hid",
+  "usb_vid": "0x26A0",
   "product_pattern": null,
-  "revisions": [],
-  "controller_versions": [],
+  "revisions": [
+    {
+      "id": "A",
+      "name": "Revision A (Xilinx FPGA)",
+      "supported": true,
+      "usb_pid": "0x0005",
+      "fpga": "XC3S1400A",
+      "fpga_idcode": "0x02230093",
+      "max_pages": 250,
+      "untested_pages": 290,
+      "note": "Simulated only, no unit has been tested.",
+      "backend": "sdx-usb-hid",
+      "original": {
+        "update": "midas-dl16-a-3.1",
+        "level": "simulated",
+        "validation": "Simulated only. The official update was read and recognised, and how its updater writes was read from its machine code. ATSB Flasher has not written it to a real DL16 of this type.",
+        "note": "Not tried on a real one with ATSB Flasher",
+        "caution": "ATSB Flasher has never written a real DL16 of this type. The official updater of Midas, for Windows, does the same job: have it at hand.",
+        "startup_checks": [
+          "Connect your console to AES50 port A, with the outputs still disconnected, and check that it finds the stagebox."
+        ]
+      }
+    },
+    {
+      "id": "B",
+      "name": "Revision B (Lattice FPGA)",
+      "supported": true,
+      "usb_pid": "0x000C",
+      "fpga": "LFE5U-25F",
+      "fpga_idcode": "0x41111043",
+      "max_pages": 285,
+      "note": "Simulated only, no unit has been tested.",
+      "backend": "lattice-usb-hid",
+      "original": {
+        "update": "midas-dl16-b-3.1",
+        "level": "simulated",
+        "validation": "Simulated only. The official update was read and recognised, and how its updater writes was read from its machine code. ATSB Flasher has not written it to a real DL16 of this type.",
+        "note": "Not tried on a real one with ATSB Flasher",
+        "caution": "ATSB Flasher has never written a real DL16 of this type. The official updater of Midas, for Windows, does the same job: have it at hand.",
+        "startup_checks": [
+          "Connect your console to AES50 port A, with the outputs still disconnected, and check that it finds the stagebox."
+        ]
+      }
+    }
+  ],
+  "controller_versions": null,
+  "firmware_choices": [
+    {
+      "name": "ATSB for SoundGrid",
+      "purpose": "For Waves LV1"
+    },
+    {
+      "name": "ATSB for AoIP",
+      "purpose": "Dante compatible"
+    }
+  ],
+  "update_mode": [
+    "Switch the stagebox off.",
+    "Connect its USB port to this computer.",
+    "Press CONFIG and hold it, then switch the stagebox on."
+  ],
+  "after_write": [
+    "Disconnect USB, then switch the stagebox off and on again. It does not restart by itself.",
+    "To write again, hold CONFIG while you switch it on."
+  ],
+  "connect_line": "Connect USB, hold CONFIG, power on",
+  "done_line": "Disconnect USB, then switch off and on",
+  "recovery": "ATSB Flasher does not write to the USB update mode, so a write can be repeated.",
+  "interrupted": "Write it again before you use the stagebox. If you switch it on normally, it may stay dead or start with a part of the firmware. ATSB Flasher does not write to the USB update mode, so a write can be repeated.",
+  "startup_checks": [
+    "Keep all outputs disconnected until the stagebox has started and its levels are right.",
+    "Check that 48 V is off at every input before you connect sources."
+  ],
   "limitations": [
-    "Planned: no firmware, and ATSB Flasher cannot write a DL16.",
-    "Two revisions with different FPGAs. USB identifiers are known from the official update only; pins and preamps are unknown."
+    "Nobody has written a real DL16 with ATSB Flasher: everything here was tested with a simulated one only.",
+    "Before the first ATSB firmware, write the official update once with ATSB Flasher and check that the stagebox works. It shows that the program can write this unit, not yet the return from an ATSB firmware.",
+    "Which input gets 48 V, and which gain, was read from the official update and never measured. Unplug all sources before every write, and check every input afterwards.",
+    "Newer type: only one box of this model with this file on one network. Both would have the same address."
   ]
 }

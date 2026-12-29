@@ -105,7 +105,7 @@ static int find(const char *name, int bundle, rx_rec_t *r, uint32_t *ms)
 }
 
 /* Two multicast flows of 8 channels that share no input. An SD8 has 8 in all: each of its flows has 4 of them, some twice; the last one is in the last place, as here. */
-#ifdef BOX_SD8
+#if TEST_INPUTS == 8
 #define LOW     { 1, 2, 3, 4, 1, 2, 3, 4 }
 #define HIGH    { 5, 6, 7, 5, 6, 7, 5, 8 }
 #define BETWEEN 1                        /* with 8 an input of each */
@@ -126,9 +126,14 @@ int main(int argc, char **argv)
     device_init(mac, OUT_1_8);
     aud_hook = audio;
 
-    /* What we can do: 0x0030. */
+    /* What we can do: 0x0030, and 1 where a controller may rename the unit. */
+#ifdef BOX_RENAME
+    const unsigned can = 0x0031;
+#else
+    const unsigned can = 0x0030;
+#endif
     memset(req, 0, sizeof req); put(0, 0x2729, 2); put(6, 0x1000, 2);
-    assert(arc(10) == MSG_OK && rd16(sent[0].data + 10) == 0x0030);
+    assert(arc(10) == MSG_OK && rd16(sent[0].data + 10) == can);
 
     /* Two receivers at 96 kHz take inputs 1 to 4 and 8, 9 (of an SD8 8, 1); then a controller makes a flow of 1 to 8 (1 to 4): the first one makes room. */
     dev.rate = &rates[3];

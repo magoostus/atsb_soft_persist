@@ -6,7 +6,7 @@ import Testing
 
 @Test func readsTheExampleOfTheContract() throws {
     let state = try example()
-    #expect(state.version == "0.2.0" && state.name == "ATSB-MAC" && state.on && state.rate == 96000 && state.latencyMs == 5)
+    #expect(state.version == "0.3.0" && state.name == "ATSB-MAC" && state.on && state.rate == 96000 && state.latencyMs == 5)
     #expect(state.channelsOut == 1 && state.channelsIn == 2 && state.outputs.count == 1 && state.inputs.count == 2)
     #expect(state.lead == .auto && state.clock == .locked && state.driver == .running && state.leader == "02:53:3d:3d:fc:96")
     #expect(!state.remoteAddress && state.transmit && state.receive)

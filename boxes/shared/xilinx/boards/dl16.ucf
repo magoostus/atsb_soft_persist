@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# The balls of the Midas DL16, old revision (XC3S1400A-4FT256). The clocks and their limits are those of the firmware: ../on_board.py puts them in the place of the last line.
+# How each ball was found: read from the wiring of the original image, compared with the new revision of the box and with a list of the Behringer S16; never measured.
+# A ball that is not here is an input with a pull-down, as in the original. The pull resistors are those of the original image, ball for ball; the lines of the controller and of the
+# configuration have none there. Outputs as on the SD16: LVCMOS33, 6 mA, slow.
+
+# ---- as on the SD8 and SD16, ball for ball: clock, Ethernet, the bus of the controller, the PLL
+NET "fpgaclk" LOC = T8 | IOSTANDARD = LVCMOS33;
+NET "phy0_rclk" LOC = C16 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phy0_txen" LOC = F16 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phy0_txd<0>" LOC = F15 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phy0_txd<1>" LOC = F14 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phy0_rxd<0>" LOC = D16 | IOSTANDARD = LVCMOS33;
+NET "phy0_rxd<1>" LOC = C15 | IOSTANDARD = LVCMOS33;
+NET "phy0_dv" LOC = D14 | IOSTANDARD = LVCMOS33;
+NET "phy0_err" LOC = D15 | IOSTANDARD = LVCMOS33;
+NET "phy1_rclk" LOC = K14 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phy1_txen" LOC = N16 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phy1_txd<0>" LOC = N14 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phy1_txd<1>" LOC = P16 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phy1_rxd<0>" LOC = L14 | IOSTANDARD = LVCMOS33;
+NET "phy1_rxd<1>" LOC = L16 | IOSTANDARD = LVCMOS33;
+NET "phy1_dv" LOC = M15 | IOSTANDARD = LVCMOS33;
+NET "phy1_err" LOC = M16 | IOSTANDARD = LVCMOS33;
+NET "n_phyrst" LOC = C11 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phymdc" LOC = E14 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "phymdio" LOC = E16 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "spi_clk"  LOC = R14 | IOSTANDARD = LVCMOS33;
+NET "spi_mosi" LOC = P10 | IOSTANDARD = LVCMOS33;
+NET "sel0_n"   LOC = R5  | IOSTANDARD = LVCMOS33;
+NET "sel1_n"   LOC = T4  | IOSTANDARD = LVCMOS33;
+NET "spi_miso" LOC = T14 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "pll_in"   LOC = P8  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "pll_cs_n" LOC = P9  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "pll_din"  LOC = T7  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "pll_sck"  LOC = T10 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "pll_out"  LOC = R9  | IOSTANDARD = LVCMOS33;
+# The original holds MDC and MDIO low while this input is high, and it has a pull-up: what sets it is open.
+NET "smi_off"         LOC = E4  | IOSTANDARD = LVCMOS33 | PULLUP;
+
+# ---- input board: two lines of 8 channels
+NET "mclk"       LOC = C4 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "bclk"       LOC = A5 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "fsync"      LOC = C5 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "adc_d0"     LOC = A6 | IOSTANDARD = LVCMOS33 | PULLDOWN;
+NET "adc_d1"     LOC = B6 | IOSTANDARD = LVCMOS33 | PULLDOWN;
+NET "adda_rst_n"      LOC = C7  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+# ---- output board
+NET "dac_mclk"        LOC = K3  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "dac_bclk"        LOC = K1  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "dac_fsync"       LOC = L3  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "dac_d0"     LOC = M3 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "dac_rst_n"       LOC = N3  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+
+# ---- SAFETY: the serial line of the controller to both boards, gain and 48 V among it, and their answers. Passed on as they are. Never remove or cross them: without them a board
+# hears a level that nobody sends.
+NET "serial_in"       LOC = P11 | IOSTANDARD = LVCMOS33;
+NET "serial_card_a"   LOC = C6  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "serial_card_b"   LOC = L2  | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+NET "answer_card_a"   LOC = L1  | IOSTANDARD = LVCMOS33 | PULLUP;
+NET "answer_card_b"   LOC = A7  | IOSTANDARD = LVCMOS33 | PULLUP;
+NET "answer_out"      LOC = T12 | IOSTANDARD = LVCMOS33 | DRIVE = 6 | SLEW = SLOW;
+
+#firmware

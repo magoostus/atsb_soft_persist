@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# The balls that the official 3.1 image of the DL16, new revision, uses, and how: found by ../check/ecp5_image.py, not measured on a box. For the check of our images: none may
+# drive a ball that the original only reads or does not use. V2 is an output that is never released there; ours is released while the controller does not ask.
+input A13 A14 A19 A2 A3 B10 B12 B13 B2 B3 B8 D20 J19 J20 K1 K2 L2 N20 R1 T3 U1 U2 W2
+output A10 A11 A12 A16 A17 A18 A4 A5 A6 A7 A8 A9 B1 B11 B15 B18 B19 B20 B4 B5 B6 B9 C1 C2 C20 D1 D2 E1 E2 E20 F1 F2 F20 G1 G20 H1 H20 J1 K20 L1 L19 L20 M1 M19 M20 N1 N19 N2 P1 P2 P20 R20 R3 T20 U20 V2 W1
+# Its drivers have 4 mA, where those of the other boxes have 8: all but M19.
+drive 4 A10 A11 A12 A16 A17 A18 A4 A5 A6 A7 A8 A9 B1 B11 B15 B18 B19 B20 B4 B5 B6 B9 C1 C2 C20 D1 D2 E1 E2 E20 F1 F2 F20 G1 G20 H1 H20 J1 K20 L1 L19 L20 M1 M20 N1 N19 N2 P1 P2 P20 R20 R3 T20 U20 V2 W1

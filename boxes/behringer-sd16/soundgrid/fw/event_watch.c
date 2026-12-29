@@ -6,7 +6,13 @@
 #include "peaks.h"
 #include "sg_gain.h"
 
-static struct { uint16_t damaged, gaps, queue, cuts, longest, v48, lost; uint8_t on, link_a, link_b, port, clock, rate, ch; } ew;
+/* Register 3 of the audio block (rtl/audio/cut_watch.v): the outputs that had a cut, the longest, the count. */
+#if BOX_WIDE
+enum { CUT_OUTS = 16, CUT_LONGEST = 6, CUT_COUNT = 0x3f };
+#else
+enum { CUT_OUTS = 20, CUT_LONGEST = 10, CUT_COUNT = 0x3ff };
+#endif
+static struct { uint16_t damaged, gaps, queue, cuts, longest; inputs_t v48; uint16_t lost; uint8_t on, link_a, link_b, port, clock, rate, ch; } ew;
 
 /* Counter differences: 16 bits, or 10 for the cuts. */
 static void ew_count(unsigned kind, unsigned detail, uint16_t *was, unsigned now, unsigned mask, uint32_t ms)
@@ -24,7 +30,7 @@ static void ew_state(unsigned kind, uint8_t *was, unsigned now, uint32_t ms)
 void event_watch(const sg_t *s, const struct ev_seen *now, uint32_t ms)
 {
     if (!ew.on) {                        /* the counters may have run before: only what comes from now on is new */
-        ew.on = 1; ew.damaged = now->damaged; ew.gaps = now->gaps; ew.queue = now->queue; ew.cuts = now->cuts & 0x3ff;
+        ew.on = 1; ew.damaged = now->damaged; ew.gaps = now->gaps; ew.queue = now->queue; ew.cuts = now->cuts & CUT_COUNT;
         ew.link_b = 2;
         event_note(EV_START, s->mode, 1, ms);
     }
@@ -38,16 +44,16 @@ void event_watch(const sg_t *s, const struct ev_seen *now, uint32_t ms)
     ew_count(EV_GAP, 0, &ew.gaps, now->gaps, 0xffff, ms);
     ew_count(EV_QUEUE, 0, &ew.queue, now->queue, 0xffff, ms);
     /* Cuts in both groups of outputs within one call are noted where the first group is. */
-    unsigned xlr = now->cuts >> 20 & 0xff;
-    ew_count(xlr ? EV_SILENCE : EV_SILENCE_AES, xlr ? xlr : now->cuts >> 28, &ew.cuts, now->cuts & 0x3ff, 0x3ff, ms);
-    unsigned longest = now->cuts >> 10 & 0x3ff, v48 = sg_phantom();
+    unsigned xlr = now->cuts >> CUT_OUTS & 0xff;
+    ew_count(xlr ? EV_SILENCE : EV_SILENCE_AES, xlr ? xlr : now->cuts >> (CUT_OUTS + 8), &ew.cuts, now->cuts & CUT_COUNT, CUT_COUNT, ms);
+    unsigned longest = now->cuts >> CUT_LONGEST & 0x3ff, v48 = sg_phantom();
     if (longest > ew.longest) ew.longest = (uint16_t)longest;
     for (unsigned i = 0; i < SG_NPRE; i++)
         if ((v48 ^ ew.v48) >> i & 1) event_note(EV_48V, i | (v48 >> i & 1) << 7, 1, ms);
-    ew.v48 = (uint16_t)v48;
+    ew.v48 = (inputs_t)v48;
     /* Clips are seen when a peak is read (peaks.c). LV1 and the page may both be away: one channel a call, all in 1.2 s. */
     peaks_look(ew.ch);
-    uint32_t clipped = peaks_clipped();
+    peaks_t clipped = peaks_clipped();
     for (unsigned i = 0; clipped; i++, clipped >>= 1) event_note(EV_CLIP, i, clipped & 1, ms);
     ew.ch = (uint8_t)(ew.ch + 1 == SG_NPRE + SG_NOUT ? 0 : ew.ch + 1);
 }

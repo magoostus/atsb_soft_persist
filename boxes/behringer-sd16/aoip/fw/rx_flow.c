@@ -14,11 +14,14 @@
  * audio nothing of it is touched; when A falls silent the signs of life, and the request itself, go to the sender over B. A sender that does not play then, because it refuses two
  * targets or is still starting, is asked again as if there was A alone. What plays from A alone is not left so: after a while a second flow with both targets is asked for beside it, at another
  * port of ours, and takes over once both networks bring it. The one that plays is not touched for that, since nobody knows what a genuine unit does with it then.
+ * BOX_LIFE_ON_BOTH: the sender hears signs of life on both networks from the begin, and no second request while B brings the audio.
  *
  * One transaction a flow at a time. The layout of the requests follows netaudio (public domain), see docs/protocol-notes.md. */
+#include "box.h"
 #include "clock.h"
 #include "hal.h"
 #include "igmp.h"
+#include "is_time.h"
 #include "net.h"
 #include "net_arp.h"
 #include "rx_parts.h"
@@ -42,6 +45,8 @@
 #define TRIES         3
 #define SOON_MS       10000              /* from the begin of a flow from A alone to the first try with both networks: a sender that has just started may have been late only */
 #define RETRY_MS      60000              /* after a refusal, and between two tries: the sender may be one that never does it */
+_Static_assert(RETRY_MS <= LONGEST_WAIT && SOON_MS <= LONGEST_WAIT && AGAIN_MS <= LONGEST_WAIT && ANSWER_MS <= LONGEST_WAIT && ALIVE_MS <= LONGEST_WAIT && QUIET_MS <= LONGEST_WAIT &&
+               GATHER_MS <= LONGEST_WAIT && FIRST_MS <= LONGEST_WAIT, "is_time.h");
 enum { OP_START = 0x0100, OP_STOP = 0x0101, OP_CHANGE = 0x0102 };
 
 rx_flow_t rx_flow[RX_FLOWS];
@@ -366,7 +371,7 @@ int rx_flow_tick(uint32_t ms)
     rx_flow_t *p = &rx_flow[turn = (uint8_t)((turn + 1) % RX_FLOWS)];
     write_latency();
     if (!clk.locked) unlocked = ms;
-    if (!p->state || (int32_t)(ms - p->next) < 0) return 0;
+    if (!p->state || !is_time(ms, p->next)) return 0;
     unsigned news = look(p, ms);
     /* Half as many samples again as one flow makes, 72 a millisecond and channel at 48 kHz: two flows. By the size of the packets that come: a sender
      * may send smaller ones than we ask for (txflow.c does), and more of them. */
@@ -408,10 +413,7 @@ int rx_flow_tick(uint32_t ms)
     }
     p->next = ms + ALIVE_MS;
     if (p->group) return 0;
-    if (p->sides & 1 && !rx_two(p) && news && !p->changed && (int32_t)(ms - p->again) >= 0) {
-        if (side_used(SIDE_B)) try_two(p, ms);
-        else p->again = ms;              /* due as soon as B is there, and never so old that it seems to be in the future */
-    }
+    if (p->sides & 1 && !rx_two(p) && news && !p->changed && is_time(ms, p->again) && side_used(SIDE_B)) try_two(p, ms);
     /* Changes and signs of life in turns. No change before the packets of a whole interval have been counted: see `twice`. */
     if (p->changed && news && ms - unlocked > 2 * ALIVE_MS) {
         p->next = ms + ALIVE_MS / 2;
@@ -423,14 +425,28 @@ int rx_flow_tick(uint32_t ms)
     }
     unsigned side = route(p, ms);
     if (rx_two(p) && !p->instead) {      /* a try has nothing to do on B: it is over in a moment, and `again` is its begin */
-        int due = (int32_t)(ms - p->again) >= 0;
+        int due = is_time(ms, p->again);
         if (p->ip_b && !p->known_b && due && side_used(SIDE_B)) {        /* before A is needed */
             p->again = ms + ANSWER_MS;
             net_use(SIDE_B); arp_ask(net.ip, p->ip_b); net_use(SIDE_A);
             return 1;
         }
         if (!side && p->known_b) p->again = ms;
+#ifdef BOX_LIFE_ON_BOTH
+        /* A genuine unit begins the flow anew at a second request, a hole of 0.4 s, and it stops within a second when the signs of life end. So the sender hears them on both networks all the
+         * time, in turns, and when A goes nothing has to change. It is asked again only when B brings nothing either, or to tell it a new address of ours on A. Seen with a WING, and first done so, by Eq-Libre
+         * (public issue 3 of ATSB). */
+        if (side && news && !(side_used(SIDE_A) && p->own != net.ips[SIDE_A])) due = 0;
+#endif
         if (side && due && !p->changed) { p->again = ms + AGAIN_MS; return send_request(p, OP_START, ms); }
+#ifdef BOX_LIFE_ON_BOTH
+        static uint32_t last_on_b;       /* a bit for each flow */
+        if (p->known_b && side_used(SIDE_B) && p->from[SIDE_B]) {
+            p->next = ms + ALIVE_MS / 2;
+            last_on_b ^= 1u << p->place;
+            if (last_on_b >> p->place & 1) side = SIDE_B;
+        }
+#endif
     }
     if (!p->from[side]) return 0;
     msg_t *const m = &msg;

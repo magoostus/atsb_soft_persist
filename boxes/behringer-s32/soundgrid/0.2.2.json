@@ -1,0 +1,52 @@
+{
+  "kind": "firmware",
+  "id": "behringer-s32-soundgrid-0.2.2",
+  "name": "ATSB for SoundGrid",
+  "short": "SoundGrid",
+  "purpose": "For Waves LV1",
+  "facts": {
+    "Sample rate": "48 and 96 kHz",
+    "Redundancy": "port A + B",
+    "Kinds of this S32": "both, simulated only",
+    "Live use": "not recommended yet"
+  },
+  "version": "0.2.2",
+  "note": "First write the original once and check that the box works",
+  "level": "simulated",
+  "device": "behringer-s32",
+  "revisions": [
+    "B"
+  ],
+  "format": "atsb-s32-image",
+  "backend": "s32-usb-hid",
+  "path": "behringer-s32-soundgrid-0.2.2.s32image",
+  "size": 432188,
+  "sha256": "48b655795ba3ac08d4d49510b41ae2285ea023dc40f794ab29604df23c2f88c8",
+  "payload_sha256": "48b655795ba3ac08d4d49510b41ae2285ea023dc40f794ab29604df23c2f88c8",
+  "minimum_manager_version": "0.13.0",
+  "build": {
+    "name": "soundgrid",
+    "commit": "103cce452d0a7264f1222ad8ee54d43793b67bc7",
+    "date": "2026-12-29"
+  },
+  "authors": [
+    "xiaoyu and the S32Flex+ contributors",
+    "SoundFlex (S32flex)",
+    "shaneyake (WavesProtocol)",
+    "Eq-Libre (second kind of the S32)"
+  ],
+  "licence": "GPL-3.0-only AND MIT AND MPL-2.0",
+  "source": "boxes/behringer-s32/s32flex-plus and boxes/behringer-sd16 of https://github.com/riegergogi2001/atsb at the tag flasher-0.14.0. The build was made from the same files before they were published there, state 103cce452d0a7264f1222ad8ee54d43793b67bc7.",
+  "redistribution": "The image is not in this repository. SoundGrid program, gateware and loader: GPL-3.0-only. Whoever passes the image on adds the text of that licence, the complete source of exactly this build and the MIT text of WavesProtocol. The program holds two crates of SoundFlex under MPL-2.0: the protocol crate, changed, whose source is boxes/behringer-s32/s32flex-plus/mcu/soundflex-protocol, and the device crate, unchanged, whose source is github.com/soundflex-audio/soundflex at commit 893f080. Whoever passes the image on adds the text of that licence and offers both sources.",
+  "validation": "Not written to any S32 with ATSB Flasher. Simulated: the gateware with both sets of output lines, and program and loader in tests on the computer. The balls that it drives are those of the original image 3.1, read from the finished file. Eq-Libre ran a build of their own with these changes on an S32 of the second kind at 48 kHz: not this file.",
+  "limitations": [
+    "Made for both kinds of the S32 with the Lattice FPGA. Simulated only: this file has not been on a real S32 of either kind.",
+    "If it stays dark, disconnect everything, bring it into update mode again and write the original firmware.",
+    "At most 16 streams for each direction in a patch, 8 of them play; a patch with more is not taken.",
+    "AES/EBU 1 and 2 carry channels 17 to 20 of LV1.",
+    "ATSB Flasher has never written a real S32.",
+    "First write the official update once with ATSB Flasher and check that the S32 works. It shows that the program can write this unit, not yet the return from this firmware.",
+    "Unplug every source before the write, then check that 48 V is off at every input. Outputs disconnected at the first start.",
+    "Not for live use. Without a password: whoever is on the network can switch on 48 V."
+  ]
+}

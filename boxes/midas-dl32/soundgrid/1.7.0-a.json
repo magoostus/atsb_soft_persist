@@ -1,0 +1,52 @@
+{
+  "kind": "firmware",
+  "id": "midas-dl32-a-soundgrid-1.7.0",
+  "name": "ATSB for SoundGrid",
+  "short": "SoundGrid",
+  "purpose": "For Waves LV1",
+  "version": "1.7.0",
+  "note": "An earlier version, 1.6.2, ran on a real DL32 with LV1. This one has not",
+  "facts": {
+    "Sample rate": "44.1 and 48 kHz",
+    "Gain and 48 V": "worked with earlier versions",
+    "Redundancy": "port A + B",
+    "Live use": "no"
+  },
+  "level": "simulated",
+  "device": "midas-dl32",
+  "revisions": [
+    "A"
+  ],
+  "format": "xilinx-bit",
+  "backend": "sdx-usb-hid",
+  "path": "midas-dl32-a-soundgrid-1.7.0.bit",
+  "size": 552683,
+  "sha256": "cb492b133f749556d77eed02206e17192a4ed67bfa1bece70d8cc13610808dd6",
+  "payload_sha256": "1aa01143943a0da30a435010104a89a731b0df293268feb03a8347be1c7323b3",
+  "minimum_manager_version": "0.14.0",
+  "build": {
+    "name": "top",
+    "commit": "b986b84",
+    "date": "2026-12-29"
+  },
+  "authors": [
+    "Rieger Gergő",
+    "Norman Alié and the OpenStagebox contributors",
+    "shaneyake (WavesProtocol)"
+  ],
+  "licence": "PolyForm-Noncommercial-1.0.0 AND MIT",
+  "source": "boxes/shared and boxes/behringer-sd16/soundgrid of this repository, built for this box from the state b986b84 before it was published here.",
+  "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence and the MIT text of WavesProtocol.",
+  "validation": "This file has not been on a real box. An earlier version, 1.6.2, ran on one real revision A DL32 with LV1 at 48 kHz on 2026-12-28, inputs, outputs and gain in order by its owner, and the original 3.1 came back over it. 270 pages; the original has 250. Built with every check of the build passed, 0.195 ns to spare. The start of the compiled circuit was compared with the sources for earlier builds, not for this file. Simulated: what 1.7.0 changes, with every way in which a frame may end and a patch while sound plays. The other scenes of the whole box beside LV1 and a recorder ran with 1.6.0.",
+  "limitations": [
+    "With 1.6.1 of the same sources an output of a real DL32 jumped to full level at the moment of a patch. The likely cause is closed in 1.7.0, shown in the simulation, not on a box: keep loudspeakers and earphones off when you patch for the first time, and watch a meter.",
+    "Write the original firmware once with ATSB Flasher before this one, and check that the box works.",
+    "Larger than the original firmware. The way back was done once, over SoundGrid 1.6.2 with 271 pages, not yet from this version.",
+    "Gain and 48 V are switched by the original controller. With SoundGrid 1.6.1 and 1.6.2 both worked on a real DL32, with this file nobody has tried: unplug all sources and check 48 V at every input first.",
+    "On a real DL32 with 1.6.1 and 1.6.2, short gaps in the outputs and lost packets were counted on the network of the test. The cause is not known.",
+    "Two kinds of output board exist. With the one that was not in the DL32 of the test the outputs may stay silent or be in another order.",
+    "Without a password: whoever is on the network can switch on 48 V.",
+    "44.1 and 48 kHz only.",
+    "Not for live use."
+  ]
+}

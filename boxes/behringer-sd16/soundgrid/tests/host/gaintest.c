@@ -96,12 +96,12 @@ int main(void)
     }
     /* Out of range: the ends of the scale; a channel that does not exist: nothing. */
     int before = messages;
-    sg_gain_want(16, 126); sg_gain_want(200, 126);
+    sg_gain_want(BOX_INPUTS, 126); sg_gain_want(200, 126);
     for (int t = 0; t < 300; t++) one_ms();
-    if (messages != before) fail("unknown channel", 16, 0, 0);
+    if (messages != before) fail("unknown channel", BOX_INPUTS, 0, 0);
     sg_gain_want(0, 510);
     for (int t = 0; t < 300; t++) one_ms();
     if (fabs(dbs(0) - 60) > 0.001) fail("above the scale", 0, dbs(0), 60);
-    printf("input gain: 4096 changes on 16 channels, longest %d ms\n%s\n", worst_ms, errors ? "FAILED" : "OK");
+    printf("input gain: 4096 changes on %d channels, longest %d ms\n%s\n", SG_NPRE, worst_ms, errors ? "FAILED" : "OK");
     return errors != 0;
 }

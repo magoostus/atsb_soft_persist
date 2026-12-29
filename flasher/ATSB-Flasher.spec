@@ -20,6 +20,7 @@ a = Analysis(
            (str(ROOT.parent / "LICENSES/OpenStagebox-THIRD_PARTY_NOTICES.md"), "licenses"),
            # What an S32 image needs beside it; the text of the GPL is in licenses/ already.
            (str(ROOT.parent / "boxes/behringer-s32/s32flex-plus/aoip/LICENSE.txt"), "licenses/s32-aoip"),
+           (str(ROOT.parent / "boxes/behringer-s32/s32flex-plus/mcu/soundflex-protocol/LICENSE"), "licenses/soundflex"),
            (str(ROOT.parent / "boxes/behringer-s32/s32flex-plus/aoip/LICENSES/MIT-RadioFoundry.txt"), "licenses"), (str(ROOT / "docs/user-guide.md"), "docs"), (str(ROOT / "docs/original-firmware.md"), "docs")],
     hiddenimports=["hid"],
     excludes=["tkinter", "unittest", "pydoc", "PIL", "pytest", "setuptools", "PySide6.QtQml",

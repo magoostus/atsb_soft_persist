@@ -13,6 +13,7 @@
  */
 #ifndef SG_H
 #define SG_H
+#include "box.h"
 #include "servo.h"
 #include "identity.h"
 #include <stdint.h>
@@ -33,20 +34,25 @@
 /* Limits of the audio block (rtl/audio/audio.v): streams sent and received, channels per transmitted stream. Packet
  * size: 8, 16 or 32 samples, per stream. A stream beyond the limits is not programmed; with hw_limits (identity.h),
  * its result in the reply to set_config is SG_STREAM_REFUSED and stream.get_caps announces these limits. */
-#define SG_HW_TX      4             /* transmit slots of the audio block */
+#define SG_HW_TX      (BOX_WIDE ? 8 : 4)     /* transmit slots of the audio block */
 /* Announced to LV1: all 4 streams each way. LV1 puts 12 inputs in streams of 10 + 2 channels and, when we
  * are clock master, asks for one more without audio per other receiver (measured 2026-12-23: with a limit of
- * 2, inputs 11 and 12 were silently missing). 16 inputs to a server plus the clock of a computer need 3. */
+ * 2, inputs 11 and 12 were silently missing). 16 inputs to a server plus the clock of a computer need 3. 32 inputs are three streams of 32 samples, so
+ * the wide block has 8. */
 #ifndef SG_MAX_TX
+#if BOX_WIDE
+#define SG_MAX_TX     8
+#else
 #define SG_MAX_TX     4
+#endif
 #endif
 #ifndef SG_MAX_RX
 #define SG_MAX_RX     4
 #endif
-#if SG_MAX_TX < 1 || SG_MAX_TX > SG_HW_TX || SG_MAX_RX < 1 || SG_MAX_RX > 4
+#if SG_MAX_TX < 1 || SG_MAX_TX > (BOX_WIDE ? 8 : 4) || SG_MAX_RX < 1 || SG_MAX_RX > 4
 #error "SG_MAX_TX is 1 to SG_HW_TX, SG_MAX_RX 1 to 4"
 #endif
-#define SG_MAX_CH     16            /* and the packet must fit in SG_MAXFRAME, see tx_take */
+#define SG_MAX_CH     (BOX_WIDE ? 32 : 16)   /* and the packet must fit in SG_MAXFRAME, see tx_take */
 #define SG_STREAM_REFUSED 0x27      /* code chosen by us: how LV1 reacts to it is not known */
 
 /* Operating mode, chosen by the OUT switch at power-up (mode.h). The number is also the count of flashes shown on
@@ -108,12 +114,15 @@ void sg_init(sg_t *s, const uint8_t mac[6], const struct sg_identity *id, unsign
 /* The identity in use. The normal image has a single one (fw/Makefile): said to the compiler, it leaves out what
  * only the test identity needs, about 500 bytes of a full program memory. */
 #ifdef SG_ONE_IDENTITY
-#define sg_id(s) ((void)(s), &sg_id_ionic)
+#define sg_id(s) ((void)(s), &SG_IDENTITY)
 #else
 #define sg_id(s) ((s)->id)
 #endif
 /* 88.2 and 96 kHz: 1, else 0. */
 static inline unsigned sg_hi(const sg_t *s) { return s->rate > 50000; }
+/* Audio above 50 kHz is offered: not in SG_SAFE, and not on a board whose converter clocks there are not known (BOX_RATES, box.h). A macro, so that the program for a board
+ * with all rates is, byte for byte, the one it was before there was such a board. */
+#define sg_fast(s) (BOX_RATES > 2 && (s)->mode == SG_NORMAL)
 /* A received Ethernet frame (without the FCS). `st`: local counter when it arrived. */
 void sg_handle(sg_t *s, const uint8_t *frame, unsigned len, uint32_t st, uint32_t ms);
 /* Periodic work, to be called often. `st`: local counter now. */
@@ -133,7 +142,7 @@ int sg_clock_state(const sg_t *s);
 
 /* Programs the hardware audio block (rtl/audio/audio.v) from the last set_config received, under the token `token`:
  * transmitted and received streams, token, offset of the master counter. Cuts everything if `token` is not that of
- * this set_config (or is 0) or if the rate is above 50 kHz in SG_SAFE.
+ * this set_config (or is 0) or if the rate is above 50 kHz without sg_fast().
  * `test`: mask of the inputs replaced by the test signal. Returns the number of transmitted and received streams
  * programmed {sent << 8 | received}. All the writes go through sg_audio_reg(). */
 unsigned sg_audio_program(const sg_t *s, uint32_t token, unsigned test);
@@ -149,7 +158,17 @@ uint32_t sg_audio_offset(const sg_t *s);
 /* Preamps: state kept by the control plane from the gain and 48 V commands of the IONIC controller gateway
  * (identity.h), translated into an auxiliary message of type 1 for the original MCU. Gain changes go through
  * sg_gain_tick (sg_gain.h), 48 V is in the next message. */
-#define SG_NPRE 16                 /* channels of the gateware; how many of them have a preamp: BOX_INPUTS, box.h */
+#if BOX_WIDE
+#define SG_NPRE 32                 /* channels of the gateware; how many of them have a preamp: BOX_INPUTS, box.h */
+typedef uint32_t inputs_t;         /* a bit for each */
+typedef uint16_t outputs_t;        /* and for each output with an XLR */
+typedef uint64_t peaks_t;          /* and for all inputs and outputs */
+#else
+#define SG_NPRE 16
+typedef uint16_t inputs_t;
+typedef uint8_t outputs_t;
+typedef uint32_t peaks_t;
+#endif
 void sg_preamp_set(unsigned ch, unsigned step, int phantom);   /* step 0..19, 48 V */
 void sg_preamp_msg(uint32_t w[15]);                            /* complete message of the state; call it when the last one has been read */
 unsigned sg_phantom_waits(void);                               /* inputs whose 48 V the original controller has not read yet */
@@ -160,16 +179,21 @@ void sg_phantom_set(unsigned ch, int on);
  * state and goes on from its own values, so whoever changes one elsewhere must be able to see them. */
 int sg_host_gain(unsigned ch);
 int sg_host_phantom(unsigned ch);
+#if BOX_WIDE
+/* A gain, -4 to 60 dB, or 48 V that the host sends for channel `ch`: applied, and kept for the two functions above. For sg_stagegrid.c. */
+void sg_host_sets_gain(unsigned ch, int db);
+void sg_host_sets_phantom(unsigned ch, int on);
+#endif
 /* Full scale of output `out` (0 to SG_NXLR - 1): +24 dBu, that of the converters, or +18, half the digital level. */
 void sg_out_full(unsigned out, int high);
 unsigned sg_out_low(void);                                     /* the outputs at +18, bit 0 output 1 */
 
 /* Provided by the platform. */
 void sg_audio_reg(unsigned n, uint32_t v);      /* register n of the audio block */
-uint32_t sg_meter(unsigned ch);                 /* 24-bit peak: channels 0 to 15 inputs, 16 to 23 outputs, 24 to 27 digital ones */
+uint32_t sg_meter(unsigned ch);                 /* 24-bit peak: channels 0 to 15 inputs, 16 to 23 outputs, 24 to 27 digital ones; BOX_WIDE: 0 to 31 and 32 to 47 */
 void sg_preamp_changed(void);                   /* the state of the preamps has changed: send its message */
 int sg_preamp_taken(void);                      /* the original controller has taken the last message */
-/* Digital level of an input (0 to 15) or an output (16 to 27), reached by a ramp. 65535 is 18 dB. The inputs stay
+/* Digital level of an input (from 0 on) or an output (from SG_NPRE on), reached by a ramp. 65535 is 18 dB. The inputs stay
  * at 0 dB as long as the preamps are locked: the gateware sees to it. */
 #define SG_LEVEL_0DB 8192u
 void sg_level(unsigned ch, unsigned level);

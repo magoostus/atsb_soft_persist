@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 """The 48 V button of the web page: its lines of script.txt, as they are sent, run in node with invented events and a clock of their own.
 48 V comes on only after one press of 2 s that nothing has interrupted; what a browser does not tell, such as the release of a key while
-Cmd is down on a Mac, must not count as holding on. Without node nothing is tested. usage: test_hold.py <firmware>"""
+Cmd is down on a Mac, must not count as holding on. Without node nothing is tested. usage: test_hold.py <firmware> [<box>]"""
 import shutil
 import subprocess
 import sys
@@ -68,7 +68,7 @@ def main():
     if not shutil.which('node'):
         print('test_hold: no node, nothing tested')
         return 0
-    text = pack_page.page(sys.argv[1])
+    text = pack_page.page(sys.argv[1], box=(sys.argv[2:] or ['SD16'])[0])
     begin, end = text.index("p=$('p');"), text.index('T=(c,')
     r = subprocess.run(['node', '--input-type=commonjs', '-'], input=BENCH.replace('SCRIPT;', text[begin:end], 1), text=True, capture_output=True)
     print((r.stdout + r.stderr).strip() or 'OK 48 V button: pointer, keys, and what is lost of them')

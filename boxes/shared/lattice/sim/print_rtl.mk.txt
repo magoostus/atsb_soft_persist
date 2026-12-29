@@ -1,0 +1,4 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Read behind the Makefile of either firmware: the sources of its gateware for a simulation of the whole box, without those that ../rtl (OWN) and the board (BOARD_WITHOUT) replace.
+print-rtl:
+	@echo $(filter-out $(addprefix %/,$(OWN) $(BOARD_WITHOUT)),$(or $(TOP_RTL),$(RTL)))

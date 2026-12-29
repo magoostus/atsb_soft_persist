@@ -105,7 +105,7 @@ static void power(int i, double ppm, int real, unsigned last)
     memset(u, 0, sizeof *u);
     u->on = 1; u->ppm = ppm; u->real = real;
     u->local = rnd() * 4294967296.0;     /* any counter: one of them wraps on the way */
-    u->boot = (uint32_t)rand();
+    u->boot = (uint32_t)rand() * 2u;     /* also in its upper half, and near the wrap */
     memcpy(u->dev.mac, mac, 6);
     u->dev.rate = start_rate;
     enter(u); clock_reset(); clock_net(SIDE_A, 1, ms_of(u)); leave();

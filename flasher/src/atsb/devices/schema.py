@@ -19,7 +19,7 @@ _BOX_OPTIONAL = {"firmware_choices": list, "update_mode": list, "after_write": l
                  "connect_line": str, "done_line": str,
                  "live_status": bool}
 _REVISION = {"id": str, "name": str, "supported": bool, "usb_pid": str}
-_REVISION_OPTIONAL = {"backend": str, "fpga": str, "fpga_idcode": str, "max_pages": int, "original": dict, "note": str}
+_REVISION_OPTIONAL = {"backend": str, "fpga": str, "fpga_idcode": str, "max_pages": int, "untested_pages": int, "original": dict, "note": str}
 _ORIGINAL = {"update": str, "level": str, "validation": str}
 _ORIGINAL_OPTIONAL = {"caution": str, "note": str, "startup_checks": list, "after_atsb": bool}
 _CHOICE = {"name": str, "purpose": str}
@@ -68,6 +68,8 @@ def _revision(r: dict, folder: str) -> None:
     _fields(r, _REVISION, _REVISION_OPTIONAL, where)
     _hexadecimal(r["usb_pid"], f"{where}: usb_pid")
     _hexadecimal(r.get("fpga_idcode"), f"{where}: fpga_idcode")
+    if "untested_pages" in r and not 0 < r.get("max_pages", 0) < r["untested_pages"]:
+        raise BoxError(f"{where}: untested_pages needs max_pages, and must be more")
     if "original" in r:
         _fields(r["original"], _ORIGINAL, _ORIGINAL_OPTIONAL, f"{where}: original")
         _texts(r["original"].get("startup_checks", []), f"{where}: original: startup_checks")

@@ -64,7 +64,7 @@ class Services:
         self._accepted_now = True
         log.info("disclaimer accepted, version %s", version)
         if remember:
-            self.state.set_setting(TERMS, version)
+            self.state.remember(TERMS, version)
 
     def lock(self):
         return system.exclusive_lock(self._lock_file)

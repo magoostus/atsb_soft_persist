@@ -6,6 +6,9 @@
 #include "sg.h"
 #include "sg_config.h"
 #include "sg_preamp.h"
+#if BOX_WIDE
+#include "sg_stagegrid.h"
+#endif
 #include "sg_status.h"
 #include "sg_tables.h"
 #include "identity.h"
@@ -105,7 +108,7 @@ static uint32_t rescale(uint32_t at, uint32_t st, uint32_t from, uint32_t to)
     return st + (uint32_t)(left * (int32_t)(to / 100) / (int32_t)(from / 100));
 }
 
-/* The rates that exist here, and those of stream.get_caps: all four in SG_NORMAL, the first two in SG_SAFE. There the
+/* The rates that exist here, and those of stream.get_caps: all four or, without sg_fast(), the first two. Then the
  * clock and the control still follow the network at 88.2 and 96 kHz, and the audio is cut (sg_audio_program): staying
  * behind at 48 kHz would play and send samples of the wrong rate. */
 static const uint32_t RATES[] = { 44100, 48000, 88200, 96000 };
@@ -311,7 +314,7 @@ static const uint8_t CAPS[] = {       /* stream.get_caps of the DiGiGrid D; the 
  * the reference does. */
 static uint8_t *body_caps(const sg_t *s, uint8_t *b)
 {
-    unsigned in = sg_id(s)->inputs, outs = sg_id(s)->outputs, nrates = s->mode == SG_NORMAL ? 4 : 2;
+    unsigned in = sg_id(s)->inputs, outs = sg_id(s)->outputs, nrates = sg_fast(s) ? 4 : 2;
     memcpy(b, CAPS, sizeof CAPS);
     if (sg_id(s)->hw_limits) {
         put_half(b + 8, SG_MAX_TX); put_half(b + 10, SG_MAX_RX);
@@ -367,6 +370,9 @@ static uint8_t *body_clock_status(sg_t *s, uint8_t *b, uint32_t st)
     mac_copy(b + 28, mid); b[34] = (uint8_t)cls; b[35] = (uint8_t)prio;
     put_word(b + 36, now_st(s, st)); put_half(b + 40, 0); b[42] = (uint8_t)cls; b[43] = (uint8_t)prio;
     put_word(b + 44, event); put_word(b + 48, 0);
+#if BOX_WIDE
+    if (sg_id(s)->tunnel == TUN_STAGEGRID) return sg_stagegrid_state(b + 48);
+#endif
     return b + 52;
 }
 
@@ -392,7 +398,15 @@ static uint8_t *body_property(sg_t *s, uint8_t *b, const uint8_t *q, unsigned ql
         sg_meters(s, b + 12, id->inputs);
         return property_end(b, METER_LEN);
     }
-    if (id->tunnel == TUN_IONIC && pid == SG_STATUS_PROP && !len) {
+#if BOX_WIDE
+    if (id->tunnel == TUN_STAGEGRID && pid == STAGEGRID_MICRO_PROP) {
+        memcpy(b + 12, q + 8, len);
+        return property_end(b, sg_stagegrid_frame(b + 12, len));
+    }
+    if (id->tunnel == TUN_STAGEGRID && pid == STAGEGRID_FPGA_PROP && flags == STAGEGRID_METER_SUB && len >= 16)
+        return property_end(b, sg_stagegrid_meters(b + 12, q + 8));
+#endif
+    if (id->tunnel != TUN_NONE && pid == SG_STATUS_PROP && !len) {
         sg_status(s, b + 12);
         return property_end(b, SG_STATUS_LEN);
     }
@@ -432,7 +446,7 @@ static uint8_t *body_set_config(sg_t *s, uint8_t *b, const uint8_t *q, unsigned 
     con_val("set_config ", token, 8); con_val(" tx ", ntx, 2); con_val(" rx ", nrx, 2); con_putc('\n');
     put_word(b + 4, version); put_word(b + 8, token); put_half(b + 12, ntx); put_half(b + 14, nrx);
     b += 16;
-    /* Result per stream: 0; 0x0b for a received stream with flags 0x0380 (as the D); with hw_limits,
+    /* Result per stream: 0; 0x0b for a received stream that asks for a longer wait than we announce (as the D); with hw_limits,
      * SG_STREAM_REFUSED for a stream that the audio block will not take (same rule as sg_audio_program). An unreadable
      * entry (truncated set_config) is refused too. */
     unsigned taken = 0, hw = sg_id(s)->hw_limits;
@@ -450,13 +464,14 @@ static uint8_t *body_set_config(sg_t *s, uint8_t *b, const uint8_t *q, unsigned 
         unsigned res = 0;
         if (cfg_next_rx(&it, &e, &n)) {
             if (hw && !rx_accepted(e, taken)) res = SG_STREAM_REFUSED;
-            else { taken++; if (half(e + 12) == ROUTED_RX_FLAGS) res = 0x0b; }
+            else { taken++; if (half(e + 12) > SG_WAIT_MAX) res = 0x0b; }
         } else if (hw) res = SG_STREAM_REFUSED;
         put_half(b, res);
     }
-    /* Slave: no activate_config. The start date will come from the beacon of the master (words 8 and 9); a due date
-     * from an earlier set_config no longer holds. */
-    if (s->has_master && !s->is_master) s->has_pending = 0;
+    /* A due date from an earlier set_config no longer holds: what it would start is overwritten, and the audio block would fall silent. The configuration
+     * that runs goes on until this one starts, by activate_config or, as slave, by the beacon of the master (words 8 and 9). The dropped
+     * one may be sent and activated again. */
+    s->has_pending = 0; s->activated = s->running;
     return b;
 }
 

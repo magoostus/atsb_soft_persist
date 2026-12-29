@@ -15,6 +15,7 @@ mod regs;
 mod rt;
 
 use s32_boot::layout::Mode;
+use s32_boot::progress::ShownFlash;
 use s32_boot::{InternalFlash, SectorFlash};
 
 /// For the installer, which reads it out of the image.
@@ -69,6 +70,8 @@ pub extern "C" fn loader_main() -> ! {
     let id = board::flash_jedec();
     board::con_puts("flash id=");
     board::con_hex(id, 6);
+    board::con_puts(" mcu flash end=");
+    board::con_hex(board::int_end(), 8);
     board::con_puts("\n");
 
     // Power-on choice: Mute All (PB11) held 50 ms after start = AoIP;
@@ -86,7 +89,8 @@ pub extern "C" fn loader_main() -> ! {
     let mut buf1 = [0u8; 4096];
     let mut buf2 = [0u8; 4096];
     let mut intf = IntFlash;
-    let mut extf = ExtFlash;
+    // The lamp of the mode, from here on: nothing else tells the user to wait.
+    let mut extf = ShownFlash::new(ExtFlash, |on| board::leds(if on { mode_led(target) } else { 0 }));
     let crcs = [Mode::SoundGrid.bitstream_crc(), Mode::Aoip.bitstream_crc()];
     let plan = s32_boot::loader::select_mode(&mut extf, &mut intf, target, crcs, &mut buf1, &mut buf2);
     let Some(p) = plan else {

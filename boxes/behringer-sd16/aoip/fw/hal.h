@@ -79,6 +79,9 @@ enum {
     /* R: AUD(8) to AUD(31), peaks since the last read: 16 to 23 inputs 1 to 8, 8 to 15 inputs 9 to 16, 24 to 31 outputs 1 to 8, as in the sd16 target. */
     AUD_PEAK_SEL = 29                    /* W: bit 0: reads of AUD(24) to AUD(27) give the peaks of outputs 9 to 12, not of 1 to 4 */
 };
+/* A box with 32 inputs (audio_s32.v): AUD_LEVEL has channels 0 to 31 for the inputs and 32 to 47 for the outputs, AUD_AES_RATE does nothing, and the peaks are 24 of the 48, inputs
+ * first: this in AUD_PEAK_SEL asks for the upper 24 (peaks_wide.h). */
+#define AUD_PEAKS_HIGH 2u
 #define AUD_RECEIVE   1u                 /* the outputs play; at 0 they fade to silence at once */
 #define AUD_SEND      2u                 /* the transmit flows send */
 #define AUD_LOOK_PORT(v)  ((v) >> 16)    /* UDP port that the last packet of the flow came from */
@@ -133,7 +136,10 @@ uint32_t aud_read(unsigned n);
 #define RX_FRAME      ((const volatile uint32_t *)0x80010000u)        /* 1,514 bytes at most, without the FCS */
 /* The frame to send: the last KB of the RAM (link.ld leaves it free), which the transmitter reads where it lies (rtl/soc.v). The gateware
  * drops what is written there while a frame leaves, R_TX & 1, and never sends anything from outside of it. */
-#define TX_FRAME      ((volatile uint32_t *)0x00011C00u)
+#ifndef RAM_BYTES
+#define RAM_BYTES     7168               /* what lies before it, from 0x10000 on: Makefile */
+#endif
+#define TX_FRAME      ((volatile uint32_t *)(0x00010000u + RAM_BYTES))
 #define TX_FRAME_MAX  1024               /* bytes: the longest frame that can leave, without the FCS */
 
 /* Corrections from the instants that the gateware takes to the first bit after the start delimiter at the pins of the PHY, 1/65536

@@ -84,8 +84,14 @@ impl Listening {
         if let Ok(p) = Playback::start(&name, feed.clone()) { (self.playback, self.feed) = (Some(p), Some(feed)); }
     }
 
-    /// The flows begin anew: another rate.
+    /// The flows begin anew: another rate, or a time that we do not know yet.
     pub fn restart(&mut self) { self.inputs.restart(net::now()); }
+
+    /// The flows begin anew on other networks.
+    pub fn change_networks(&mut self) { self.inputs.change_networks(net::now()); }
+
+    /// We are on a network again: what is not found yet is searched for at once.
+    pub fn search(&mut self, now: i64) { self.inputs.search(now); }
 
     /// A response in discovery.
     pub fn hear(&mut self, d: &[u8], from: Ipv4Addr, side: usize, now: &Now) { self.inputs.hear(d, from, side, now.at, &us(now, &self.places)); }
@@ -141,6 +147,9 @@ impl Listening {
         }
     }
 
+    /// The addresses that senders are asked to send to.
+    #[cfg(test)]
+    pub fn own(&self) -> [Option<Ipv4Addr>; 2] { self.inputs.own() }
     /// The name of the unit with this address, if it sends to us.
     pub fn unit_at(&self, ip: Ipv4Addr) -> Option<String> { self.inputs.unit_at(ip) }
     /// What each input is subscribed to.

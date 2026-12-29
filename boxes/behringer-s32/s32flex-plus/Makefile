@@ -37,8 +37,10 @@ ifneq ($(HAS_SG),)
 	$(PYTHON) fpga/run.py synth
 	cp fpga/build/top.bit $(OUT)/soundgrid.bit
 	cd mcu && S32_SLOT_BASE=$(SG_BASE) S32_SLOT_SIZE=$(SG_SIZE) $(CARGO) -p s32-fw
+	$(PYTHON) tools/stack_check.py $(ELF)/s32-fw
 	$(CROSS)objcopy -O binary $(ELF)/s32-fw $(OUT)/soundgrid-program.bin
 	cp LICENSE $(OUT)/LICENSE-SOUNDGRID-GPL-3.0.txt
+	cp mcu/soundflex-protocol/LICENSE $(OUT)/LICENSE-SOUNDFLEX-MPL-2.0.txt
 endif
 ifneq ($(HAS_AOIP),)
 	$(MAKE) -C aoip synth PORT_B=$(PORT_B)
@@ -50,6 +52,7 @@ ifneq ($(HAS_AOIP),)
 endif
 ifneq ($(BOTH),)
 	cd mcu && S32_SG_BIT=$(abspath $(OUT)/soundgrid.bit) S32_AOIP_BIT=$(abspath $(OUT)/aoip.bit) $(CARGO) -p s32-loader
+	$(PYTHON) tools/stack_check.py $(ELF)/s32-loader
 	$(CROSS)objcopy -O binary $(ELF)/s32-loader $(OUT)/loader.bin
 endif
 	cp $(REPO)/THIRD_PARTY_NOTICES.md $(OUT)/
@@ -66,11 +69,24 @@ pack:
 	$(if $(BOTH),$(PYTHON) tools/mcu_image.py pack $(OUT)/loader.bin $(KEY) $(OUT)/loader.packed.bin)
 	cd $(OUT) && shasum -a 256 *.bi[nt] > SHA256SUMS && shasum -a 256 BUILD *.packed.bin | tee PACKED
 
-## make test                                        SoundGrid and loader: gateware simulation, programs, installer. AoIP: `make -C aoip help`
+## make test                                        SoundGrid and loader: gateware simulation, programs, installer, stack check. AoIP: `make -C aoip help`
 test:
 	$(PYTHON) fpga/run.py sim
 	cd mcu && cargo test --locked -p s32-core -p s32-boot
 	$(PYTHON) tools/test_multiboot_install.py
+	$(PYTHON) tools/test_stack_check.py
+	$(MAKE) test-same-program
+
+# The same sources give the same SoundGrid program in every folder, or nobody can build the published one again.
+TWICE := $(abspath build/same-program)
+test-same-program: $(TWICE)/a.bin $(TWICE)/another/folder.bin
+	cmp $^
+	@echo "the same program from two folders"
+$(TWICE)/%.bin: FORCE
+	mkdir -p $(TWICE)/$* && cp -R mcu $(TWICE)/$*/
+	cd $(TWICE)/$*/mcu && CARGO_TARGET_DIR=$(TWICE)/$*/out $(CARGO) -q -p s32-fw
+	$(CROSS)objcopy -O binary $(TWICE)/$*/out/thumbv7m-none-eabi/release/s32-fw $@
+FORCE:
 
 clean:
 	rm -rf build fpga/build aoip/build
@@ -78,4 +94,4 @@ clean:
 help:
 	@sed -n 's/^## //p' $(MAKEFILE_LIST)
 
-.PHONY: images pack test clean help
+.PHONY: images pack test test-same-program clean help FORCE

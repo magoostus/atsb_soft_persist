@@ -1,8 +1,9 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # The whole system, simulated: gateware and firmware together, and a network that answers while the simulation runs. Read after gateware.mk.txt.
-# The last four know only the numbers of an SD16: they were never run for an SD8.
-TESTS += test-system $(if $(filter sd16,$(BOX)),test-switch test-setup test-flood test-pull)
+# The last four of these know only the numbers of an SD16: they were never run for an SD8.
+TESTS += test-system test-locked $(if $(filter sd16,$(BOX)),test-switch test-setup test-flood test-pull)
 ## make test-system     gateware with the firmware itself: start, address, clock leader, discovery, audio both ways, web, 48 V, mute. Some minutes.
+## make test-locked     the same bench for a board with locks (boxes/shared/lattice/boards): audio both ways at 48 kHz; gain, 48 V and 96 kHz asked for, and nothing of it happens
 ## make test-switch     the same bench with the OUT switch on each of its positions at the start: address, sample rate, multicast flows of a controller, the
 ##                      switch turned later. SWITCH_SCENES="first second fixed taken"
 ## make test-setup      the same bench: names, latency, preferred leader, address, 96 kHz and back, all from a controller, with audio both ways
@@ -18,17 +19,25 @@ TESTS += test-system $(if $(filter sd16,$(BOX)),test-switch test-setup test-floo
 SYSTEM_FWDEFS := -DMCU_TIMEOUT_MS=6 -DSEL_STABLE_MS=1 -DNET_SECOND_MS=2 -DSILENCE_MS=5 -DSYNC_MS=12 -DGATHER_MS=30 -DFIRST_MS=3 \
                  -DSETTLE_MS=6 -DSTOP_MS=8 -DPAUSE_MS=2 -DSEAT_STILL_MS=2 -DSEAT_MAX_MS=12 -DMUTE_MS=14
 
-# With two networks the waits of the clock and of port B must stand to each other as in the unit, where a leader sends a Sync every 250 ms: here every 12 ms, so all of them
-# are 21 times shorter. No less than that: a turn that sends a packet of discovery takes 3 ms here as there, and with a Sync every 8 ms the queues filled up while the unit announced itself. A leader silent (GONE_MS follows from it), the time between two Syncs of ours, B used after a link and nothing of ours heard, and again after such a time.
-# The follower: its two measurements of the speed and the pause between its requests, no shorter than the time stamps allow (62 ns in 80 ms are 0.8 ppm) and never less than three Syncs.
-PULL_FWDEFS := $(filter-out -DSILENCE_MS=% -DSYNC_MS=%,$(SYSTEM_FWDEFS)) -DSILENCE_MS=139 -DSYNC_MS=12 -DCLEAR_MS=39 -DSAME_MS=120 -DSPEED_MS=80 -DWINDOW_MS=36 -DASK_MS=12
+# With two networks the waits of the clock and of port B must stand to each other as in the unit, where a leader sends a Sync every 250 ms: here every 20 ms, so those of the
+# clock are 12.5 times shorter. No less than that, because the processor is no faster here: while the unit announces itself on both networks it takes one frame every 2.9 ms, and a leader on both brings
+# five for each Sync, two Syncs, two Follow_Ups and an answer, some 14 ms of work. In the unit that is 6 % of the time between two Syncs, with one every 12 ms it was more than all of it: the queues
+# grew until the announcements were over, on a box with 32 inputs after 370 ms with only the places for the clock left, so that it did not hear a browser.
+# In this order: a leader silent (GONE_MS follows from it), the time between two Syncs of ours, B used after a link and nothing of ours heard, and again after such a time.
+# The follower: its two measurements of the speed and the pause between its requests, no shorter than the time stamps allow (62 ns in 133 ms are 0.5 ppm) and never less than three Syncs.
+PULL_FWDEFS := $(filter-out -DSILENCE_MS=% -DSYNC_MS=%,$(SYSTEM_FWDEFS)) -DSILENCE_MS=232 -DSYNC_MS=20 -DCLEAR_MS=39 -DSAME_MS=120 -DSPEED_MS=133 -DWINDOW_MS=60 -DASK_MS=20
 
 SYSTEM_DIR := $(B)/gateware/system
 PULL_DIR := $(B)/gateware/pull
 
-# The folder, the waits of its firmware.
+## SIMULATOR=verilator   behind any of these: the bench as a program made by Verilator, some 15 times faster. Same frames at the same ns; it knows no X, so it does not replace the other one
+SIMULATOR ?= iverilog
+VERILATOR := verilator --binary --timing --default-language 1364-2005 -j 4 -O3 --no-assert -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD -Wno-MULTIDRIVEN
+BENCH_WITH = $(if $(filter verilator,$(SIMULATOR)),$(VERILATOR) -DSIM $(BOX_RTL) -Irtl/eth --top-module tb_top --Mdir $(abspath $(1)/verilated) -o $(abspath $(1)/tb.vvp),$(IVERILOG) -s tb_top -o $(1)/tb.vvp)
+
+# The folder, the waits of its firmware, more definitions of the gateware.
 SYSTEM_BENCH = @mkdir -p $(1) && $(MAKE) -s -C fw B=../$(1) FWDEFS="$(2)" && \
-	$(IVERILOG) -DSYSTEM -o $(1)/tb.vvp sim/tb_top.v sim/rmii.v $(SD16)/sim/converters.v $(SD16)/sim/phy_model.v $(TOP_RTL)
+	$(BENCH_WITH) $(3) -DSYSTEM $(TB_DEFINES) $(TB_FILES) $(TOP_RTL)
 # All of these tests play on one of the two; the files of each run are its own.
 system-bench:
 	$(call SYSTEM_BENCH,$(SYSTEM_DIR),$(SYSTEM_FWDEFS))
@@ -43,6 +52,14 @@ SYSTEM_RUN = $(call BENCH_RUN,$(SYSTEM_DIR),$(1))
 test-system:
 	$(call SYSTEM_BENCH,$(SYSTEM_DIR)/whole,$(SYSTEM_FWDEFS) -DBEAT_MS=40)
 	$(PYTHON) sim/test_system.py $(SYSTEM_DIR)/whole tests/captures/dante_ptpv1.pcap
+
+# In a make of its own, because the program and its page are told of the locks by a variable: those of the board that is tested, or without one LOCKED (tests/board.mk.txt).
+LOCKS = $(or $(strip $(BOARD_FWDEFS)),$(LOCKED))
+test-locked:
+	$(MAKE) locked-bench BOARD_FWDEFS="$(LOCKS)"
+	BOARD_FWDEFS="$(LOCKS)" $(PYTHON) sim/test_locked.py $(SYSTEM_DIR)/locked
+locked-bench:
+	$(call SYSTEM_BENCH,$(SYSTEM_DIR)/locked,$(SYSTEM_FWDEFS),-DNO_PREAMPS=1)
 
 SWITCH_SCENES ?= first second fixed taken
 test-switch: system-bench
@@ -60,4 +77,4 @@ PULL_SCENES ?= lead48000 lead96000 follow48000 follow96000 other48000 other96000
 test-pull: pull-bench
 	@set -e; for v in $(PULL_SCENES); do $(call BENCH_RUN,$(PULL_DIR),$$v); $(PYTHON) sim/test_pull.py $$v $(PULL_DIR)/$$v; done
 
-.PHONY: system-bench pull-bench
+.PHONY: system-bench pull-bench locked-bench

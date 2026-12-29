@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # Gates of build.sh: reads the ISE reports of one build and says why its image must not be used. No ISE needed.
 #
-#   check_reports.sh map|par|aes|pins <folder of the reports>      exit 0: passed; 1: refused, the reason is printed
+#   check_reports.sh map|par|aes|balls|pins <folder of the reports>      exit 0: passed; 1: refused, the reason is printed
 #
 #   map   the flip-flops of the pads of pads.txt are in their pads, with the input delay chosen; the program is in the 14
 #         block RAMs of its column (constraints/sd16.ucf), without which the image may be too large to write. 12 will do
@@ -10,6 +10,8 @@
 #   par   every timing constraint is met (PAR succeeds even when one is not); prints the slack at 100 MHz, that is
 #         against 10 ns and not against the constraint, which asks for less (constraints/sd16.ucf)
 #   aes   the balls of the digital outputs: driven by them, or in an image with AES_PINS=0 left alone
+#   balls every ball of top.ucf is there and has its net: ISE drops an input that nothing uses, with a warning only, and the ball then
+#         gets a pull-down
 #   pins  delays of these pads (trce -a), within 0.3 ns of pads.txt: no constraint covers them, and 3 ns more on the
 #         RMII clock made an image that met its timing deaf
 LC_ALL=C; export LC_ALL             # awk reads 14.9 as 14 where the decimal sign is a comma
@@ -61,6 +63,17 @@ aes)
         }
         END { if (seen != 4) { print "the 4 balls of the digital outputs are not in the pad report"; bad = 1 } exit bad }
     ' top_pad.txt ;;
+balls)
+    [ -s top_pad.txt ] && [ -s top.ucf ] || refuse "no pad report, or no top.ucf"
+    awk '
+        function trim(s) { gsub(/^ +| +$/, "", s); return s }
+        FNR == 1 { file++ }
+        file == 1 { if ($1 == "NET" && $3 == "LOC") { gsub(/"/, "", $2); ball = $5; sub(/;.*/, "", ball); want[ball] = $2 } next }
+        !head && /^[|]Pin Number/ { head = 1; split($0, c, "|"); for (i in c) at[trim(c[i])] = i; next }
+        head { split($0, c, "|"); is[trim(c[at["Pin Number"]])] = trim(c[at["Signal Name"]]) }
+        END { for (b in want) { n++; if (is[b] != want[b]) { print b ": " (is[b] == "" ? "nothing" : is[b]) ", " want[b] " expected"; bad = 1 } }
+              if (!n) { print "no ball in top.ucf"; bad = 1 } exit bad }
+    ' top.ucf top_pad.txt ;;
 pins)
     [ -s top.twr ] || refuse "no timing report of the pins"
     # A pin has a second line, without its name, when both clock edges use it.
@@ -80,5 +93,5 @@ pins)
         }
         END { for (p in dir) if (!(p in seen)) { print p ": not in the timing report"; bad = 1 } exit bad }
     ' "$pads" top.twr ;;
-*)  refuse "usage: check_reports.sh map|par|aes|pins <folder>" ;;
+*)  refuse "usage: check_reports.sh map|par|aes|balls|pins <folder>" ;;
 esac

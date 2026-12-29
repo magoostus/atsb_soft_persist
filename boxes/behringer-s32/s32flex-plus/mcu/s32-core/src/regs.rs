@@ -1,7 +1,7 @@
 // Copyright (c) 2026 xiaoyu and the S32Flex+ contributors
 //! S32 FPGA-MCU SPI register map (mirrored in fpga/rtl/regs.h).
 
-pub const REG_ID_MAGIC: u32 = 0x5333_3203;
+pub const REG_ID_MAGIC: u32 = 0x5333_3204;
 
 pub const REG_ID: u16 = 0x0000;
 pub const REG_CTRL: u16 = 0x0001;
@@ -47,6 +47,9 @@ pub const LINK_POLL_EN: u32 = 1 << 10;
 pub const LINK_VALID: u32 = 1 << 2;
 /// The poller still has the MDIO bus.
 pub const LINK_BUSY: u32 = 1 << 3;
+
+/// Bit 0: the eight stereo lines play. Without it, and when nothing has been read or written for a third of a second, they carry zeros.
+pub const REG_STEREO: u16 = 0x0026;
 
 /// REG_ACT_CTRL: swap at the next sample; and leave the queues alone.
 pub const ACT_NOW: u32 = 1 << 1;

@@ -55,10 +55,16 @@ make -C boxes/behringer-sd16/soundgrid help     # list of the single tests, most
 | `test-rxphase` | change of the Ethernet sampling phase when nothing is heard |
 | `test-adda-seat` | part of `test-adda`: hand-over of the samples to the converter link for every phase of the audio PLL; about 6 minutes |
 | `test-aes3`, `test-aes-lines` | outputs 9 to 12: AES3 transmitter against a receiver written from the standard; the four outputs in the audio block, 1 to 8 beside them |
+| `test-rx-sets` | what is received: each sample goes to the output and the date that its own configuration gives it, and nothing else is written, for every way in which a PHY ends a frame, around a patch and when a receive set is closed under a packet, in steps of 2.5 ns where the stream of the packet is looked for |
 | `test-conflict` | a packet that comes just when its sample is due: with a jitter buffer that gives any value at such a moment, no wrong sample is played |
 | `test-tx-switch` | a transmitted stream switched off, and on again, in the very cycle in which a packet starts: every packet whole and of the right length |
 | `test-top`, `role` | the clock role changes while the audio runs: no input loses a sample |
 | `test-top`, `aes` | 12 outputs at the four rates, 9 to 12 followed to the wires of the two AES3 pairs |
+| `test-wide-program` | the program of a box with 32 inputs, the DL32: identity and gateways of a StageGrid, 32 gains in a message, 8 streams, web page, lamps, silence around 48 V, random frames |
+| `test-audio-wide` | the audio block with 32 inputs, 16 outputs and 8 streams of up to 32 channels, at 48 and 96 kHz with 8, 16 and 32 samples a packet |
+
+`SIMULATOR=verilator` behind `test-top` makes the bench a program: minutes instead of hours. Verilator knows no X, so it does not replace Icarus. The complete DL32 is tested behind the pads of its board:
+`make -C boxes/shared/lattice test-box BOX=dl32 KIND=soundgrid`. After a change of the waits in the Makefile use another folder (`B`, `BOX_B`): make does not see that the program must be built again.
 
 `make -C boxes/behringer-sd16/soundgrid loop-time` is not a test: it prints the cycles that the main loop and the answers take, to
 compare two versions of the program or of the processor. `test-same` is not part of `make test` either: it runs the Ethernet and audio modules beside those of

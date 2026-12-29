@@ -113,6 +113,8 @@ public struct ServiceState: Decodable, Equatable, Sendable {
     public var version: String
     /// Off: the service has left the network and sends nothing.
     public var on: Bool
+    /// The device stays on the network while the app is not open, also from the start of the Mac.
+    public var background: Bool
     /// The name of the device on the network.
     public var name: String
     /// 48000 or 96000.
@@ -161,7 +163,7 @@ public struct ServiceState: Decodable, Equatable, Sendable {
 
     /// What the window shows before the service has said anything: four empty channels, nothing chosen.
     public static let unknown = ServiceState(
-        version: "", on: false, name: "", rate: 0, channelsOut: 4, channelsIn: 4, latencyMs: 0, transmit: true, receive: true, clock: .none, lead: .never, leader: "", driver: .away, remoteAddress: false, networks: [], interfaces: [],
+        version: "", on: false, background: false, name: "", rate: 0, channelsOut: 4, channelsIn: 4, latencyMs: 0, transmit: true, receive: true, clock: .none, lead: .never, leader: "", driver: .away, remoteAddress: false, networks: [], interfaces: [],
         outputs: Array(repeating: Output(source: .off, peakDb: silence, to: []), count: 4),
         inputs: Array(repeating: Input(peakDb: silence, from: nil, state: .notPatched), count: 4),
         tone: Tone(kind: .sine, hz: 0, dbfs: -60), gaps: 0, late: 0, lost: 0, since: "")

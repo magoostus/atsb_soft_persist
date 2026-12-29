@@ -13,6 +13,8 @@ Which FPGA and which USB numbers each known box has: [what the official updates 
 [`flasher/tests/invented.py`](../flasher/tests/invented.py) is a complete example of the last row, for a box that does not exist:
 definition, manifests, official update and backend. `test_another_box.py` shows that nothing else is needed.
 
+A box that takes our own sources for the SD16 needs only a description and a board: [lineup](lineup.md).
+
 Boxes that are not updated over USB are out of scope for now.
 
 **Start from the [template](box-template/README.md)**, which passes the checks as it is:
@@ -46,7 +48,7 @@ tried.
 | `purpose`, `note` | optional, for its row: one line on what it is for, one short limit |
 | `level` | `proven` if exactly this payload ran on a real unit of every revision and controller version named here, else `simulated`: [levels](../boxes/README.md) |
 | `device`, `revisions`, `controller_versions` | the box it was made for, for example `behringer-sd16`, `["A"]`, `["03.00"]`. This keeps the image away from other boxes: check it twice |
-| `format`, `backend` | as in `box.json` of the box: `xilinx-bit`, `sdx-usb-hid`. For the S32 `atsb-s32-image`, `s32-usb-hid`: [a script](../boxes/behringer-s32/docs/usb-image.md#bringing-a-firmware-into-the-program) makes the file and a draft of its manifest |
+| `format`, `backend` | as in `box.json` of the box, or of its revision: `xilinx-bit`, `sdx-usb-hid` for the Xilinx FPGA, `lattice-bit`, `lattice-usb-hid` for the Lattice one. For the S32 with the Lattice FPGA `atsb-s32-image`, `s32-usb-hid`: [a script](../boxes/behringer-s32/docs/usb-image.md#bringing-a-firmware-into-the-program) makes the file and a draft of its manifest |
 | `path` | file name of the image |
 | `size`, `sha256` | of the exact file that was tested |
 | `payload_sha256` | of what is sent, for a `.bit` without its header. ISE writes the build time into the header, so this lets somebody's own identical build count as this firmware |
@@ -69,6 +71,8 @@ Only when no protocol in [`backends/`](../flasher/src/atsb/flashing/backends/sdx
    | Member | Does |
    |---|---|
    | `id`, `image_format`, `image_suffix` | the names that `box.json` and the manifests use, and the suffix of the image file |
+   | `needs_official` | `False`, or `True` if a firmware can be written only with the official update on this computer, as for the S32 with the Lattice FPGA |
+   | `larger_than_proven(device, image)` | is it larger than any image known to be right on this type of box? The program asks this before every write, and warns |
    | `scan()` | lists the connected boxes, only those with the USB identifiers it was given |
    | `payload(data)` | what is sent of a file, without a header; refuses what is no image |
    | `validate(device, image)` | refuses a wrong image before anything is sent |
@@ -131,7 +135,7 @@ identifiers and its FPGA with the SD8.
 | `enabled` | `false` until the box is validated |
 | `backend`, `usb_vid`, `product_pattern` | programming interface and exact match; `null` when unknown. In an enabled box, `null` as pattern means that its USB identifiers alone tell the model, as for the S32. The pattern has the groups `major` and `minor` if the product name contains the version of the original controller firmware |
 | `controller_versions` | original controller versions known to work; `null` when the box does not tell its version |
-| `revisions[]` | per revision: `id`, `name`, `supported`, `usb_pid`; optional `backend` (if it is not that of the box), `fpga`, `fpga_idcode`, `max_pages` (largest proven image), `note` |
+| `revisions[]` | per revision: `id`, `name`, `supported`, `usb_pid`; optional `backend` (if it is not that of the box), `fpga`, `fpga_idcode`, `max_pages` (largest image known to be right: proven, the size of the original, or that of one that ran on a real unit and from which the original came back), `untested_pages` (larger images up to this size may be written, after the user has read that this is not tested and that the original may not come back), `note` |
 | `revisions[].original` | only if the way back was tried: `update` (file in `boxes/originals/`), `level`, `validation`; optional `caution`, `note`, `startup_checks`, and `after_atsb`: `true` only if somebody has put it back on a real unit after a firmware of ours, else the program warns before every firmware, also a proven one |
 | `firmware_choices` | optional: firmwares with a row of their own even without a package, `[{"name", "purpose"}]`, main one first |
 | `update_mode` | the steps into the USB update mode, at most four |
@@ -183,8 +187,14 @@ Set `supported` and `enabled` only when all of the following were done on a real
 - a run of several hours without errors.
 
 Then add what a unit calls itself on USB to `PRODUCTS` in [`test_boxes.py`](../flasher/tests/test_boxes.py). The test checks that no
-other definition matches it: a unit that two definitions claim is refused. The backend of the SD8 and SD16 writes only the boards whose
-memory was measured: `MEASURED` in [`sdx_hid.py`](../flasher/src/atsb/flashing/backends/sdx_hid.py), that of the S32 only the type that was seen. A protocol with the same blocks shares
+other definition matches it: a unit that two definitions claim is refused. Each backend writes only the boards that it names itself, by USB vendor and product; a box that is
+missing there ends as `UNSUPPORTED_DEVICE`, whatever its `box.json` says:
+
+- Xilinx: `MEASURED`, the boards whose memory was measured, and `FROM_THE_UPDATERS`, those known from their official updater, in [`sdx_hid.py`](../flasher/src/atsb/flashing/backends/sdx_hid.py);
+- Lattice: `BOARDS` in [`lattice_hid.py`](../flasher/src/atsb/flashing/backends/lattice_hid.py), which also says for each whether the length goes in front of its image (`length_in_front`);
+- the S32 with the Lattice FPGA: only that type.
+
+A protocol with the same blocks shares
 their transport, [`hid_blocks.py`](../flasher/src/atsb/flashing/backends/hid_blocks.py).
 
 A box may be enabled earlier so that its original firmware can be written, as long as no manifest offers an untested image as

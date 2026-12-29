@@ -10,6 +10,7 @@
  *   3, impossible       safe as well. */
 #ifndef MODE_H
 #define MODE_H
+#include "box.h"
 #include <stdint.h>
 
 /* The original controller writes 0x0E = 0 when it starts, then the real position, which it reads again every
@@ -39,8 +40,12 @@ struct selector { uint8_t have, pos; uint32_t since; };
 int mode_step(struct selector *m, uint32_t nwrites, uint32_t r0e, uint32_t ms);
 /* The device is on the network in this mode. */
 static inline int mode_network(int mode) { return mode >= MODE_NORMAL; }
-/* Position of the OUT switch: 0 1-8, 1 9-16, 2 17-24. */
+/* Position of the OUT switch: 0 1-8, 1 9-16, 2 17-24. A box without one is always on the first. */
+#ifdef BOX_NO_SWITCH
+static inline unsigned mode_pos(uint32_t r0e) { (void)r0e; return 0; }
+#else
 static inline unsigned mode_pos(uint32_t r0e) { return r0e >> 14 & 3; }
+#endif
 
 /* Address 02:53:<mode_byte>:<low 24 bits of the CRC-32 of the 8 little-endian bytes of the 57-bit DNA>.
  * `dna_hi`: bits 56:32 in its bits 24:0. */

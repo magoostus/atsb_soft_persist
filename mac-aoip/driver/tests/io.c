@@ -249,6 +249,13 @@ void test_wanted_rate(void)
           "a stream format with the other rate asks for that rate");
     format.mChannelsPerFrame = 6;
     CHECK(DRIVER->SetPropertyData(driver, ATSB_STREAM_OUT, 0, &a, 0, NULL, sizeof format, &format) != noErr, "other channels are refused");
+    /* Another generation has begun and the driver has not looked yet: the service is there all the same. */
+    performed = host_performs();
+    atomic_store(&service.memory->wanted_rate, 0);
+    service_change(8, 8, 96000);
+    CHECK(set_rate(48000) == noErr && atomic_load(&service.memory->wanted_rate) == 48000, "a rate chosen between two generations is handed to the service");
+    hook_look();
+    CHECK(host_wait_perform(performed) && host_performs() == performed + 1 && service_in_force(), "and the driver changes nothing by itself");
     service_stop();
     printf("wanted rate: to the service and back as another generation: %s\n", failures == before ? "ok" : "FAILED");
 }

@@ -8,6 +8,7 @@ import pytest
 from atsb.core.fsutil import sha256_bytes, write_json
 from atsb.operations.package_maker import make_package
 from atsb.packages.levels import PROVEN
+from atsb.packages.package import Package
 from atsb.updates import config, updater
 from atsb.updates.fetch import Cancel
 from conftest import SD8_MANIFEST, UPDATE, write_index
@@ -134,6 +135,15 @@ def test_an_image_known_for_another_box(server, services, resources):  # noqa: F
     m, _ = manifest(resources)
     server.publish((m | {"device": "behringer-sd16", "payload_sha256": services.registry.firmware[0].payload_sha256}, b"x"))
     assert not services.updates.check(Cancel()).firmware
+
+
+def test_an_older_version_than_the_one_inside_is_not_offered(server, services, resources):  # noqa: F811
+    """A list from before the release still has what the release replaced. Versions that only a list brings do not count against one another."""
+    server.publish(manifest(resources, "1.1.0"), newer := manifest(resources, "2.0.0"), newest := manifest(resources, "3.0.0", b"\x51\x15" * 128))
+    assert [p.version for p in services.updates.check(Cancel()).firmware] == ["2.0.0", "3.0.0"]
+    services.updates.download_firmware(Cancel())
+    assert {p.id for p in services.updates.adopt()} == {newer[0]["id"], newest[0]["id"]} and not services.updates.found()
+    assert services.registry.refuses(Package(manifest(resources, "2.5.0", b"\x61\x16" * 128)[0], services.updates.firmware_folder)) == ""
 
 
 def test_firmware_for_a_newer_program(server, services, resources):  # noqa: F811

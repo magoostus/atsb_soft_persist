@@ -1,5 +1,7 @@
 # Copyright (c) 2026 Rieger Gergő and the ATSB contributors
 """The (i): how it opens and closes, and that it never gets in the way of what is below it. SIMULATED stageboxes."""
+from dataclasses import replace
+
 import pytest
 
 from one_click_page import box, gui, open_window  # noqa: F401 - first: the Qt platform
@@ -75,8 +77,18 @@ def test_escape_with_an_open_card_does_not_end_a_result(gui, info, box):  # noqa
     assert gui.bar.info.card is None and "0.1.0 written" in gui.text()
 
 
+def test_the_note_is_there_although_there_are_facts(gui, services):  # noqa: F811
+    """A hazard in the note of a manifest must be readable before the click. A firmware without facts says its limits too, and nothing twice."""
+    from atsb.operations.choices import Choice
+    from atsb.ui.firmware_info import firmware_info
+    c = Choice("Mine", "Test", "behringer-sd16", "1.0", note="A spike was heard", limits=("A spike was heard", "48 kHz only"), facts=(("Sample rate", "48 kHz"),))
+    assert firmware_info(c, (c,), "simulated", "SD16", None).lines == ("A spike was heard",)
+    c = replace(c, facts=())
+    assert firmware_info(c, (c,), "simulated", "SD16", None).lines == ("A spike was heard", "48 kHz only")
+
+
 def test_the_facts_have_the_same_order_everywhere(gui, services):  # noqa: F811
-    order = ["Tested on", "Power on", "Power on + MUTE ALL", "Port A green / red", "While it changes", "Sample rate", "Redundancy", "Known issue", "Live use", "By", "Newer version", "Last written from this computer"]
+    order = ["Tested on", "Power on", "Power on + MUTE ALL", "Port A green / red", "While it changes", "Sample rate", "Gain and 48 V", "Redundancy", "Kinds of this S32", "Known issue", "Live use", "By", "Newer version", "Last written from this computer"]
     from atsb.packages.registry import Registry
     from atsb.platform.paths import SOURCE
     from atsb.operations.choices import Choice

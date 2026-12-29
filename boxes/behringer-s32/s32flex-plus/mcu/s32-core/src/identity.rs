@@ -34,9 +34,12 @@ impl DsproS32 {
         property_id == DSPRO_FPGA_PROP_ID && flags == TUNNEL_FLAG_METER
     }
 
-    /// SG4000 v2 output channel -> S32 physical output (0..15 XLR, 16..23 ADAT1/AES3, 24..27 Phones).
+    /// SG4000 v2 output channel -> S32 physical output: 0..15 XLR, 16..23 AES/EBU of the SG4000 (here ADAT1, and the first four also the two
+    /// AES/EBU sockets), 24..27 its phones, for which the S32 has no socket.
+    ///
+    /// LV1 numbers its 28 outputs without gaps: seen by Eq-Libre on a real S32. The numbers with gaps, 32..39 and 48..51, stay for a host that uses them.
     pub const fn rx_to_physical(local_ch: u16) -> u8 {
-        if local_ch < 16 {
+        if local_ch < 28 {
             local_ch as u8
         } else if local_ch >= 32 && local_ch < 40 {
             (local_ch - 16) as u8

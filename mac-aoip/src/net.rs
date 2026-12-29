@@ -6,6 +6,7 @@ use std::io;
 use std::mem::{size_of, size_of_val, zeroed};
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::os::fd::{AsRawFd, FromRawFd};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 // Of <netinet/in.h>, <netinet/udp.h>, <sys/socket.h> and <mach/mach_time.h>; the package libc does not have them all.
 const IP_BOUND_IF: c_int = 25;
@@ -239,11 +240,15 @@ pub fn send_shared(d: &[u8], group: Ipv4Addr, port: u16, index: u32) -> io::Resu
 // SAFETY: reads a counter.
 pub fn now() -> i64 { ns(unsafe { mach_absolute_time() }) }
 
-/// How long this Mac has slept since it was started, ns.
+/// How long this Mac has slept since it was started, ns. Never less than it has said before.
 pub fn asleep() -> i64 {
+    static SEEN: AtomicI64 = AtomicI64::new(0);
     // SAFETY: both read a counter; one goes on in sleep, the other does not.
-    unsafe { ns(mach_continuous_time()) - ns(mach_absolute_time()) }
+    greatest(&SEEN, unsafe { ns(mach_continuous_time()) - ns(mach_absolute_time()) })
 }
+/// The greatest value so far. The two clocks of asleep() are read one after the other: a thread that is held up in between gets too little, never too much, and the next right value would
+/// look like a sleep, after which the time of the network is forgotten.
+fn greatest(seen: &AtomicI64, v: i64) -> i64 { seen.fetch_max(v, Ordering::Relaxed).max(v) }
 
 fn timebase() -> (u32, u32) {
     static BASE: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
@@ -313,6 +318,14 @@ mod tests {
         let from = listener(0).unwrap();
         send(&from, b"y", SocketAddrV4::new(g, 25353), l.index).unwrap();
         assert_eq!(wait(&s, &mut d).unwrap().from.port(), port(&from));
+    }
+
+    #[test]
+    fn a_read_of_the_sleep_that_was_held_up_is_not_seen() {
+        let seen = AtomicI64::new(0);
+        assert_eq!([10_000, 8_000, 10_000, 10_001].map(|v| greatest(&seen, v)), [10_000, 10_000, 10_000, 10_001]);
+        let before = asleep();
+        assert!(before >= 0 && asleep() >= before);
     }
 
     #[test]

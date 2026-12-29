@@ -62,6 +62,17 @@ static void follower_and_leader(void)
     need(leads(0) && follows(1, 0), "the same one leads", 0);
 }
 
+/* A unit alone leads A, loses that cable, and gets its first one in B. Its counter stands where a date that was never set, 0, lies in the future. */
+static void first_cable_in_b(void)
+{
+    begin("a unit alone up for 30 days: A goes, then the first cable in B");
+    power(0, 25, 0, 1); unit[0].two = unit[0].out_b = 1; unit[0].boot = 30u * 86400000u;
+    run(10, 0); need(leads(0) && leads_on(0, 0), "it leads A", 0);
+    cable(0, 1); run(5, 0); cable_b(0, 0);
+    unsigned before = unit[0].syncs;
+    run(10, 0); need(leads_on(0, 1) && unit[0].syncs - before >= 39, "it leads B, Syncs in 10 s", unit[0].syncs - before);
+}
+
 /* A leader that is only in one of the two networks: the other one gets his time from us. */
 static void leader_on_one(void)
 {
@@ -193,7 +204,7 @@ static void anything(void)
 int main(int argc, char **argv)
 {
     world_start(argc, argv);
-    follower_and_leader(); leader_on_one(); other_time(); circles(); longer_way(); anything();
+    follower_and_leader(); first_cable_in_b(); leader_on_one(); other_time(); circles(); longer_way(); anything();
     printf("clock on two networks at %u Hz: %s\n", start_rate->hz, failed ? "FAILED" : "one time, one leader on each, and no lock lost by a single cable");
     return failed;
 }

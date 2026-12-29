@@ -17,26 +17,36 @@
 //
 // The gains are stored XOR 0 dB: the memories are zero after configuration, so every channel starts at 0 dB.
 // Result three cycles after the sample. A channel may come back after 3 cycles, it does so once per sample.
+// WIDE_AUDIO (audio.v): inputs are channels 0 to 31, outputs 32 to 47. The highest bit of the number says in both that it is an output.
+`ifdef WIDE_AUDIO
+`define LV_TOP 5
+`define LV_LAST 63
+`define LV_ALL 64
+`else
+`define LV_TOP 4
+`define LV_LAST 31
+`define LV_ALL 32
+`endif
 module level (
     input c16,
-    input we, input [4:0] wa, input [15:0] wg,           // gain asked for channel wa
+    input we, input [`LV_TOP:0] wa, input [15:0] wg,           // gain asked for channel wa
     input trims,                                         // the inputs follow their gain
     input quiet,                                         // the inputs are silent, at once; then their gain rises from zero
-    input v, input [4:0] ch, input [23:0] x,             // one sample
+    input v, input [`LV_TOP:0] ch, input [23:0] x,             // one sample
     input live, input hole,                              // outputs: a stream feeds it; this sample is missing
-    output reg qv = 0, output reg [4:0] qch = 0, output reg [23:0] q = 0,
+    output reg qv = 0, output reg [`LV_TOP:0] qch = 0, output reg [23:0] q = 0,
     output reg [23:0] qm = 0);                           // for the meters: outputs before their gain, see below
 
     localparam [15:0] UNITY = 16'd8192, IN_STEP = 16'd16, OUT_STEP = 16'd64;
 
-    (* ram_style = "distributed" *) reg [15:0] want [0:31];
-    (* ram_style = "distributed" *) reg [15:0] used [0:31];
+    (* ram_style = "distributed" *) reg [15:0] want [0:`LV_LAST];
+    (* ram_style = "distributed" *) reg [15:0] used [0:`LV_LAST];
     (* ram_style = "distributed" *) reg [23:0] prev [0:15];  // last value given to each output
     (* ram_style = "distributed" *) reg [23:0] tail [0:15];  // what is left of the fade of its last gap
 `ifdef SIM
     integer i;
     initial begin
-        for (i = 0; i < 32; i = i + 1) begin want[i] = 0; used[i] = 0; end
+        for (i = 0; i < `LV_ALL; i = i + 1) begin want[i] = 0; used[i] = 0; end
         for (i = 0; i < 16; i = i + 1) begin prev[i] = 0; tail[i] = 0; end
     end
 `endif
@@ -44,16 +54,16 @@ module level (
 
     // 1: the state of the channel
     reg v1 = 0, live1 = 0, hole1 = 0, quiet1 = 0;
-    reg [4:0] c1 = 0; reg [23:0] x1 = 0, prev1 = 0, tail1 = 0; reg [15:0] want1 = 0, used1 = 0;
+    reg [`LV_TOP:0] c1 = 0; reg [23:0] x1 = 0, prev1 = 0, tail1 = 0; reg [15:0] want1 = 0, used1 = 0;
     always @(posedge c16) begin
         v1 <= v; c1 <= ch; x1 <= x; live1 <= live; hole1 <= hole; quiet1 <= quiet;
-        want1 <= (ch[4] | trims) ? want[ch] ^ UNITY : UNITY;
+        want1 <= (ch[`LV_TOP] | trims) ? want[ch] ^ UNITY : UNITY;
         used1 <= used[ch] ^ UNITY;
         prev1 <= prev[ch[3:0]]; tail1 <= tail[ch[3:0]];
     end
 
     // 2: product, next gain, next step of the fade
-    wire out1 = c1[4], play1 = out1 ? live1 & !hole1 : !quiet1;
+    wire out1 = c1[`LV_TOP], play1 = out1 ? live1 & !hole1 : !quiet1;
     wire [15:0] step = out1 ? OUT_STEP : IN_STEP;
     wire up = want1 > used1;
     wire [15:0] left = up ? want1 - used1 : used1 - want1;
@@ -65,7 +75,7 @@ module level (
     wire signed [16:0] gain = {1'b0, used1};
     wire signed [23:0] xs = x1;
     reg signed [40:0] prod = 0; reg signed [23:0] fade2 = 0;
-    reg v2 = 0, play2 = 0; reg [4:0] c2 = 0; reg [23:0] x2 = 0;
+    reg v2 = 0, play2 = 0; reg [`LV_TOP:0] c2 = 0; reg [23:0] x2 = 0;
     always @(posedge c16) begin
         v2 <= v1; c2 <= c1; x2 <= x1; play2 <= play1;
         prod <= xs * gain;
@@ -81,7 +91,7 @@ module level (
     always @(posedge c16) begin
         qv <= v2; qch <= c2; q <= res;
         // The panel shows the outputs in dB below the full scale chosen: their meters do not follow +18 / +24.
-        qm <= (c2[4] && play2) ? x2 : res;
-        if (v2 && c2[4]) begin prev[c2[3:0]] <= res; tail[c2[3:0]] <= fade2; end
+        qm <= (c2[`LV_TOP] && play2) ? x2 : res;
+        if (v2 && c2[`LV_TOP]) begin prev[c2[3:0]] <= res; tail[c2[3:0]] <= fade2; end
     end
 endmodule

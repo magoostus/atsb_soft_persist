@@ -91,6 +91,7 @@ class Result:
     headline: str
     components: list[Component]
     next_steps: list[str] = field(default_factory=list)
+    startup_checks: tuple[str, ...] = ()        # those of the next steps that keep people and gear safe: a window shows them, never only behind an (i)
     device_key: str | None = None      # set when a start-up confirmation is expected
     retry: str | None = None           # id of the operation to try again
 
@@ -138,7 +139,12 @@ class Job:
             self._critical = critical
         if done == 0:
             log.info("step: %s", stage)
-        self._notify(Event(stage, done, total, critical))
+        try:
+            self._notify(Event(stage, done, total, critical))
+        except Exception as e:                     # noqa: BLE001 - logged. From here on only the stagebox itself may end the write:
+            if not critical:                       # a listener that fails, such as a closed pipe, would leave it half written
+                raise
+            log.warning("progress not shown: %r", e)
 
 
 class Operation:

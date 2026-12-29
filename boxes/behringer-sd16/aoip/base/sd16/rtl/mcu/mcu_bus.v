@@ -74,13 +74,26 @@ module mcu_bus #(parameter CHAIN = 144)(
     output reg [7:0] chain_len = 0,      // clock edges of the last preamp selection (0x0B = 1), 255 at most
     output reg rp_act = 0, output reg rp_sclk = 0, output reg rp_sdo = 0);
 
-    localparam VERSION = 32'h80020000;   // expected by the MCU in register 0x10
+`ifdef BUS_VERSION                       // from the description of a box: hexadecimal digits only, which every shell and tool leaves alone
+`define MCU_VERSION 32'h`BUS_VERSION
+`endif
+`ifndef MCU_VERSION
+`define MCU_VERSION 32'h80020000         // of SD8 and SD16. The controller of a DL32 wants 32'h80010002
+`endif
+    localparam VERSION = `MCU_VERSION;   // expected by the MCU in register 0x10
 
     // Register 0x0F, read by the MCU every 100 ms for its LEDs (fw/led.h): bit 2 = port A without a link, bit 3 = port B without a link, bits 0 and 1 = fault A and B.
     // Bits 3:0 come from the firmware (`led`), with a safety: a real loss of link always sets the "no link" bit of port A.
     // The firmware can add "no link", never hide a loss of link (the MCU only reads the mailbox of port A if bit 2
     // is 0). For the MCU, port A is the port in use, whichever that is: on the backup port gain and 48 V go on working.
+`ifdef FAULT_MUTES
+    // The controller of a DL32: bit 0 is a fault of the whole box. It mutes the outputs, and sets the converters up again when it goes; so it says the same as bit 31. With bit 2 the controller
+    // does not look into the mailbox, where 48 V is switched off too: it is set without any link only, whatever the firmware says.
+    // It stands still while the controller reads it, bit 31 first: two bits say the same here, and `run` may change in between.
+    reg [31:0] status = 32'h00000005;    // written below, where `sel0` is
+`else
     wire [31:0] status = {run, 27'b0, led[3], led[2] | ~link, led[1:0]};
+`endif
 
     reg [63:0] fmem [0:127];
     reg [63:0] wmem [0:63];
@@ -104,6 +117,9 @@ module mcu_bus #(parameter CHAIN = 144)(
     end
     wire rise = ck[2:1] == 2'b01, fall = ck[2:1] == 2'b10;
     wire sel0 = !s0[1], sel0_end = s0[2:1] == 2'b01;
+`ifdef FAULT_MUTES
+    always @(posedge clk) if (!sel0) status <= {run, 27'b0, led[3], ~link, led[1], ~run};
+`endif
     wire sel1 = !s1[1], sel1_beg = s1[2:1] == 2'b10;
     wire m = mo[1];
 

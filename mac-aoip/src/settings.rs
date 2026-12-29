@@ -15,6 +15,8 @@ pub struct Settings {
     /// Our address as a unit, made once: it stays when another adapter is chosen, so controllers know us again.
     pub mac: [u8; 6],
     pub on: bool,
+    /// On the network also while the app is not open, from the start of the Mac. Only if somebody has chosen it.
+    pub background: bool,
     pub rate: u32,
     pub channels_out: u16,
     pub channels_in: u16,
@@ -37,7 +39,7 @@ impl Default for Settings {
         // Any number that no other Mac has: the time in ns will do, once.
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15).to_be_bytes();
         Settings {
-            name: MODEL.into(), mac: [t[0] & 0xfc, t[1], t[2], t[3], t[4], t[5]], on: true, rate: 96000, channels_out: 4, channels_in: 4, transmits: true, receives: true, latency_ns: 5_000_000, lead: Lead::Never, remote_address: false, networks: Default::default(), sources: [Source::Mac; MOST],
+            name: MODEL.into(), mac: [t[0] & 0xfc, t[1], t[2], t[3], t[4], t[5]], on: true, background: false, rate: 96000, channels_out: 4, channels_in: 4, transmits: true, receives: true, latency_ns: 5_000_000, lead: Lead::Never, remote_address: false, networks: Default::default(), sources: [Source::Mac; MOST],
             tone: (Kind::Sine, 1000.0, START_DBFS), multicast: vec![],
         }
     }
@@ -65,6 +67,7 @@ impl Settings {
         if let Some(m) = v["mac"].as_array().filter(|m| m.len() == 6) { s.mac = std::array::from_fn(|i| m[i].as_u64().unwrap_or(0) as u8); }
         if let Some(n) = v["name"].as_str().filter(|n| Device::new(n, s.mac, s.rate).is_some()) { s.name = n.into(); }
         if let Some(on) = v["on"].as_bool() { s.on = on; }
+        s.background = v["background"] == true;
         // Both off is what `on` is for.
         (s.transmits, s.receives) = (v["transmit"] != false, v["receive"] != false || v["transmit"] == false);
         if let Some(ns) = v["latency_ns"].as_u64().filter(|ns| (1_000_000..=10_000_000).contains(ns)) { s.latency_ns = ns as u32; }
@@ -86,7 +89,7 @@ impl Settings {
         let multicast: Vec<Value> = self.multicast.iter().map(|(id, c)| json!({ "id": id, "channels": c })).collect();
         let v = json!({
             "multicast": multicast, "lead": self.lead.word(), "remote_address": self.remote_address,
-            "name": self.name, "mac": self.mac, "on": self.on, "rate": self.rate, "channels_out": self.channels_out, "channels_in": self.channels_in, "transmit": self.transmits, "receive": self.receives, "latency_ns": self.latency_ns, "networks": self.networks, "sources": sources,
+            "name": self.name, "mac": self.mac, "on": self.on, "background": self.background, "rate": self.rate, "channels_out": self.channels_out, "channels_in": self.channels_in, "transmit": self.transmits, "receive": self.receives, "latency_ns": self.latency_ns, "networks": self.networks, "sources": sources,
             "tone": { "kind": if self.tone.0 == Kind::Pink { "pink" } else { "sine" }, "hz": self.tone.1, "dbfs": self.tone.2 },
         });
         if let Some(d) = file.parent() { std::fs::create_dir_all(d)?; }
@@ -110,7 +113,7 @@ mod tests {
     #[test]
     fn what_was_saved_is_there_again_but_for_the_tone() {
         let f = std::env::temp_dir().join(format!("atsb-settings-{}", std::process::id())).join("settings.json");
-        let mut s = Settings { name: "STAGE-1".into(), on: false, rate: 48000, channels_out: 1, channels_in: 64, transmits: false, latency_ns: 2_000_000, lead: Lead::Prefer, remote_address: true, networks: ["en7".into(), "en21".into()], tone: (Kind::Pink, 440.0, -20.0), multicast: vec![(16, vec![1, 2])], ..Settings::load(&f) };
+        let mut s = Settings { name: "STAGE-1".into(), on: false, background: true, rate: 48000, channels_out: 1, channels_in: 64, transmits: false, latency_ns: 2_000_000, lead: Lead::Prefer, remote_address: true, networks: ["en7".into(), "en21".into()], tone: (Kind::Pink, 440.0, -20.0), multicast: vec![(16, vec![1, 2])], ..Settings::load(&f) };
         s.sources[1] = Source::Off;
         s.save(&f).unwrap();
         assert_eq!(Settings::load(&f), s);
@@ -119,6 +122,9 @@ mod tests {
         assert_eq!(Settings::load(&f).sources[..3], [Source::Mac, Source::Off, Source::Mac]);
         std::fs::remove_dir_all(f.parent().unwrap()).unwrap();
     }
+
+    #[test]
+    fn a_file_of_an_earlier_version_does_not_keep_us_on_without_the_app() { assert!(!Settings::read(&json!({ "on": true, "name": "ATSB-MAC" })).background); }
 
     #[test]
     fn nonsense_is_as_at_the_first_start() {

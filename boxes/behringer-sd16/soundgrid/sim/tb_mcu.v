@@ -7,6 +7,13 @@
 `ifndef CHAIN
 `define CHAIN 144
 `endif
+// FAULT_MUTES, and the version of register 0x10 as MCU_VERSION or BUS_VERSION: as in mcu_bus.v.
+`ifdef BUS_VERSION
+`define MCU_VERSION 32'h`BUS_VERSION
+`endif
+`ifndef MCU_VERSION
+`define MCU_VERSION 32'h80020000
+`endif
 module tb_mcu;
     reg clk = 0; always #31.25 clk = ~clk;
     reg sck = 0, sel0_n = 1, sel1_n = 1, mosi = 0;
@@ -70,7 +77,7 @@ module tb_mcu;
         // stray SEL1 frame before any write of 0x0B (seen on the board at start-up): nothing
         sel1_n = 0; #300; for (i = 0; i < 9; i = i + 1) spi1(8'hFF); #300 sel1_n = 1; #2000;
         if (nl != 0) begin ok = 0; $display("latch on a stray frame"); end
-        rdr(32'h10, v); if (v != 32'h80020000) begin ok = 0; $display("version %h", v); end
+        rdr(32'h10, v); if (v != `MCU_VERSION) begin ok = 0; $display("version %h", v); end
         // preamps: the bytes of a word under SEL1 with 0x0B = 1 -> one latch pulse
         wr(32'h0B, 1);
         // Preamps not released: words of the right length, in any number, neither clock nor latch the chain. The
@@ -154,7 +161,12 @@ module tb_mcu;
         for (i = 0; i < 64; i = i + 1) begin
             led = i[3:0]; link = i[4]; run = i[0] ^ i[5];
             rdr(32'h0F, v);
+`ifdef FAULT_MUTES
+            // Bit 0 mutes the box and bit 2 keeps the controller from its mailbox: neither is the firmware's.
+            if (v != {run, 27'b0, led[3], ~link, led[1], ~run}) begin
+`else
             if (v != {run, 27'b0, led[3], led[2] | ~link, led[1:0]} || (!link && !v[2])) begin
+`endif
                 ok = 0; $display("0x0F = %h for led %b link %b", v, led, link);
             end
         end

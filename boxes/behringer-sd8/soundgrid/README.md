@@ -7,10 +7,10 @@
 > 1. **Any input can put out 48 V.** Connect no ribbon microphone, no line output and no output of the SD8 to an input while you test.
 > 2. **Plug nothing into the ULTRANET sockets.** They carry a supply that nobody has [measured](../../behringer-sd16/docs/ultranet-measurements.md).
 > 3. **There is no password.** Whoever is on the network can switch on 48 V with a browser as long as LV1 does not use the unit. Safe mode, OUT switch on 17-24, is the only lock.
-> 4. **Outputs can jump to full scale** when a clock or a bit goes wrong. No loudspeaker and no earphones during tests.
-> 5. **Only an SD8 revision A, and only an image with `sd8` in its name.** An SD16 has the same FPGA, and a bare image does not say which box it is for.
+> 4. **Outputs can jump to full scale** when a clock or a bit goes wrong. No loudspeaker and no earphones during tests. With 1.6.1 of the same sources an output of a real DL32 jumped to full level at the moment of a patch, and the likely cause is closed in 1.7.0, in the simulation only: **keep loudspeakers and earphones off when you patch.**
+> 5. **This page is for an SD8 revision A, and only for an image with `sd8` in its name.** [Revision B](../docs/test-list-rev-b.md) has an image of its own, with `sd8-b`. An SD16 has the same FPGA, and a bare image does not say which box it is for.
 
-The [SoundGrid firmware of the SD16](../../behringer-sd16/soundgrid/README.md) 1.5.0, built for the SD8. Both boxes have the same main board, so everything but the
+The [SoundGrid firmware of the SD16](../../behringer-sd16/soundgrid/README.md) 1.7.0, built for the SD8. Both boxes have the same main board, so everything but the
 number of inputs is the same, and what the documents there say holds here too.
 
 | | |
@@ -38,10 +38,10 @@ gain and 48 V are accepted by LV1 and do nothing.
 
 | | SD16 | SD8 | Where |
 |---|---|---|---|
-| Preamp chain | 144 bits | 72 bits. A word of any other length switches nothing | `CHAIN` in `rtl/top.v` |
-| Inputs with gain and 48 V | 16 | 8. A command for a higher one is refused | `fw/box.h` |
+| Preamp chain | 144 bits | 72 bits. A word of any other length switches nothing | `boxes/shared/lineup/sd8.h`, `CHAIN` in `rtl/top.v` |
+| Inputs with gain and 48 V | 16 | 8. A command for a higher one is refused | `boxes/shared/lineup/sd8.h` |
 | Web page | 16 inputs | 8 inputs | [`web.txt`](web.txt) |
-| Name in the list of the router | SD16 | SD-8 | `fw/box.h` |
+| Name in the list of the router | SD16 | SD-8 | `boxes/shared/lineup/sd8.h` |
 
 ## Before it is called proven
 

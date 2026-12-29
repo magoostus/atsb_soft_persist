@@ -20,6 +20,25 @@
 //  - With block RAM to spare split it anyway: one for the samples (24 bits) and one for the settings (8 bits). Then each has one writer and one reader, the reading and
 //    writing back below is not needed, and any FPGA can do it. It is done in one here only because this FPGA has no block RAM left.
 //  - The double read stays necessary as long as the two clocks are not related and a word may be read while it is written.
+//
+// WIDE_AUDIO defined: 32 inputs on a Spartan-3A (S32 and new DL32 have a file of their own, with two memories). 1,024 words, a sample at {date[4:0], input[4:0]}: two block RAMs. A sample comes
+// every 2 cycles then, too fast for reading and writing back, so the bytes of a word are written each by itself (byte_ram.v). A setting waits while a sample is written, one cycle at most.
+`ifdef WIDE_AUDIO
+module input_ring (
+    input c16,
+    input s_we, input [9:0] s_a, input [23:0] s_d,
+    input h_we, input [9:0] h_a, input [7:0] h_d,
+    input clk, input [9:0] ra,
+    output reg [7:0] h = 0, output reg [23:0] s = 0);
+
+    wire [31:0] q;
+    reg h_new = 0; reg [9:0] ha = 0; reg [7:0] hd = 0;   // waiting
+    always @(posedge c16) begin
+        if (!s_we) h_new <= 0;
+        if (h_we) begin h_new <= 1; ha <= h_a; hd <= h_d; end
+    end
+    byte_ram #(.AW(10)) ram (.ca(c16), .we({h_new && !s_we, {3{s_we}}}), .a(s_we ? s_a : ha), .d({hd, s_d}), .aq(), .cb(clk), .b(ra), .q(q));
+`else
 module input_ring (
     input c16,
     input s_we, input [8:0] s_a, input [23:0] s_d,
@@ -45,6 +64,7 @@ module input_ring (
         if (s_we) begin s_new <= 1; sa <= s_a; sd <= s_d; end
         if (h_we) begin h_new <= 1; ha <= h_a; hd <= h_d; end
     end
+`endif
 
     reg [31:0] q1 = 0;
     always @(posedge clk) begin
@@ -52,6 +72,11 @@ module input_ring (
         if (q[31:24] == q1[31:24]) h <= q[31:24];
         if (q[23:0] == q1[23:0]) s <= q[23:0];
     end
+`ifdef WIDE_AUDIO
+`ifdef SIM
+    wire [31:0] hits = ram.hits;
+`endif
+`else
 `ifdef SIM
     integer i; initial for (i = 0; i < 512; i = i + 1) mem[i] = 0;
     // The block RAM as its data sheet has it: a read within 5 ns of a write of the same word gives anything.
@@ -66,5 +91,6 @@ module input_ring (
     end
 `else
     always @(posedge clk) q <= mem[ra];
+`endif
 `endif
 endmodule

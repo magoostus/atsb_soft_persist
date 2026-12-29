@@ -59,7 +59,7 @@ def test_a_changed_box_does_not_hide_an_interrupted_write(gui, box):  # noqa: F8
     gui.connect()
     QTest.mouseRelease(b, Qt.LeftButton)
     gui.idle()
-    _, title, lines, _ = gui.click_state.outcome
+    title, lines = gui.click_state.outcome.title, gui.click_state.outcome.lines
     assert title.startswith("Interrupted") and lines[-1] == "The stagebox changed. Nothing more was written." and gui.again_offered()
     gui.connect(box)
     assert len(box.reports) == count

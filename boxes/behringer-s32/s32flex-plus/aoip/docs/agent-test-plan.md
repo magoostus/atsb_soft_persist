@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors, S32 AoIP port contributors.
 
-You are an AI agent. Beside you is a person with a Behringer S32 that runs, or is about to run, the firmware of this folder: S32Flex+ AoIP 0.3.2, which makes the box a unit of a Dante-compatible audio network on two
+You are an AI agent. Beside you is a person with a Behringer S32 that runs, or is about to run, the firmware of this folder: S32Flex+ AoIP 0.3.4, which makes the box a unit of a Dante-compatible audio network on two
 networks at once. You have this repository, a computer in the network, and the USB console of the box. Nothing of 0.3 has ever run on a real S32: it was simulated and tested on a computer. Your work is to
 find out what is true on the hardware, in the order below, and to write it down so that others can go on.
 
@@ -69,7 +69,7 @@ exec 3<>$PORT; stty 38400 raw -echo <&3; printf s >&3; head -1 <&3      # s: sta
 |---|---|---|
 | `s` | `aoip link=1 locked=1 mode=04 ip=... rx=003b lost=0000 linkb=1 b=2 ipb=... reset=08 faults=00 muteall=0 ms=0001d4c0` | `ip` and `ipb`: hexadecimal, the last number of the address first. `b`: network B as in `nets`. `reset`: why the box started, 04 reset pin, 08 power, 10 its own program or the bootloader, 20 or 40 a watchdog, sums are right. `locked`: the clock. `faults`: crashes since power came; any but 00 is a result to send, with what happened before it. `ms`: milliseconds since the start: smaller than before means **it has started again** |
 | `d` | `aoip2 clkctl=0019 pre=0003 status=00360003 st=... pll=... rate=0000bb80 mac=... trim=... rxph=0001 led=... ms=...` | `clkctl` 0019 at 48 kHz, 001d at 96. `status`: bit 0 link A, bit 1 link B, bits 18 to 16 speed of A, bits 21 to 19 speed of B |
-| `g` | `pins A=.... B=.... C=.... D=.... changed A=.... ...` | levels at the pins of the processor, and which have changed since the last `g` |
+| `g` | `pins A=.... B=.... C=.... D=.... changed A=.... ... memory=00300100` | levels at the pins of the processor, and which have changed since the last `g`. `memory`: KB of RAM and KB of flash as the chip says it, hexadecimal, four digits each; the example is 48 and 256 |
 
 **The recorder**, [`tools/s32_record.py`](../tools/s32_record.py): reads `/s` and `/d` twice a second at most, writes a line for each answer into `<test>-<time>.jsonl`, and gives a verdict. 48 V on at any input is wrong for it, so it is not used in test 8. It never writes to the box. Its files hold no address and no name.
 
@@ -130,7 +130,7 @@ Save: all sums, that of the packed file too: it is the one that is written. **Th
 **1.2 It starts.** Power off, **USB out**, cable in A only, power on, 5 s later USB in. Is `1397:00f7` there, it is in the bootloader: once more without USB. Wait 20 s, console, `s`, `d`.
 Right if: the console has said `aoip regs ok` or `d` shows `clkctl=0019 pre=0003 rate=0000bb80`; `s` shows `link=1 mode=04 linkb=0`, `reset` with bit 08. Wrong if: `aoip regs fail` again and again, `FPGA load failed`, no console. Then stop, go back. Needed by: all.
 
-**1.3 The version.** `curl -s http://$BOX_A/s`. Right if: `firmware` begins with `0.3.2` and has the commit that you were told, without a `+`; `p48` is 32 zeros; `gain` is 16 times 0 and 16 times -3; `ref` 16 times 24; `locked` 0. Any 1 in `p48`: **stop**. Needed by: all.
+**1.3 The version.** `curl -s http://$BOX_A/s`. Right if: `firmware` begins with `0.3.4` and has the commit that you were told, without a `+`; `p48` is 32 zeros; `gain` is 16 times 0 and 16 times -3; `ref` 16 times 24; `locked` 0. Any 1 in `p48`: **stop**. Needed by: all.
 
 **1.3a No 48 V, measured.** *The person measures with a voltmeter, pins 2 and 3 against 1, at inputs 1, 16, 17 and 32.* `p48` only says what was ordered; the voltage has never been measured on this box. Right if: under 1 V at all four. More: **stop, power off.** Needed by: every test that connects something to an input.
 
@@ -237,11 +237,14 @@ release the audio is back by itself. The inputs go on to the network all the tim
 **7.2** Ask the person how the box behaves with the original firmware: what goes silent, outputs or inputs; only while pressed, or from press to press.
 **7.3** *The person looks:* do the lamps beside the inputs light in test 8? Are the AES50 SYNC lamps the port LEDs of 2.6?
 
+**7.4 A mute under a quiet signal** (8a of the short list). *By hand: a tone of -60 dBFS on outputs 1 to 16, a recorder with a lot of gain on as many as it has. Ten changes of the rate, 48 to 96 kHz and back; then ten times both network cables out for 10 s and in again.*
+Right if: no click in the recording, only sound and silence. Wrong if: a single sample far above the tone where the sound ends or begins: write down the output, the rate and which of the two it was. The relay may be heard by itself (2.2).
+
 ## 7b. The combined version
 
 Only after tests 1 to 4 with the AoIP version alone. *A person confirms* the write: all five images of one `make images VERSION=combined`, with `tools/multiboot_install.py`, `--dry-run` first ([how](../../README.md#build-and-install)).
 
-**7b.1 The choice.** *By hand: USB out, power on with MUTE ALL held until port A is red, release; then power off and on without the button.* Three times each. Right if: AoIP (`firmware` 0.3.2 on the page) with the button, SoundGrid without. Write down how long each change takes; a start without a change is
+**7b.1 The choice.** *By hand: USB out, power on with MUTE ALL held until port A is red, release; then power off and on without the button.* Three times each. Right if: AoIP (`firmware` 0.3.4 on the page) with the button, SoundGrid without. Write down how long each change takes; a start without a change is
 quick. **Never cut the power while the box changes**: both gatewares may be lost, and it must be written again over USB. All LEDs blinking: the loader has refused an image; its console says why.
 **7b.2 Both play.** In AoIP 2.1, 2.2 and 4.2 once more; in SoundGrid the person's own loopback at 48 and 96 kHz. Right if: as when they were alone.
 **7b.3 It stays AoIP after a crash.** Nobody can make it crash on purpose with this firmware. If `faults` on the console is ever above 00: is the box still AoIP? Write it down.

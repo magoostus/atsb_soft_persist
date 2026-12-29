@@ -24,3 +24,9 @@ overflow-checks = false
 
 [profile.dev]
 panic = "abort"
+
+# The protocol crate with tables of 16 streams in place of 32: the second kind of the S32 has too little RAM for more.
+# It stands in the folder of the workspace, not in third_party/: for a crate outside, cargo mixes the whole path of the checkout into the names of the symbols, and
+# the same commit gave another program in every folder.
+[patch."https://github.com/soundflex-audio/soundflex.git"]
+soundflex-protocol = { path = "soundflex-protocol" }

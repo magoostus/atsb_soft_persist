@@ -94,6 +94,9 @@ class LanternBackend:
         if image.fpga[:4] != b"LB4!":
             raise ManagerError("WRONG_PACKAGE", "no LB4 content")
 
+    def larger_than_proven(self, device, image):
+        return False
+
     def program(self, device, image, progress):
         self.validate(device, image)
         unit = next(u for u in self.bus if u.raw == device.raw)

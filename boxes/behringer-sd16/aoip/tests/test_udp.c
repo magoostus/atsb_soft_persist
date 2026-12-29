@@ -209,6 +209,9 @@ static void groups(void)
     t += 70000; igmp_restart(0);
     assert(count(t, t + 3000, GROUP_PTP) == 3);
     igmp_message((const uint8_t *)"\x11", 1, t);
+    /* No network for 30 days, so nobody calls igmp_tick(): announced at once when it is back, or a switch would pass on neither clock nor audio. */
+    t += 30u * 86400000u; igmp_restart(0);
+    assert(count(t, t + 3000, GROUP_PTP) == 3 && count(t + 3000, t + 130000, GROUP_PTP) == 2);
 }
 
 /* Two networks: what comes in on B is for our address there, the answer leaves with it, and as long as B is not used nobody hears of anything. Each port has its own groups. */

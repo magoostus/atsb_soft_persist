@@ -2,7 +2,7 @@
  * SD16 port: Rieger Gergő */
 /* Host bench of the control plane: reads commands on standard input, writes what sg.c sends.
  *
- *   sgtest [D|IONIC [MAC address in hexadecimal]]       (IONIC and 02:53:44:38:00:01 by default)
+ *   sgtest [D|IONIC|STAGEGRID [MAC address in hexadecimal]]       (IONIC and 02:53:44:38:00:01 by default)
  *
  *   H <st> <ms> <frame in hexadecimal>   a received frame
  *   T <st> <ms>                          a periodic call
@@ -56,11 +56,11 @@ void sg_preamp_changed(void)
     if (!getenv("SGTEST_PREAMPS")) return;
     if (!mailbox) sg_preamp_msg(w);                      /* else only when the mailbox is empty */
     putchar('P');
-    for (unsigned i = 0; i < 16; i++) printf(" %02x", mailbox ? sg_gain_relay(i) | (sg_phantom() >> i & 1) << 7 : w[2 + i / 4] >> 8 * (i % 4) & 0xff);
+    for (unsigned i = 0; i < SG_NPRE; i++) printf(" %02x", mailbox ? sg_gain_relay(i) | (sg_phantom() >> i & 1) << 7 : w[2 + i / 4] >> 8 * (i % 4) & 0xff);
     putchar('\n');
 }
 static unsigned long long dna;
-unsigned sg_chain_len(void) { return BOX_CHAIN; }
+unsigned sg_chain_len(void) { return BOX_CHAIN ? BOX_CHAIN : 144; }      /* a box without a chain gets the word of an SD16 in the bench of the whole box */
 /* A gain change is over before the next command: time passes for sg_gain_tick alone (main). SGTEST_PREAMPS: every
  * digital level written, "L <channel> <level>". */
 int sg_preamp_taken(void) { return !mailbox || (!dirty && !full); }
@@ -82,13 +82,13 @@ void sg_send_at(const uint8_t *f, unsigned len, unsigned word)
 int main(int argc, char **argv)
 {
     uint8_t mac[6] = { 0x02, 0x53, 0x44, 0x38, 0x00, 0x01 };
-    const struct sg_identity *id = &sg_id_ionic;
+    const struct sg_identity *id = &SG_IDENTITY;
     static char line[8192];
     static uint8_t frame[2048];
     show_console = getenv("SGTEST_CONSOLE") != NULL;
     ref_meters = getenv("SGTEST_METERS") != NULL;
     if (getenv("SGTEST_DNA")) dna = strtoull(getenv("SGTEST_DNA"), 0, 16);
-    if (argc > 1) id = !strcmp(argv[1], "D") ? &sg_id_d : &sg_id_ionic;
+    if (argc > 1) id = !strcmp(argv[1], "D") ? &sg_id_d : !strcmp(argv[1], "IONIC") ? &sg_id_ionic : &SG_IDENTITY;
     if (argc > 1 && !strcmp(argv[1], "D")) memcpy(mac, "\x00\x1c\xd1\xfd\x00\x01", 6);
     if (argc > 2) for (int i = 0; i < 6; i++) { unsigned b; sscanf(argv[2] + 2 * i, "%2x", &b); mac[i] = (uint8_t)b; }
     sg_init(&dev, mac, id, getenv("SGTEST_MODE") ? (unsigned)atoi(getenv("SGTEST_MODE")) : SG_NORMAL);

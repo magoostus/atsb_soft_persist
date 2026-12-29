@@ -10,7 +10,7 @@ import shutil
 
 import pytest
 
-from conftest import ROOT, write_index
+from conftest import ROOT, refused, write_index
 from atsb.core.fsutil import sha256_bytes, write_json
 from atsb.flashing.backends import s32_image as s32
 from atsb.flashing.backends import s32_packing
@@ -119,7 +119,7 @@ def s32_usb(s32_unit):
 @pytest.fixture
 def s32_root(resource_copy):
     """The resources with the box definition and the official update of the repository, whose hashes are those of placeholders."""
-    box = json.loads((ROOT.parent / "boxes/behringer-s32/box.json").read_text("utf-8"))
+    box = refused(json.loads((ROOT.parent / "boxes/behringer-s32/box.json").read_text("utf-8")), "A")
     del box["firmware_choices"]                 # the firmwares of the real box: these tests bring their own
     write_json(resource_copy / "boxes/behringer-s32/box.json", box)
     release = SPEC["releases"][0] | {"sha256": {"fpga": sha256_bytes(ORIGINAL_BIT), "controller": sha256_bytes(ORIGINAL_PROGRAM)}}

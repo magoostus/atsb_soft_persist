@@ -18,24 +18,39 @@ pub const CTRL_MAC: Mac = Mac([0x00, 0x11, 0x22, 0x33, 0x44, 0x55]);
 pub const SGS_MAC: Mac = Mac([0x00, 0x22, 0x33, 0x44, 0x55, 0x66]);
 pub const HOST_MAC: Mac = Mac([0x00, 0x33, 0x44, 0x55, 0x66, 0x77]);
 
+/// What happened to the outputs and the converters, in order. A test that wants one list gives the board the list of the gateware.
+pub type Log = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
+
 pub struct MockBoard {
+    pub log: Log,
     pub ms: u32,
     pub mute: MuteState,
     pub preamp_writes: u32,
+    pub preamp: [[u8; preamp::IMAGE_BYTES]; 2],
     pub identify: bool,
     pub wd_feeds: u32,
 }
 
 impl MockBoard {
     pub fn new() -> Self {
-        Self { ms: 0, mute: MuteState::MutedNoClock, preamp_writes: 0, identify: false, wd_feeds: 0 }
+        Self { log: Log::default(), ms: 0, mute: MuteState::MutedNoClock, preamp_writes: 0, preamp: [[0xFF; preamp::IMAGE_BYTES]; 2], identify: false, wd_feeds: 0 }
     }
 }
 
 impl Board for MockBoard {
     fn millis(&mut self) -> u32 { self.ms }
-    fn preamp_write(&mut self, _bank: u8, _image: &[u8; preamp::IMAGE_BYTES]) { self.preamp_writes += 1; }
-    fn set_mute(&mut self, state: MuteState) { self.mute = state; }
+    fn preamp_write(&mut self, bank: u8, image: &[u8; preamp::IMAGE_BYTES]) {
+        self.preamp_writes += 1;
+        self.preamp[usize::from(bank)] = *image;
+    }
+    /// Takes 20 ms whenever the relay has to move, as the real one does.
+    fn set_mute(&mut self, state: MuteState) {
+        self.log.borrow_mut().push(format!("pins {state:?}"));
+        if state == MuteState::MutedNoClock || (state == MuteState::Running && self.mute == MuteState::MutedNoClock) {
+            self.ms += 20;
+        }
+        self.mute = state;
+    }
     fn set_identify(&mut self, on: bool) { self.identify = on; }
     fn feed_watchdog(&mut self) { self.wd_feeds += 1; }
 }
@@ -62,6 +77,8 @@ pub struct MockFpga {
     pub rx_queue: Vec<(RxMeta, Vec<u8>)>,
     pub tx_sent: Vec<(TxDesc, Vec<u8>)>,
     pub st_loads: Vec<(u64, u32)>,
+    pub stereo: bool,
+    pub log: Log,
 }
 
 impl MockFpga {
@@ -88,6 +105,8 @@ impl MockFpga {
             rx_queue: Vec::new(),
             tx_sent: Vec::new(),
             st_loads: Vec::new(),
+            stereo: true, // the control loop has to close them itself
+            log: Log::default(),
         }
     }
 
@@ -117,7 +136,16 @@ impl FpgaPort for MockFpga {
     }
     fn set_beacon(&mut self, cfg: BeaconCfg) { self.beacon = cfg; }
     fn set_nco_step(&mut self, step: u32) { self.nco = step; }
-    fn set_sample_rate(&mut self, hz: u32) { self.rate_hz = hz; }
+    fn set_sample_rate(&mut self, hz: u32) {
+        self.log.borrow_mut().push(format!("clocks {hz}"));
+        self.rate_hz = hz;
+    }
+    fn hold_converters(&mut self) { self.log.borrow_mut().push("converters in reset".into()); }
+    fn release_converters(&mut self) { self.log.borrow_mut().push("converters run".into()); }
+    fn play_stereo(&mut self, on: bool) {
+        self.log.borrow_mut().push(format!("stereo lines {}", if on { "open" } else { "closed" }));
+        self.stereo = on;
+    }
     fn read_meters(&mut self, out: &mut [u32; METER_SLOTS]) { out.copy_from_slice(&self.meters); }
     fn rx_fill_error(&mut self) -> Option<i32> { None }
     fn link_status(&mut self) -> LinkStatus { self.links }

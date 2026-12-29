@@ -3,8 +3,13 @@
 // Norman Alié, Rieger Gergő and the OpenStagebox contributors) and S32 hardware facts from
 // s32flex-plus (GPL-3.0-only) and OpenAudioFPGA (GPL-3.0): facts only, no code.
 //
-// S32 ECP5 top: pads, clocks, resets and what is held safe. 32 inputs (AD_DATA0..3), 16 analog outputs (DA_DATA0..1), two Ethernet ports (s32_network.v). The program runs on the GD32F303 and
+// Outputs on eight stereo lines, their order and the four pins held high: found on a real S32 of the second kind by Eq-Libre (public issue 3 of ATSB, 2026-12-27).
+//
+// S32 ECP5 top: pads, clocks, resets and what is held safe. 32 inputs (AD_DATA0..3), 16 analog outputs, two Ethernet ports (s32_network.v). The program runs on the GD32F303 and
 // reaches the registers over SPI (s32_regs.v). Converters and PHYs stay in reset until it sets the release bits in R_CLKCTL (bit 3 converters, bit 4 PHYs).
+//
+// Two kinds of S32 have this FPGA. The outputs of the one hang on two lines of 8 channels (DA_*), those of the other on eight lines of 2 (DA2_*). Nothing tells them apart, so both are
+// driven all the time with the same samples, behind the same mutes, as the original image does.
 //
 // PORT_B: 0 keeps the transmitter of port B low, takes nothing from its receiver and tells the program that it has no link, whatever its PHY says. Its pins have never carried a frame
 // (docs/port-plan.md).
@@ -41,6 +46,11 @@ module top #(
     output DA_DATA0,
     output DA_DATA1,
     output DA_nRESET,
+    output DA2_MCLK,
+    output DA2_BCLK,
+    output DA2_LRCK,
+    output [7:0] DA2_SD,                 // bit 0 outputs 1 and 2, bit 7 outputs 15 and 16
+    output [3:0] HELD_HIGH,
     output P16_A_TXP,
     output P16_A_TXM,
     output P16_B_TXP,
@@ -155,7 +165,7 @@ module top #(
     assign aes50a_rmii_clk_out = rclk0;
     assign aes50b_rmii_clk_out = rclk0;
 
-    // Held safe because nothing here serves them: the clock pairs of AES50 (receivers and transmitters off), P16, ADAT and, below, AES3 (outputs low). They could become features later.
+    // Held safe because nothing here serves them: the clock pairs of AES50 (receivers and transmitters off), P16 and ADAT (outputs low). They could become features later.
     assign {aes50a_clk1_rx_nen_out, aes50a_clk2_rx_nen_out,
             aes50b_clk1_rx_nen_out, aes50b_clk2_rx_nen_out} = 4'hf;
     assign {aes50a_clk1_tx_en_out, aes50a_clk1_tx_out, aes50a_clk2_tx_en_out, aes50a_clk2_tx_out,
@@ -293,6 +303,26 @@ module top #(
     reg tick_d = 0;
     always @(posedge clk16) tick_d <= tick;
 
+    // The same outputs for the other kind of S32: 256, 64 and 1 x Fs at every rate. Its lines are held low like the two above while the converters are in reset or the PLL stands still, and
+    // `run` mutes both.
+    wire [7:0] stereo;
+    stereo_out #(.LINES(8)) so (
+        .aclk(pll_clk), .c16(clk16), .dac(aud_dac), .dac_upd(tick_d), .seat_t(adda_seat), .mute(~run),
+        .mclk(DA2_MCLK), .bclk(DA2_BCLK), .lrck(DA2_LRCK), .d(stereo));
+    assign DA2_SD = converters_released ? stereo : 8'd0;
+    // The original image holds these four at a fixed level, high as it was read. What they do is not known; the unit with the stereo lines plays with them high.
+    assign HELD_HIGH = 4'hf;
+
+    // AES/EBU 1 is a copy of outputs 13 and 14, AES/EBU 2 of 15 and 16. No carrier until the program runs. From flip-flops, because `on` clears others without a clock.
+    reg aes_on = 0; reg [1:0] aes_rate = 2'd1;
+    always @(posedge clk16) begin
+        aes_on <= converters_released & run;
+        aes_rate <= {rate > 18'd50000, rate == 18'd48000 || rate == 18'd96000};
+    end
+    aes3_tx ax (
+        .aclk(pll_clk), .on(aes_on), .rate(aes_rate), .c16(clk16), .pcm(aud_dac[24*12 +: 96]), .upd(tick_d), .mon(),
+        .p({AES3_B_TXP, AES3_A_TXP}), .n({AES3_B_TXM, AES3_A_TXM}));
+
     adda ad (
         .aclk(pll_clk), .dbl(clkctl[2]), .cfg(8'h0B),
         .mclk(ad_mclk), .bclk(ad_bclk), .fs(ad_fs), .dout(da_dout), .dout1(da_dout1),
@@ -316,10 +346,5 @@ module top #(
         .tx_en(tgl), .txq_idle(q_idle), .tx_hold(a_hold),
         .txen(a_txen), .txd(a_txd), .txen_b(b_txen), .txd_b(b_txd)
     );
-
-    assign AES3_A_TXP = 1'b0;
-    assign AES3_A_TXM = 1'b0;
-    assign AES3_B_TXP = 1'b0;
-    assign AES3_B_TXM = 1'b0;
 
 endmodule

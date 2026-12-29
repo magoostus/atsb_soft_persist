@@ -16,5 +16,9 @@ int audio_follow(sg_t *s, unsigned test);
 /* Provided by the platform. */
 void audio_hw(unsigned n, uint32_t v);          /* write register n of the audio block */
 uint32_t audio_ms(void);                        /* milliseconds */
+/* Changes the time that the outputs wait (sg_play_wait()), when a configuration asks for another one while they play. 1: they have to be
+ * silent now (outputs_hold()), 4 ms at 48 kHz. A shorter wait is taken only when the wish has settled. What is sent goes on all the while.
+ * `playing`: the outputs are open (outputs_playing()); if not, the new wait is written at once. Call on every turn of the main loop, after audio_follow(). */
+int audio_retime(int playing);
 
 #endif

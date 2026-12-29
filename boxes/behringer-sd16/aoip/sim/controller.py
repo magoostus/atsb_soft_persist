@@ -9,7 +9,7 @@ from cosim import nb
 from peers import HOST_PORT, MDNS_GROUP, STAGE, dns_name, group_mac
 
 MS = 1_000_000
-PATCH = {1: 1, 8: 2, 9: 2, 12: 1} if OUTPUTS == 12 else {1: 1, 4: 2, 5: 2, 8: 1}     # output: channel of STAGE-A
+PATCH = {1: 1, 8: 2, 9: 2, OUTPUTS: 1} if OUTPUTS > 8 else {1: 1, 4: 2, 5: 2, 8: 1}     # output: channel of STAGE-A
 
 
 def wait(sim, what, done, limit):

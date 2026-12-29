@@ -29,7 +29,7 @@ def sources():
     def git(*words):
         return subprocess.run(('git', '-C', str(FW)) + words, check=True, capture_output=True, text=True).stdout.strip()
     root = git('rev-parse', '--show-toplevel')
-    changed = git('-C', root, 'status', '--porcelain', '--', 'boxes/behringer-sd16/aoip', 'boxes/behringer-sd8/aoip', 'tools/firmware')
+    changed = git('-C', root, 'status', '--porcelain', '--', 'boxes/behringer-sd16/aoip', 'boxes/behringer-sd8/aoip', 'boxes/shared/lineup', 'tools/firmware')
     return git('log', '-1', '--format=%cs'), git('log', '-1', '--format=%H')[:7] + ('+' if changed else '')
 
 

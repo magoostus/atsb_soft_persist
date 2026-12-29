@@ -1,11 +1,16 @@
 # Behringer SD16
 
-16 microphone inputs, 8 line outputs. Supported: hardware revision A.
+16 microphone inputs, 8 line outputs. ATSB Flasher shows which hardware revision you have.
 
-Two firmwares, both in development and not for live use:
+**Revision B** (Lattice FPGA): ATSB for SoundGrid 1.7.0 and ATSB for AoIP 0.3.4, level Test, up to 48 kHz. Simulated only, never written to a real one. Gain and 48 V are meant to be locked off, which nobody has measured:
+start with the [test list of the SD8 revision B](../behringer-sd8/docs/test-list-rev-b.md), and do for all 16 inputs what it says for 8.
 
-- **[ATSB for SoundGrid](soundgrid/README.md) 1.4.0**: proven on a real unit. 1.5.0, with a recorder beside LV1 at 96 kHz, is a test version. [What was seen, and with which version](soundgrid/README.md#state).
-- **[ATSB for AoIP](aoip/README.md) 0.3.2**, compatible with Dante: proven on a real unit, still in development. 0.3.2 mends one fault and has played on it too, on one network so far. 0.3.1 runs with two networks and played a night of music; sound at the inputs, gain and 48 V have not been tried.
+**Revision A** (Xilinx FPGA) has two firmwares, both in development and not for live use:
+
+- **[ATSB for SoundGrid](soundgrid/README.md) 1.4.0**: proven on a real unit, but **an output can jump to full level at the moment of a patch: no loudspeakers while you patch.** 1.7.0, a test version, closes the likely cause; it also has a recorder beside LV1 at 96 kHz and outputs that wait as long as LV1 asks for. [What was seen, and with which version](soundgrid/README.md#state).
+- **[ATSB for AoIP](aoip/README.md) 0.3.2**, compatible with Dante: proven on a real unit, still in development. 0.3.2 mends one fault and has played on it too, on one network so far. 0.3.1 runs with two networks and played a night of music; sound at the inputs, gain and 48 V have not been tried. 0.3.4, a test version, ends faults that begin after 24.86 days without a break.
+
+Which image of the two test versions is ready stands in the [table](../README.md).
 
 | Read | For |
 |---|---|

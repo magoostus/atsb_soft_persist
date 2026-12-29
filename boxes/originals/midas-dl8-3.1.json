@@ -1,0 +1,30 @@
+{
+  "note": "SHA-256 of the payloads inside the official DL8 updater, those of the Lattice type. No manufacturer content is stored here.",
+  "name": "Original Midas",
+  "purpose": "For X32, M32",
+  "manufacturer": "Midas",
+  "title": "DL8 Firmware 3.1",
+  "files": [
+    ".zip",
+    ".exe"
+  ],
+  "payloads": {
+    "fpga": {
+      "symbol": "_fpgabin",
+      "size": 582690
+    },
+    "controller": {
+      "symbol": "_mcubin",
+      "size": 10240
+    }
+  },
+  "releases": [
+    {
+      "version": "3.1",
+      "sha256": {
+        "fpga": "89d8d0d2f0fb2d3b0a6d0de7900e7eb6d2953ee409e3ac22ee6dac14906b4950",
+        "controller": "a23745c0db8ded18b37370d74ad95d63a75608eaffafd31d11748675ada9fb77"
+      }
+    }
+  ]
+}

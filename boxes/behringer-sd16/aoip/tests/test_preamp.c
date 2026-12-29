@@ -8,16 +8,10 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The numbers of the box, said a second time: a wrong one in fw/box.h must not go unseen. */
-#ifdef BOX_SD8
-enum { INPUTS = 8 };
-#elif defined BOX_S32
-enum { INPUTS = 32 };
-#else
-enum { INPUTS = 16 };
-#endif
-_Static_assert(BOX_INPUTS == INPUTS && TX_CHANNELS == INPUTS && RX_CHANNELS == (INPUTS == 8 ? 8 : INPUTS == 32 ? 16 : 12), "fw/box.h");
-enum { LAST = INPUTS - 1, SAFE = INPUTS == 32 ? 16 : INPUTS, OUT_8 = (INPUTS == 32 ? 32 : 16) + 7 };      /* SAFE: from here on the lowest step at the start; OUT_8: the channel of output 8 */
+/* The numbers of the box, said a second time by box.py: a wrong one in its description must not go unseen. */
+enum { INPUTS = TEST_INPUTS };
+_Static_assert(BOX_INPUTS == INPUTS && TX_CHANNELS == INPUTS && RX_CHANNELS == TEST_OUTPUTS, "boxes/shared/lineup");
+enum { LAST = INPUTS - 1, SAFE = SG_SAFE_FIRST < INPUTS ? SG_SAFE_FIRST : INPUTS, OUT_8 = (INPUTS == 32 ? 32 : 16) + 7 };      /* SAFE: from here on the lowest step at the start; OUT_8: the channel of output 8 */
 
 static unsigned level[40], changed;
 static int taken = 1;                                    /* the controller has read the last message */

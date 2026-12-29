@@ -183,7 +183,7 @@ int main(int argc, char **argv)
         if (line[0] == 'I' && sscanf(line + 1, "%12s %x", mac, &a) == 2) {
             uint8_t m[6];
             for (i = 0; i < 6; i++) { sscanf(mac + 2 * i, "%2x", &b); m[i] = (uint8_t)b; }
-            sg_init(&dev, m, &sg_id_ionic, SG_NORMAL);
+            sg_init(&dev, m, &SG_IDENTITY, SG_NORMAL);
             net_init(&dev, buf, a);
         } else if (line[0] == 'R') {
             char *p = line + 1;
@@ -228,7 +228,7 @@ int main(int argc, char **argv)
         } else if (line[0] == 'L' && sscanf(line + 1, "%x %u", &a, &b) == 2) { state = a; event_lost(1, b, 0); }
         else if (line[0] == 'Q') {
             printf("does %x %u", sg_phantom(), messages);
-            for (i = 16; i < 24; i++) printf(" %u", level[i]);
+            for (i = SG_NPRE; i < SG_NPRE + SG_NXLR; i++) printf(" %u", level[i]);
             for (i = 0; i < SG_NPRE; i++) printf(" %u", sg_gain_asked(i));
             putchar('\n');
             continue;

@@ -3,7 +3,9 @@
 <!-- Copyright (c) 2026 Rieger Gergő and the ATSB contributors
 
      The launch daemon of the service, for /Library/LaunchDaemons. launchd gives the service the
-     Mach service name that the driver looks for, and starts it again if it ends. -->
+     Mach service name that the driver looks for, and starts it again if it ends.
+     It always runs, as the driver looks for it once a second. Whether it is on the network is
+     another matter, which the app decides (interfaces.md, section 2). -->
 <plist version="1.0">
 <dict>
 	<key>Label</key>

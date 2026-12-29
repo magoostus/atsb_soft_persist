@@ -31,8 +31,9 @@ def make_package(services, bit: Path, *, name: str, version: str, device: str, r
         raise _invalid("The name needs a letter or digit, and the purpose a text.")
     definition = next((d for d in services.registry.devices if d.id == device), None)
     data = _read(bit)
+    types = f"-{_slug(revision)}" if definition and len(definition.supported_revisions) > 1 else ""        # each type can have a file of the same version
     manifest = {
-        "kind": "firmware", "id": f"{_slug(f'{name}-{device}')}-{version}", "name": name, "version": version, "purpose": purpose,
+        "kind": "firmware", "id": f"{_slug(f'{name}-{device}')}{types}-{version}", "name": name, "version": version, "purpose": purpose,
         "device": device, "revisions": [revision], **({"controller_versions": [controller]} if controller else {}),
         "backend": (definition and definition.backend_of([revision])) or "", "minimum_manager_version": __version__,
         "build": {"name": bit.name, "commit": "local", "date": date.today().isoformat()},
@@ -114,6 +115,8 @@ def check_image(services, manifest: dict, data: bytes) -> str:
         payload = backend.payload(data)
     except ValueError as e:
         raise _invalid(f"The image cannot be read: {e}") from e
+    if reason := services.registry.unwanted(payload):
+        raise _invalid(reason)
     image = Image(payload, frozenset((definition.id, r.id) for r in revisions))
     for r in revisions:
         version = next(iter(manifest.get("controller_versions") or definition.controller_versions or ()), None)

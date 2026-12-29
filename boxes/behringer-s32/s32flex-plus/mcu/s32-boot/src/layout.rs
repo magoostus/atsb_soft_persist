@@ -4,8 +4,9 @@
 //! External SPI flash (1 MB): two bitstream records (length word + raw .bit),
 //! adjacent and swapped in place so the selected one is at offset 0:
 //! SoundGrid, then AoIP, each in whole sectors.
-//! Internal MCU flash (256 KB): loader (from block 4), SoundGrid MCU slot
-//! (from block 18), AoIP MCU slot (from block 58).
+//! Internal MCU flash (256 KB on the kind of S32 that this was made on, not known
+//! on the other): loader (from block 4), SoundGrid MCU slot (from block 18), AoIP
+//! MCU slot (from block 58), which goes on behind the first 128 KB.
 //! No config page is used.
 
 pub const EXT_SECTOR: usize = 4096;
@@ -15,6 +16,21 @@ pub const BITSTREAM_SECTOR: usize = 4096;
 pub const MCU_BLOCK: u32 = 2048;
 pub const INT_BASE: u32 = 0x0800_0000;
 pub const INT_BLOCKS: u32 = 128;
+
+/// First address behind the RAM that every S32 has: one kind started no program for 32 KB, but one for 20 KB.
+/// A program with its stack above it is refused, for it would stop there without a word.
+pub const RAM_END: u32 = 0x2000_5000;
+
+/// First address behind the internal flash, from what the controller says of itself in `FLASH_SIZE_REG`, in KB.
+/// Beyond it a read ends in a fault, so nothing there is looked at and the program that needs it does not start.
+/// If it says nothing, only the first 128 KB count: a controller with less could not hold the programs that ran.
+pub const fn flash_end(size_kb: u16) -> u32 {
+    INT_BASE + match size_kb {
+        0 | 0xFFFF => 128 * 1024,
+        kb if kb as u32 >= INT_BLOCKS * MCU_BLOCK / 1024 => INT_BLOCKS * MCU_BLOCK,
+        kb => kb as u32 * 1024,
+    }
+}
 
 /// Blocks 4..11: loader (`0x08002000..0x08005FFF`).
 pub const LOADER_BASE: u32 = 0x0800_2000;

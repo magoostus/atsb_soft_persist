@@ -12,8 +12,8 @@ WEB_SRC := fw/web_state.c fw/preamp.c fw/device.c fw/rate.c fw/address.c fw/side
 PAGE := base/web
 SD8_PAGE := ../../behringer-sd8/aoip/web.txt
 PAGE_BESIDE := $(shell awk '/^.define PAGE_BESIDE/ { print $$3 }' $(SHADOW))
-PAGE_OF_BOX := $(if $(filter sd8,$(BOX)),--box SD8 --also $(SD8_PAGE))$(if $(filter s32,$(BOX)),--box S32 --also $(S32)/fw/web.txt)
-$(B)/web/web_page.h: $(PAGE)/pack_page.py ../web/deflate.py fw/web/aoip.txt $(PAGE)/page.txt $(PAGE)/style.txt $(PAGE)/script.txt $(SD8_PAGE) $(S32)/fw/web.txt $(SHADOW)
+PAGE_OF_BOX := $(call box_page,AOIP) $(if $(filter -DBOX_RATES=2,$(BOARD_FWDEFS)),--at-48)
+$(B)/web/web_page.h: $(PAGE)/pack_page.py ../web/deflate.py fw/web/aoip.txt $(PAGE)/page.txt $(PAGE)/style.txt $(PAGE)/script.txt $(call box_page_file,AOIP) $(LINEUP)/lineup.py $(LINEUP)/$(BOX).h $(SHADOW)
 	@mkdir -p $(@D)
 	$(PYTHON) $< $(PAGE_OF_BOX) fw/web/aoip.txt $@ $(B)/web/web_page.bin $(PAGE_BESIDE)
 

@@ -15,6 +15,8 @@ pub enum Source { Off, Mac, Tone }
 pub enum Order {
     /// Whether we are on the network at all.
     On(bool),
+    /// Whether we stay there while the app is not open.
+    Background(bool),
     Name(String),
     /// ns
     Latency(u32),
@@ -59,6 +61,7 @@ pub fn parse(v: &Value) -> Result<Order, String> {
     let text = |v: &Value| v.as_str().map(String::from).ok_or_else(wrong);
     Ok(match key.as_str() {
         "on" => Order::On(value.as_bool().ok_or_else(wrong)?),
+        "background" => Order::Background(value.as_bool().ok_or_else(wrong)?),
         "transmit" => Order::Transmit(value.as_bool().ok_or_else(wrong)?),
         "receive" => Order::Receive(value.as_bool().ok_or_else(wrong)?),
         "name" => Order::Name(text(value)?),
@@ -100,6 +103,7 @@ mod tests {
     fn reads_every_order_of_the_contract() {
         for (t, o) in [
             (r#"{"on":false}"#, Order::On(false)),
+            (r#"{"background":true}"#, Order::Background(true)),
             (r#"{"name":"STAGE-1"}"#, Order::Name("STAGE-1".into())),
             (r#"{"transmit":false}"#, Order::Transmit(false)),
             (r#"{"receive":true}"#, Order::Receive(true)),

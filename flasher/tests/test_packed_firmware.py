@@ -133,11 +133,12 @@ def test_a_known_fault_stands_beside_the_button(services, open_window, monkeypat
     assert gui.seen() == "Older. Rare loud click, fixed in 1.4.0  Unplug all XLRs, keep USB", "one does not hide the other"
 
 
-def test_no_firmware_of_the_repository_has_a_known_fault():
-    """A version with a fault that a newer one does not have is taken out: only the newest and the newest proven one of each firmware stay."""
+def test_only_one_firmware_of_the_repository_has_a_known_fault():
+    """A version with a fault that a newer one does not have is taken out: only the newest and the newest proven one of each firmware stay. SoundGrid 1.4.0 of the SD16 is
+    that proven one, and says its fault beside the button."""
     from atsb.packages.registry import Registry
     from atsb.platform.paths import SOURCE
-    assert not [p.id for p in Registry(SOURCE).firmware if "fault" in p.data]
+    assert [p.id for p in Registry(SOURCE).firmware if "fault" in p.data] == ["behringer-sd16-soundgrid-1.4.0"]
 
 
 @pytest.mark.parametrize("fault", [{}, {"text": "x"}, {"text": "", "fixed_in": "1"}, {"text": "x" * 25, "fixed_in": "1"}, {"text": "x", "fixed_in": "soon"},

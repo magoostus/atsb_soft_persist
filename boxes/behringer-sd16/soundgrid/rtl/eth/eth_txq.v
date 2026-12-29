@@ -13,12 +13,17 @@
 //
 // RMII side (clk = 100 MHz, `en` one cycle out of two, strictly: the cycle between is used to prepare the next one): the outputs change when `en` is 1, that is on the falling
 // edge of the RMII clock supplied to the PHY.
+//
+// FEW_BLOCK_RAMS defined: the frame lies in the RAM of the processor (soc.v), which gives word `raddr` on `rdata` one `clk` cycle later and keeps it as it is while `busy` is 1.
 module eth_txq(
     input cclk, input we, input [8:0] waddr, input [31:0] wdata,
     input send, input [10:0] len, input [9:0] stamp, output busy,
     input [31:0] mt, input mtt,
     input clk, input en,
     input hold, output idle,             // the audio goes first; idle = neither a frame nor a gap in progress
+`ifdef FEW_BLOCK_RAMS
+    output [8:0] raddr, input [31:0] rdata,
+`endif
     output reg txen = 0, output reg [1:0] txd = 0, output reg [15:0] n_sent = 0);
 
     function [31:0] crc2b(input [31:0] c, input [1:0] b);
@@ -31,9 +36,11 @@ module eth_txq(
         end
     endfunction
 
+`ifndef FEW_BLOCK_RAMS
     reg [31:0] mem [0:511];
     integer q;
     initial for (q = 0; q < 512; q = q + 1) mem[q] = 0;
+`endif
 
     // ---------------------------------------------------------------- processor side
     reg req = 0;                         // toggles at each request
@@ -43,7 +50,9 @@ module eth_txq(
     reg [1:0] ack_s = 0;
     assign busy = req != ack_s[1];
     always @(posedge cclk) begin
+`ifndef FEW_BLOCK_RAMS
         if (we) mem[waddr] <= wdata;
+`endif
         if (send && !busy) begin req <= ~req; lenr <= len; stampr <= stamp; end
         ack_s <= {ack_s[0], ack};
     end
@@ -59,8 +68,13 @@ module eth_txq(
     reg [10:0] lr = 0;                   // length given
     wire [13:0] kd = kn - 14'd32;
     wire [10:0] bidx = kd[12:2];
+`ifdef FEW_BLOCK_RAMS
+    wire [31:0] word = rdata;
+    assign raddr = bidx[10:2];           // no frame of ours has more than 1,536 bytes (fw/hal.h)
+`else
     reg [31:0] word = 0;
     always @(posedge clk) word <= mem[bidx[10:2]];
+`endif
     // master counter in this domain, then as taken when the frame leaves
     reg [2:0] mts = 0; reg [31:0] tnow = 0, tsl = 0; reg [9:0] sr = 0; reg hit = 0;
     always @(posedge clk) begin

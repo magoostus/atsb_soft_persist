@@ -1,7 +1,7 @@
 # Validation of ATSB Flasher
 
 ATSB Flasher is OpenStagebox Manager 0.9.0 under a new name, without its LV1 driver part.
-Under its new name it has written a real SD16 from the command line, see below; and on 2026-12-27 **its window wrote one too**: with 0.13.0 AoIP 0.3.2, 291 blocks, and with 0.12.0 the original firmware 3.1 over AoIP 0.3.1, 250 blocks, none of them repeated. Both started. The
+Under its new name it has written a real SD16 from the command line, see below; and on 2026-12-27 **its window wrote one too**: with 0.13.0 AoIP 0.3.2, 291 blocks, and with 0.12.0 the original firmware 3.1 over AoIP 0.3.1, 250 blocks, none of them repeated. Both started. On 2026-12-28 **the window wrote a real DL32**, with 0.14.0 before its release. The
 other hardware results were made with the Manager or with the development tool of OpenStagebox; the USB protocol and the write operations are the same code.
 
 | Mark | Meaning |
@@ -11,9 +11,11 @@ other hardware results were made with the Manager or with the development tool o
 | **Simulated** | test against a simulated stagebox, network or host |
 | **Pending** | not done |
 
-## ATSB Flasher 0.13.1
+## ATSB Flasher 0.13.1 and 0.14.0
 
-The two lines about the packaged macOS program and its signature are about the release 0.11.0. 0.12.0 and 0.12.1 have no signature of an Apple developer.
+The lines marked **Simulated** are automated tests, but for what is said to be done by hand, and run again for every version, 0.14.0 too. Where a line names a release, it was seen with that one.
+
+The two lines about the packaged macOS program and its signature are about the release 0.11.0. From 0.12.0 on there is no signature of an Apple developer.
 
 | Item | Status | Detail |
 |---|---|---|
@@ -37,7 +39,7 @@ The two lines about the packaged macOS program and its signature are about the r
 | First start of the program without an Apple signature on another Mac | **Pending** | |
 | Packaged program, Windows | **Pending** | |
 | Windows | **Pending** | not run there under this name |
-| Write and restore on a real box | **Pending** | |
+| Write and restore on a real box with the window | **Hardware** | one SD16, 2026-12-27, with 0.13.0 and 0.12.0: the top of this page |
 | Windows signature | **Pending** | |
 
 ## The S32, new in 0.13.0
@@ -46,7 +48,7 @@ The two lines about the packaged macOS program and its signature are about the r
 
 | Item | Status | Detail |
 |---|---|---|
-| Recognition by the USB identifiers with any text, the Xilinx type refused, a DL32 not looked for | **Simulated** | what a real unit says is not known |
+| Recognition by the USB identifiers with any text | **Simulated** | what a real unit says is not known |
 | Blocks of a single and of the combined firmware, of a long bitstream, and of the original; no restart command | **Simulated** | placeholder images; the exact list of the blocks |
 | Image files of the builds of 2026-12-26, SoundGrid, AoIP, AoIP without port B, combined | **Software** | made with `pack_s32.py`, with build records written by hand, because these builds are older than `BUILD`. The check sums that the real loader names are those that the script works out. All but the third were also written to the simulated S32, once, by hand, in an earlier form of the script |
 | `make images` and `make pack` with their records | **Software** | with false tools in place of synthesis, compiler and packer; with the real ones **Pending** |
@@ -86,7 +88,11 @@ above are about the SD8.
 | ATSB for SoundGrid 1.4.0, written with the command line of ATSB Flasher | **Hardware** | 2026-12-25, one SD16, macOS, build of ed2df38: 272 blocks confirmed, restarted by itself |
 | Restore with the Manager itself | **Simulated** | with a placeholder image and a test manifest |
 | SD8 image refused on an SD16, SD16 image refused on an SD8 | **Simulated** | in the checks, before the first block and in the backend |
-| Revision B refused | **Simulated** | no unit seen |
+| Revision B, the old S32, S16, DL8, DL16 and DL32: original, ours, original | **Simulated** | block for block as the official updaters send the original, with their real files; every file refused on every other box. No real unit but the old DL32 has been written |
+| Old DL32: the original 3.1, FPGA and controller | **Hardware** | 2026-12-28, one unit, macOS, with a test copy of 0.13.0: 256 blocks confirmed. It started, and a Midas console found it, by its owner |
+| Old DL32: ATSB for SoundGrid 1.6.0, 1.6.1 and 1.6.2 | **Hardware** | the same unit and day, before the release of 0.14.0: 273, 271 and 272 blocks, 0 retries. 1.6.0 stayed dark: a fault of the image, which is not in the program any more. 1.6.1 and 1.6.2 ran. Neither is in the program: 1.7.0 took their place and has not been on a box |
+| Old DL32: the original 3.1 over SoundGrid 1.6.2 | **Hardware** | the same unit and day, the window of 0.14.0: 256 blocks, 0 retries. It works and the console sees it, by its owner |
+| SD8 revision B recognised on macOS | **Hardware** | one unit in update mode, by its owner with 0.13.1, 2026-12-27: `1397:00f5`, `SD8  03.00`, revision B, refused as that version should. Nothing written |
 | Live side: one, two and eight boxes, lost and found, a new address, wrong, slow and huge answers, a foreign web server | **Simulated** | simulated boxes; servers on the same computer |
 | Live side on a real box, AoIP 0.2.0 | **Hardware** | 2026-12-25, one SD16, from the sources, one minute: 122 readings of the state and 60 of the details, none failed, half of them within 15 ms. Levels were not compared: nothing was playing on its sockets |
 | Live side on a real box, SoundGrid; several real boxes; the search for boxes on a real network; Windows | **Pending** | the two requests themselves were tried on SoundGrid 1.4.0 next to LV1: 80 readings, none failed |

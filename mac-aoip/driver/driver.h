@@ -59,6 +59,8 @@ typedef struct atsb_driver {
 extern atsb_driver atsb;
 
 /* io.c */
+/** True if the service behind a memory wrote its beat lately, as seen at host time `now`. */
+bool atsb_is_beating(atsb_shared *s, uint64_t now);
 /** The shared memory if the service behind it is alive at host time `now`, else NULL. */
 atsb_shared *atsb_live(uint64_t now);
 /** Forget the last line: the next time line begins on the memory's line or a clock of our own. */

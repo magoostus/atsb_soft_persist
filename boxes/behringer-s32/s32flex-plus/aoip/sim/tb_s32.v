@@ -34,6 +34,7 @@ module tb_s32;
     reg spi_ncs = 1, spi_clk = 0, spi_mosi = 0;
     wire spi_miso;
     wire ad_mclk, ad_bclk, ad_fsync, da_mclk, da_bclk, da_fsync, da_data0, da_data1;
+    wire da2_mclk, da2_bclk, da2_lrck; wire [7:0] da2_sd; wire [3:0] held_high;       // the other kind of S32
     wire ad_nreset, da_nreset, phy_rst, phy_mdc, phy_mdio;
     wire aes_a_p, aes_a_n, aes_b_p, aes_b_n;
     wire rmii_a_clk, rmii_a_txen, rmii_a_txd0, rmii_a_txd1;
@@ -68,6 +69,7 @@ module tb_s32;
         .AD_nRESET(ad_nreset),
         .DA_MCLK(da_mclk), .DA_BCLK(da_bclk), .DA_FSYNC(da_fsync),
         .DA_DATA0(da_data0), .DA_DATA1(da_data1), .DA_nRESET(da_nreset),
+        .DA2_MCLK(da2_mclk), .DA2_BCLK(da2_bclk), .DA2_LRCK(da2_lrck), .DA2_SD(da2_sd), .HELD_HIGH(held_high),
         .P16_A_TXP(p16a_p), .P16_A_TXM(p16a_n), .P16_B_TXP(p16b_p), .P16_B_TXM(p16b_n),
         .AES3_A_TXP(aes_a_p), .AES3_A_TXM(aes_a_n), .AES3_B_TXP(aes_b_p), .AES3_B_TXM(aes_b_n),
         .ADAT1_TX(adat1), .ADAT2_TX(adat2),
@@ -114,6 +116,11 @@ module tb_s32;
             @(posedge ad_fsync); a = $realtime; @(negedge ad_fsync); c = $realtime; @(posedge ad_fsync); b = $realtime;
             tfper = b - a; tfhigh = c - a;
             @(posedge ad_mclk); a = $realtime; @(posedge ad_mclk); b = $realtime; tmper = b - a;
+            // The stereo lines: MCLK as the other one, 64 BCLK in a frame, LRCK with equal halves.
+            @(posedge da2_mclk); a = $realtime; @(posedge da2_mclk); b = $realtime; expect(b - a > 0.97 * tmper && b - a < 1.03 * tmper, "stereo MCLK period");
+            @(posedge da2_bclk); a = $realtime; @(posedge da2_bclk); b = $realtime; expect(b - a > 3.9 * tbper && b - a < 4.1 * tbper, "stereo BCLK period");
+            @(posedge da2_lrck); a = $realtime; @(negedge da2_lrck); c = $realtime; @(posedge da2_lrck); b = $realtime;
+            expect(b - a > 0.99 * tfper && b - a < 1.01 * tfper && c - a > 0.49 * tfper && c - a < 0.51 * tfper, "stereo LRCK period");
         end
     endtask
 
@@ -124,6 +131,7 @@ module tb_s32;
             if (check_phy) expect(phy_rst === 1'b0, "PHY reset not low");
             expect(da_data0 === 1'b0, "DA_DATA0 not zero");
             expect(da_data1 === 1'b0, "DA_DATA1 not zero");
+            expect(da2_sd === 8'd0, "stereo lines not zero");
             expect(aes_a_p === 1'b0 && aes_a_n === 1'b0 && aes_b_p === 1'b0 && aes_b_n === 1'b0, "AES3 not zero");
             expect(p16a_p === 1'b0 && p16b_p === 1'b0 && adat1 === 1'b0 && adat2 === 1'b0, "P16/ADAT not zero");
             expect(rmii_a_txen === 1'b0 && rmii_b_txen === 1'b0, "RMII TX enable not low");
@@ -205,7 +213,7 @@ module tb_s32;
         expect(tmper > 79.0 && tmper < 84.0, "48k MCLK period");
         // Silent outputs while converters released but R_MCU_RUN is 0.
         expect(aes_a_p === 1'b0 && aes_a_n === 1'b0 && aes_b_p === 1'b0 && aes_b_n === 1'b0, "AES3 active before R_MCU_RUN");
-        expect(da_data0 === 1'b0 && da_data1 === 1'b0, "DAC data not zero with no audio");
+        expect(da_data0 === 1'b0 && da_data1 === 1'b0 && da2_sd === 8'd0, "DAC data not zero with no audio");
         // Converter frames are running.
         repeat (400) @(posedge clk16);
         spi_read(15'd21);
@@ -375,12 +383,12 @@ module tb_s32;
     end
 
     // Continuous check: when converters are held in reset, DAC data and AES
-    // outputs must stay low. When PHY is in reset, TX and MDC must stay low.
+    // outputs must stay low, and four pins high at any time. When PHY is in reset, TX and MDC must stay low.
     reg [7:0] guard = 0;
     always @(posedge clk100) begin
         if ($time > 2000) begin
             if (!dut.converters_released) begin
-                if (da_data0 !== 1'b0 || da_data1 !== 1'b0 ||
+                if (da_data0 !== 1'b0 || da_data1 !== 1'b0 || da2_sd !== 8'd0 ||
                     aes_a_p !== 1'b0 || aes_a_n !== 1'b0 || aes_b_p !== 1'b0 || aes_b_n !== 1'b0)
                     guard <= guard | 8'h01;
             end
@@ -391,6 +399,7 @@ module tb_s32;
             end
             if (`PORT_B == 0 && (rmii_b_txen !== 1'b0 || rmii_b_txd0 !== 1'b0 || rmii_b_txd1 !== 1'b0))
                 guard <= guard | 8'h04;
+            if (held_high !== 4'hf) guard <= guard | 8'h08;
         end
     end
     always @(posedge clk16) begin

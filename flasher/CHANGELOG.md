@@ -1,5 +1,47 @@
 # Changelog of ATSB Flasher
 
+## 0.14.0, 2026-12-29
+
+- **SAFETY, SoundGrid: an output can jump to full level at the moment of a patch in LV1, with every ATSB for SoundGrid before 1.7.0.** It was seen on a real Midas DL32 with 1.6.1. The likely cause was found and is closed in **ATSB for SoundGrid 1.7.0**: shown in the simulation, not on a box.
+  So with 1.7.0 too: no loudspeakers and no earphones when you patch for the first time, and watch a meter. SoundGrid 1.4.0 of the SD16 stays inside because it has run on a real one, now with this warning beside its button. SoundGrid 1.5.0 is out.
+- **ATSB for AoIP 0.3.4**: ends faults that begin after 24.86 days without a break, and hears port B while port A is flooded: [changelog](../boxes/behringer-sd16/aoip/CHANGELOG.md). AoIP 0.3.2 of the SD16, which has run on a real one, stays beside it; that of the SD8 is out.
+- **New boxes, level Test, simulated only:** Behringer SD8 and SD16 revision B, S32 revision A, S16, and Midas DL8, DL16 and DL32, the DL16 and DL32 in both revisions. They get ATSB for SoundGrid 1.7.0 and ATSB for AoIP 0.3.4, up to 48 kHz, and their original firmware
+  from the official update 3.1. The original goes to the box in the blocks that its official updater sends, ours in the same form: [how that is known](../docs/original-updates.md). None of them starts by itself after a write. **Which images are inside: [table](../boxes/README.md).** One that was not ready comes later as an update.
+- **One real one of these was written, an older Midas DL32 (Xilinx):** an earlier version, SoundGrid 1.6.2, ran on it with LV1 at 48 kHz, inputs, outputs, gain and 48 V in order. **The original firmware came back after it**, written by its owner with ATSB Flasher. So a DL32 of that type no longer gets the warning
+  that nobody has gone back, but for files larger than that one. What is inside now has not been on it.
+- **Behringer S32 with the Lattice FPGA: SoundGrid 0.2.2 and AoIP 0.3.4, made for both kinds of this box.** With the versions of 0.13.0 and 0.13.1 one kind stays dark, or silent at the outputs. Simulated only, not on an S32 of either kind yet. The findings and changes come from Eq-Libre
+  ([issue 3](https://github.com/riegergogi2001/atsb/issues/3)), with thanks: [what is known](../boxes/behringer-s32/README.md#two-kinds-of-the-new-revision).
+- **The S32 version with SoundGrid and AoIP in one box is gone.** It was in 0.13.0 and 0.13.1. A part of it lies behind 116 KB of a flash whose size on the second kind is not known, and nothing tells the kinds apart before the write. **Do not write it with an older version either**: [why](../boxes/behringer-s32/README.md#why-the-combined-version-is-gone).
+- **An image larger than the original firmware of its box says so before the write**: not tested, and you may not be able to go back. Command line: `--accept-larger`. The size that may be written is in `box.json`, `untested_pages`.
+- **SoundGrid for all boxes: the outputs wait as long as LV1 asks for**, so that boxes play together.
+- **ATSB VSC 0.3.0** for the Mac: quitting it now takes it off the network, and it no longer comes back by itself after a restart, unless you choose **Stay On without This App**. Its service `atsb-aoip` still waits in the background, off the network ([issue 5](https://github.com/riegergogi2001/atsb/issues/5)). [What on and off do](../mac-aoip/README.md#on-off-and-gone).
+- **ATSB VSC, faults solved** (tested in software only): where it may lead the clock it no longer comes onto a network with a time of its own, which could interrupt every device there; if nobody else leads, its time goes on after Off and On without a step. With more than 16 multicast flows no two share an address any more.
+  A Mac that is very busy is no longer taken for one that has slept, which cost 5 s of sound. Senders are searched for as soon as it is on the network, and not asked any more for a copy over a network B that was given up. A sample rate chosen while the channels change is kept.
+  Other programs can no longer take all connections of its service, so that Off always gets through.
+- A Lattice image that names another box in its head is refused, whatever its package says. Images for the Xilinx boxes carry no name.
+- **SD8 and SD16 revision B and DL8: gain and 48 V are meant to be locked off, which was never measured.** Measure before you connect anything.
+- The disclaimer has a paragraph on power over the network cable: **no PoE on the network sockets**, above all no passive PoE.
+- After a write that broke off, an SD8 or SD16 says too why it must not be used before it is written again.
+- Two types of a box can each have a file of the same firmware version. Before, one of them hid the other.
+- After a write, an SD8 or SD16 gets start-up steps that hold for every firmware. Until now those of OpenStagebox were shown after ours too.
+- **What to check at the start of the box stands on the page after every write**, such as whether 48 V is off. Before, it was only behind the (i).
+- **What a firmware wants to be read first stands in its (i) and on the page of checks**, for example a level spike that was heard with it. Before, neither showed it.
+- An original firmware is refused as a package of your own also with a few bytes in front of it or behind it, or with a manifest written by hand: it could go to another box with the same FPGA. Four images of ours for the older S32 and DL32 that were withdrawn are refused with the reason.
+- An update list no longer offers a version that is older than the one inside.
+- **A write that has begun is ended only by the stagebox itself.** Before, the command line stopped in the middle of it when the reader of its output ended, as with `| head`, and with Ctrl+C or a closed terminal: the box then held half a
+  firmware. The exit code is that of the write, also when nobody reads the output any more. Simulated, and not possible for a console window that is closed on Windows.
+- **A full disk is said as what it is.** If a write cannot be noted before it begins, nothing is sent, and the page names the data folder. If its end cannot be noted, the result stays the true one. Before, both were "possibly incomplete".
+- A file of records or settings that cannot be read at this moment is no longer taken for a damaged one, which lost the history of the stageboxes. One that holds something else than records, or a record with a field that is no text, is kept aside instead of blocking every start.
+- **Keep data next to the application** copies everything or nothing. A copy that broke off was used from the next start on, without the rest of the data.
+- A version taken from the list of one model is no longer taken for the firmware of the same name of another model.
+- The move into Applications is not offered while another copy writes, because it would replace the program files of that copy, and no copy begins to write until the program that moves has ended. "Not now" opens the program also when it cannot be noted.
+- Checks that end with an unexpected fault say so. Before, the page of checks stayed empty.
+- Old logs: one that was written to within a day is kept, because its window may still be open, and one that Windows does not give up no longer stops the start.
+- A cut-off image for a Xilinx box is refused with a message. Before, the page said nothing.
+- **Help > Original firmware** has a button for each maker, Behringer and Midas.
+- **Help > Original firmware** names every box and type that this version writes. The SD8 and SD16 revision B still stood there as "not yet".
+- The owner of an SD8 revision B read its USB numbers and checked the official update: both are as this program has them. For that type there is a [test list](../boxes/behringer-sd8/docs/test-list-rev-b.md).
+
 ## 0.13.1, 2026-12-27
 
 - **A Proven firmware also warns when the way back is not known**: on a box where nobody has reported yet that the original firmware came back after an ATSB firmware, it is no longer written with one click. The page of checks says it first. This is the case on the SD8, not on

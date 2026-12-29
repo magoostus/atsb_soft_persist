@@ -55,6 +55,9 @@ class FlashBackend(Protocol):
     def validate(self, device: DetectedDevice, image: Image) -> None:
         """Raise ManagerError if the image must not be sent to this device. Touches nothing."""
 
+    def larger_than_proven(self, device: DetectedDevice, image: Image) -> bool:
+        """The image passes `validate`, but goes beyond the size that is known to be right for this type: the user has to agree to that."""
+
     def program(self, device: DetectedDevice, image: Image, progress: Progress) -> WriteReport:
         """Write the image. To return means that everything is written. Raise ManagerError for anything else: a block that is
         not acknowledged, a lost box, and VERIFY_FAILED if the memory is read again and differs. Its `modified` text is

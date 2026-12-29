@@ -43,6 +43,9 @@ Accepted limits of the comparison:
  - deliberate difference: a beacon that brings another rate changes the rate and nothing else, and the slave synchronises
    again from the next one on. So it is with any beacon or answer of the master stamped before our counter took a new rate,
    whoever asked for it. test_rate_change.py has the reason.
+ - deliberate difference: a set_config that is accepted drops a configuration that has been activated but has not begun, for a master as
+   for a slave, and the running one goes on until an activation of the new one. The reference began the dropped one on its date, with
+   nothing stored for it: the audio stopped both ways until the next one began. test_audioswitch.py plays it.
 The reference with these differences: sg_reference.py.
 """
 import os, random, struct, subprocess, sys, zlib

@@ -4,6 +4,7 @@
 from the network to the DAC, release of the preamps; the same over port B while port A has no link; and all of the audio through three changes of the
 sample rate and back, the digital outputs decoded from their wires. The program is sim/board.c.
 usage: test_top.py prepare|check|prepare_two|check_two|restart|prepare_rates|rates <folder>"""
+import os
 import struct
 import sys
 from pathlib import Path
@@ -11,13 +12,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'base/sd16/tests/sim'))
 import aes3  # noqa: E402
 from audio_model import RATE, Output, signed, tick_ns  # noqa: E402
-from box import CHAIN, INPUTS, OUTPUTS  # noqa: E402
+from box import ANALOGUE, CHAIN, CONTROLLER, COUNT, DIGITAL, INPUTS, OUTPUTS  # noqa: E402
 from frames import MAC_B, fcs_ok, play, udp  # noqa: E402
 
 OFFSET = 0x300000                                            # as in board.c
 ASKED = [60 + 7 * i + i // 3 for i in range(12)]             # samples in which the questions come, at other phases of the clocks each time
 
 
+MAIN = 0x9E00 if INPUTS == 32 and '-DFEW_BLOCK_RAMS' not in os.environ.get('BOARD_FWDEFS', '') else 0x8E00       # start_top.S
 FIRST_B = 25                                                 # at port B one question more, before the others: the program then sets that port up
 
 
@@ -100,7 +102,7 @@ def check(d, two=False):
         q = question(i)
         assert w[8] == struct.unpack('<I', q[len(q) // 4 * 4 - 4:len(q) // 4 * 4])[0] and w[9] == 1 << 31 | len(q), 'frame of the queue'
         assert w[11] >> 16 in (5000, 0) and w[12] & 1 and w[13] == 0x5a, [hex(x) for x in w]
-        assert 0x8E00 < w[14] < 0x9000, 'the program does not begin in the fifth memory'
+        assert MAIN < w[14] < MAIN + 0x200, 'the program does not begin in the fifth memory'
         assert w[15] == RATE + 3 * two, 'a register that is gone does not read 0'      # two: R_PORT says port B, with discovery
         if two:                                              # its own counters: frames for the processor, right ones, none damaged, audio kept and late
             good, crc, count, sender = struct.unpack('<4I', a[68:84])
@@ -126,8 +128,8 @@ def check(d, two=False):
         v = [int.from_bytes(p[k:k + 3], 'big') for k in range(51, len(p) - 4, 3)]
         for k in range(16):
             a, b, none, c = v[4 * k:4 * k + 4]
-            n = a & 0xfffff
-            assert (a >> 20, b >> 20, none, c >> 20) == (0, 5, 0, INPUTS - 1) and b & 0xfffff == n and c & 0xfffff == n, [hex(x) for x in v[:4]]
+            n = a & (1 << COUNT) - 1
+            assert (a >> COUNT, b >> COUNT, none, c >> COUNT) == (0, 5, 0, INPUTS - 1) and b - n == 5 << COUNT and c - n == INPUTS - 1 << COUNT, [hex(x) for x in v[:4]]
             assert before is None or (date + k, n) == (before[0] + 1, before[1] + 1), 'an input sample is lost or twice'
             before = date + k, n
     assert len(packets) >= 5
@@ -145,7 +147,9 @@ def check(d, two=False):
         assert len(got) > 60 and got == want[:len(got)], (out, got[:5], want[:5])
         delay.add(dac[k][0] - 48)
     assert len(delay) == 1, delay
-    assert all(l[1 + o] == 0 for l in dac for o in range(1, 7))
+    assert all(l[1 + o] == 0 for l in dac for o in range(ANALOGUE) if o not in (0, 7))
+    if CONTROLLER:
+        return controller(d, two, dac, f'received frames stamped {min(rx):.0f} to {max(rx):.0f} ns, sent ones {min(tx):.0f} to {max(tx):.0f} ns off; {len(packets)} audio packets sent')
     preamps = open(d + '/preamp.txt').read().split('\n')
     # Not released yet: a word has come, and nothing is on. After the release the OUT switch is nothing to them.
     assert preamps[:7] == ['0 0', '0 1', '1 1', '2 1', '3 1', '0 1', '0'], preamps
@@ -157,9 +161,36 @@ def check(d, two=False):
           f'after the corrections of hal.h; {len(packets)} audio packets sent; a sample is in the DAC {delay.pop()} samples after its date, 48 of them latency')
 
 
+def stereo(d, dac, spans=((0, 1 << 60),)):
+    """The lines to stereo converters play what the lines of 8 channels play, a whole frame earlier or later. `spans`: (begin, end) of each time in which the outputs play; between
+    them the frames are seated again, and one kind may have a frame more. Returns the samples compared."""
+    other, whole = [list(map(int, l.split())) for l in open(d + '/stereo.txt')], 0
+    for begin, end in spans:
+        a, b = [[l[i:-1] for l in lines if begin < l[-1] < end] for i, lines in ((1, dac), (0, other))]
+        a, b = [x[next(i for i, l in enumerate(x) if any(l)):] for x in (a, b)]
+        length = min(len(a), len(b)) - 4
+        assert length > 60 and a[:length] == b[:length], 'the two kinds of output board do not play the same'
+        whole += length
+    return whole
+
+
+def controller(d, two, dac, said):
+    """What the controller of a DL32 has seen (controller_dl32.v): its start, a message of zeros that it throws away, no 48 V, and bit 2 of its status only without any link."""
+    lines = open(d + '/preamp.txt').read().split('\n')
+    assert lines[:2] == ['boot', '0 1 00000000'], lines
+    assert not two or lines[2:4] == ['0F 0 1', 'restart 11 00 1001'], lines
+    assert all(l.split()[1] == '00000000' for l in open(d + '/preamps.txt'))
+    print(f'OK gateware at the pads of its board{", over port B while A has no link" * two}: {said}; version, PLL and converter resets as the controller wants them; both kinds of output board play '
+          f'the same {stereo(d, dac)} samples')
+
+
 def restart(d):
     """The processor alone started again while 48 V was on: neither the relays as they were nor a word that the controller sends for an
     old message may come out. Only the word after the new message, here without 48 V."""
+    if CONTROLLER:                                           # not released any more, the message of before is gone; that of the new start comes, once
+        assert open(d + '/preamp.txt').read().split('\n')[:4] == ['boot', '1 1', '0 0', '1 0 0 1 0'], open(d + '/preamp.txt').read()
+        print('OK restart of the processor: no message of before is left for the controller, and no 48 V')
+        return
     first, enabled, before, after, early = open(d + '/preamp.txt').read().split('\n')[:5]
     assert (first, enabled, early) == ('0 0', '0 1', '0'), 'the outputs were not on before the restart, or were without a release'
     assert before == '1 1 0 0 0', before
@@ -211,9 +242,9 @@ def rates(d):
     down = [c[0] - 195 * 10 ** 9 // c0[2] for c0, c in zip(changes, changes[1:])] + [1 << 60]       # the levels begin to go down
     assert [c[2] for c in changes] == [r for r, _ in STAGES] and all(c[3] == 0 for c in changes), changes
     # The DAC is told its speed while the audio is closed, and only when that changes.
-    speeds = [(e[0], e[4]) for a, e in zip(events, events[1:]) if a[4] != e[4]]
+    speeds = [] if CONTROLLER else [(e[0], e[4]) for a, e in zip(events, events[1:]) if a[4] != e[4]]
     speeds = [s for s in speeds if s[0] > changes[0][0]]
-    assert [s for _, s in speeds] == [s for _, s in STAGES], speeds
+    assert CONTROLLER or [s for _, s in speeds] == [s for _, s in STAGES], speeds
     assert all(c[0] < s[0] < o[0] for c, s, o in zip(changes, speeds, opened)), (changes, speeds, opened)
     for o in opened:                                         # the PLL glides to the new rate while everything is closed
         after = next((e for e in events if e[0] > o[0]), o)
@@ -236,8 +267,8 @@ def rates(d):
         v = [int.from_bytes(p[k:k + 3], 'big') for k in range(51, len(p) - 4, 3)]
         for k in range(16):
             a, b, none, c = v[4 * k:4 * k + 4]
-            n = a & 0xfffff
-            assert (a >> 20, b >> 20, none, c >> 20) == (0, 5, 0, INPUTS - 1) and b & 0xfffff == n and c & 0xfffff == n, (rate, [hex(x) for x in v[:4]])
+            n = a & (1 << COUNT) - 1
+            assert (a >> COUNT, b >> COUNT, none, c >> COUNT) == (0, 5, 0, INPUTS - 1) and b - n == 5 << COUNT and c - n == INPUTS - 1 << COUNT, (rate, [hex(x) for x in v[:4]])
             assert before is None or before[0] != i or (date + k, n) == (before[1] + 1, before[2] + 1), 'an input sample is lost or twice'
             before = i, date + k, n
         count[i] += 1
@@ -264,10 +295,10 @@ def rates(d):
 
     dac = [list(map(int, l.split())) for l in open(d + '/dac.txt')]
     fed = {out for _, outputs in FLOWS.values() for out in outputs}
-    assert all(not any(l[1 + out] for out in range(8) if out not in fed) for l in dac if l[-1] > changes[0][0]), 'an output that nobody feeds plays'
+    assert all(not any(l[1 + out] for out in range(ANALOGUE) if out not in fed) for l in dac if l[-1] > changes[0][0]), 'an output that nobody feeds plays'
     # The digital outputs, from the changes of the wires. In cycles of the PLL no pulse may be wrong, in a change of rate neither.
-    cycles, mirrored = aes3.wires(d + '/aes.txt', 5) if OUTPUTS > 8 else ([], True)
-    edges = aes3.wires(d + '/aes.txt')[0] if OUTPUTS > 8 else []
+    cycles, mirrored = aes3.wires(d + '/aes.txt', 5) if DIGITAL else ([], True)
+    edges = aes3.wires(d + '/aes.txt')[0] if DIGITAL else []
     pairs, said = [], []
     for c, t in zip(cycles, edges):
         frames, when = aes3.frames(c), dict(zip(c, t))
@@ -279,17 +310,17 @@ def rates(d):
     compared = 0
     for i, (rate, _) in enumerate(STAGES):
         # Silent from before the change until the audio opens
-        assert not any(any(l[1:9]) for l in dac if changes[i][0] - 50_000 < l[-1] < opened[i][0]), 'a DAC output is heard in the change to %d' % rate
+        assert not any(any(l[1:-1]) for l in dac if changes[i][0] - 50_000 < l[-1] < opened[i][0]), 'a DAC output is heard in the change to %d' % rate
         assert not any(a.pcm or b.pcm for p in pairs for t, a, b in p if changes[i][0] - 50_000 < t < opened[i][0]), 'a digital output is heard in the change to %d' % rate
         compare('DAC', i, 0, [(l[-1], l[1]) for l in dac if opened[i][0] < l[-1] < ends[i]])
         for out in range(FOUR, FOUR + 4):
-            line = [(f[0], signed(f[1 + out % 2].pcm)) for f in pairs[(out - 8) // 2]] if OUTPUTS > 8 else [(l[-1], l[1 + out]) for l in dac]
-            compared += compare('AES3' if OUTPUTS > 8 else 'DAC', i, out, [x for x in line if opened[i][0] < x[0] < ends[i]])
+            line = [(f[0], signed(f[1 + out % 2].pcm)) for f in pairs[(out - 8) // 2]] if DIGITAL else [(l[-1], l[1 + out]) for l in dac]
+            compared += compare('AES3' if DIGITAL else 'DAC', i, out, [x for x in line if opened[i][0] < x[0] < ends[i]])
         for p in said:
             rates_said = {r for a, b, r in p if a > opened[i][0] and b < ends[i]}
             assert rates_said == {rate}, (rate, rates_said)
-    print(f'OK rates: 96, 44.1, 88.2 and 48 kHz at the pins, {sum(count)} audio packets sent, {across} across a second; the DAC gets its speed while everything is '
-          f'silent; {compared} samples ' + ('of the digital outputs right on the wires, their channel status says the rate' if OUTPUTS > 8 else 'of outputs 2 to 5 right'))
+    print(f'OK rates: 96, 44.1, 88.2 and 48 kHz at the pins, {sum(count)} audio packets sent, {across} across a second; ' + ('' if CONTROLLER else 'the DAC gets its speed while everything is silent; ') +
+          f'{compared} samples ' + ('of the digital outputs right on the wires, their channel status says the rate' if DIGITAL else f'of outputs {FOUR + 1} to {FOUR + 4} right' + (f', {stereo(d, dac, [(o[0], e) for o, e in zip(opened, ends)])} the same on the stereo lines' if CONTROLLER else '')))
 
 
 if __name__ == '__main__':

@@ -2,6 +2,34 @@
 
 Copyright (c) 2026 S32 AoIP port contributors.
 
+## 0.3.4
+
+Not on an S32 yet. The program is that of the [SD16 0.3.4](../../../behringer-sd16/aoip/CHANGELOG.md).
+
+- Faults that begin after 24.86 days without a break: no address, no outputs, no heartbeat, blinking LEDs. Here also the LED of port B, which showed that A receives something when nothing came.
+- Port B is heard while port A is flooded.
+- A mute takes whole frames on the two lines of 8 output channels (`rtl/adda_s32.v`, `make sim-mute`): a word cut behind its sign bit was one sample at full scale.
+
+## 0.3.3
+
+Not on an S32 yet. **For both kinds of S32 with the Lattice FPGA**, with the same images. Most of it goes back to Eq-Libre, who has a unit of the second kind and published findings and
+changes for it ([issue 3](https://github.com/riegergogi2001/atsb/issues/3)). What is said to have run there ran with Eq-Libre's own build, not with this one.
+
+- The program stays within 20 KB of RAM. It was linked for 48 KB, which the second kind does not have. The build works out how deep the stack can get, some 750 bytes, of 4,096 kept for it.
+- The 16 outputs leave on eight stereo lines too, beside the two lines of 8 channels, with the same samples and behind the same mutes. Four pins are held high, as in the original image.
+- AES/EBU 1 is a copy of outputs 13 and 14, AES/EBU 2 of 15 and 16, at all four rates. They were off before.
+- Input 1 is no longer nearly silent after some starts: nothing is written before the registers of the gateware answer, and the gateware no longer stays one register behind when something is.
+- A clock leader that never answers a request for the delay is followed after 20 s without: our time is then behind by the way through the network, some 20 us.
+- Two networks: the sender hears signs of life on both all the time, and no second request while B brings the audio. A WING began its flow anew at such a request.
+- "Rename device" can be used in Dante Controller.
+- The LED of port B is red when its cable is out after B has been in use.
+- A crash empties the FPGA too, some 2 ms after soft mute and relay, so no line of either kind is driven any more until the next start. The pins float then; what the outputs do has not been
+  measured on a unit of either kind.
+- The program alone has to end below 64 KB of flash: how much the second kind has is not known. `g` on the console says it now (`memory=`).
+- The converters are set up with longer pauses.
+
+Not taken over from the same source: the choice between "Switched" and "Redundant", and subscriptions, names and latency kept over power-off. [Why](README.md#left-out).
+
 ## 0.3.2
 
 Not on an S32 yet. The fix of the SD16 0.3.2: a sender that refuses to change a running flow plays on after another patch.

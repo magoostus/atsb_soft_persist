@@ -49,13 +49,29 @@ void s32_clocks_start(const rate_t *r, const uint8_t mac[6])
     release(r);
 }
 
-/* The first writes after the FPGA has started were lost on the box, each value in the register before (docs/bring-up.md, section 3.2). So all of it is written again from the main loop
- * until it is read back right. */
-void s32_clocks_verify(const rate_t *r, const uint8_t mac[6], uint32_t ms)
+/* DONE rises before the PLL of the gateware has locked, and until then its registers are in reset: what is written meanwhile is lost, and once a value went into the register of the one before
+ * (docs/bring-up.md, section 3.2; the gateware does not do that any more, s32_regs.v). A level lost so made input 1 nearly silent until its gain was changed. So nothing is written until the
+ * rate reads as it is after the reset and a register that means nothing to anybody has kept what it was given, some times in a row. Found by Eq-Libre (public issue 3 of ATSB). */
+int s32_clocks_ready(void)
+{
+    uint32_t start = s32_millis();
+    for (unsigned good = 0; good < 8; ) {
+        uint32_t mark = good & 1 ? 0x5 : 0xa;
+        int right = s32_reg_read(R_RATE) == 48000;
+        if (right && good >= 4) { s32_reg_write(R_LED, mark); right = s32_reg_read(R_LED) == mark; }
+        good = right ? good + 1 : 0;
+        if (!right) s32_wait_ms(1);
+        if (s32_millis() - start > 1000) return 0;
+    }
+    return 1;
+}
+
+/* What was written at the start is read back from the main loop, and written again until it is right. */
+int s32_clocks_verify(const rate_t *r, const uint8_t mac[6], uint32_t ms)
 {
     static uint8_t right, fails;
     static uint32_t next;
-    if (right || (int32_t)(ms - next) < 0) return;
+    if (right || (int32_t)(ms - next) < 0) return 0;
     next = ms + 100;
     write_identity(mac);
     if (identity_right(mac)) {
@@ -64,6 +80,7 @@ void s32_clocks_verify(const rate_t *r, const uint8_t mac[6], uint32_t ms)
         if (right) con_puts("aoip regs ok\n");
     }
     if (!right && ++fails >= 10) { fails = 0; con_puts("aoip regs fail\n"); }
+    return right;
 }
 
 static enum { SETTLED, IN_RESET, RELEASED } conv;

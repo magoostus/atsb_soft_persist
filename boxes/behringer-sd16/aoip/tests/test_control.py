@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import version
-from box import INPUTS, NAME as MODEL, OUTPUTS
+from box import INPUTS, NAME as MODEL, OUTPUTS, RENAME
 
 CAPTURES = Path(__file__).parent / "captures"
 NAME = MODEL + "-a00bff"
@@ -190,7 +190,7 @@ def word(d, at):
 def test_requests(unit):
     everything = bytes((0, 1, 0, 1, 0, 0))
     result, a = unit.ask(0x1000)
-    assert a[10:12] == b"\0\x30", "what can be done with us: names of the inputs, multicast flows"
+    assert a[10:12] == (b"\0\x31" if RENAME else b"\0\x30"), "what can be done with us: name of the unit where it is said, names of the inputs, multicast flows"
     assert result == 1 and [word(a, k) for k in (12, 14, 18, 20, 22, 24, 30)] == [INPUTS, OUTPUTS, 8, 8, 8, 8, 1]
     assert unit.ask(0x1002) == (1, struct.pack(">5H", 0x2809, 11 + len(NAME), 0x1234, 0x1002, 1) + NAME.encode() + b"\0")
     result, a = unit.ask(0x1003)

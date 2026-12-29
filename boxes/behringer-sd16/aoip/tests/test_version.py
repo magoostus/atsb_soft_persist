@@ -106,7 +106,7 @@ def test_program(build, stamp):
     program = (FW / 'fw.bin').read_bytes()
     for part in (build, V['LABEL'], V['MAKER'], V['MODEL']):
         assert part.encode() in program, part
-    assert {'SD16': b'SD8-', 'SD8': b'SD16-'}[V['MODEL']] not in program, 'the name of another box'
+    assert not any(name + b'-' in program for name in (b'SD16', b'SD8', b'S32', b'S16', b'DL32', b'DL16', b'DL8') if name != V['MODEL'].encode()), 'the name of another box'
 
 
 def test_stamp():
@@ -140,7 +140,7 @@ def test_stamp():
         (root / 'boxes/behringer-sd16/aoip' / 'a.c').write_text('2\n')
         assert stamp() == ('2001-02-03', name + '+'), 'a changed file does not show'
         git('checkout', '-q', '--', 'boxes/behringer-sd16/aoip/a.c')
-        for path in 'boxes/behringer-sd16/aoip/new.c', 'boxes/behringer-sd8/aoip/web.txt':
+        for path in 'boxes/behringer-sd16/aoip/new.c', 'boxes/behringer-sd8/aoip/web.txt', 'boxes/shared/lineup/sd16.h':
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text('3\n')
             assert stamp() == ('2001-02-03', name + '+'), 'a new file does not show'

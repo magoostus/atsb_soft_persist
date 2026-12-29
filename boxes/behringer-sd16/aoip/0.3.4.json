@@ -1,0 +1,53 @@
+{
+  "kind": "firmware",
+  "id": "behringer-sd16-aoip-0.3.4",
+  "name": "ATSB for AoIP",
+  "short": "AoIP",
+  "purpose": "Dante compatible",
+  "version": "0.3.4",
+  "note": "Simulated only. 0.3.2, an earlier version, runs on a real SD16",
+  "facts": {
+    "Sample rate": "up to 96 kHz, simulated",
+    "Redundancy": "yes, ports A and B",
+    "Live use": "no"
+  },
+  "level": "simulated",
+  "device": "behringer-sd16",
+  "revisions": [
+    "A"
+  ],
+  "controller_versions": [
+    "03.00"
+  ],
+  "format": "xilinx-bit",
+  "backend": "sdx-usb-hid",
+  "path": "behringer-sd16-aoip-0.3.4.bit",
+  "size": 592927,
+  "sha256": "daade0f74037bcadfd8e983d7e16afbb730350a1eb82c86e16dd2d755e6b4c01",
+  "payload_sha256": "e174f4ffbd297158af921927962e3bdb5169a389920cd154b5ef569298e02c25",
+  "minimum_manager_version": "0.10.0",
+  "build": {
+    "name": "top",
+    "commit": "103cce4",
+    "date": "2026-12-29"
+  },
+  "authors": [
+    "Rieger Gergő",
+    "Norman Alié and the OpenStagebox contributors",
+    "Nick (Inferno-FPGA)"
+  ],
+  "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0",
+  "source": "boxes/shared and boxes/behringer-sd16/aoip of this repository, built for this box from the state 103cce4 before it was published here.",
+  "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence, the Apache 2.0 licence and the notice for Inferno-FPGA.",
+  "validation": "Never written to a real SD16. Built with every check of the build passed, 290 pages, 0.087 ns to spare. The start of the compiled circuit was compared with the sources for earlier builds, not for this file. Simulated: what 0.3.4 changes, each fault by a test that fails with 0.3.2. The whole box, with a network, a clock leader and a better one and both directions of the audio, was simulated with 0.3.2. 0.3.2 plays on a real SD16.",
+  "limitations": [
+    "Nobody has heard this version on a real box: keep loudspeakers and earphones off at the first start and the first patch, and watch a meter.",
+    "Not on a real SD16 yet. 0.3.2 is the version that has run on one.",
+    "Inputs with sound, gain and 48 V were not tried on a real unit with any version.",
+    "Redundancy was tried with 0.3.1 and our own software only, not with a genuine redundant device.",
+    "It may not lock to a clock leader whose timing is unsteady, such as a computer behind a USB network adapter; the outputs then stay silent.",
+    "Going back to the original firmware was done on an SD16 after earlier versions, not yet from this one.",
+    "Without a password: whoever is on the network can switch on 48 V.",
+    "Not for live use."
+  ]
+}

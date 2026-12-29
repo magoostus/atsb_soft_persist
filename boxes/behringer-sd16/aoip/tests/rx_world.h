@@ -17,7 +17,7 @@ typedef struct {
     unsigned handle, slots, samples, from, port;         /* `from`: UDP port that it sends from, `port`: ours */
     unsigned id[8], filled;                              /* samples waiting for the next packet */
     unsigned nets; uint32_t to[2];                       /* networks asked for; our address on each, 0: nothing goes there */
-    uint32_t start, heard;
+    uint32_t start, heard, silent_to;                    /* `silent_to`: no audio before that time, see `anew` */
 } unit_flow_t;
 
 typedef struct {
@@ -43,6 +43,7 @@ typedef struct {
     uint32_t late;                                       /* the audio of a flow begins so many ms after its request, whichever */
     uint32_t late_on[2];                                 /* of a flow for two networks, the copy on that one comes so much later */
     int      life_on_a;                                  /* signs of life over B do not keep a flow, but the request does */
+    uint32_t anew, patience;                             /* a second request begins the flow anew, a hole of so many ms; a flow ends without a sign of life for so long, 0: 4 s */
     unsigned asked, started, stopped, changed, expired;  /* counters */
     unsigned asked_two, again;                           /* requests with two targets; those for a flow that was there */
 } unit_t;

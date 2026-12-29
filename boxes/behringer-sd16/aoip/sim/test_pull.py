@@ -26,13 +26,17 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'tests'))
 from cosim import STEP, Browser, Sim, nb  # noqa: E402
 import outputs_played as heard  # noqa: E402
-from controller import MS, PATCH, put, subscription, wait  # noqa: E402
+from box import COUNT, INPUTS, NAME, OUTPUTS, SWITCH  # noqa: E402
+from controller import MS, PATCH, put, set_rate, subscription, wait  # noqa: E402
 from peers import HOST_PORT, STAGE, STAGE_IP, STAGE_MAC, sample  # noqa: E402
 from peers_two import PLAIN, PLAIN_CHANNEL, STRANGER_MAC, SYNC, UNIT_B, TwoNetworks  # noqa: E402
-from system_checks import check_end, check_played, check_sent, mail, writes  # noqa: E402
+from system_checks import NUMBER, check_controller, check_end, check_played, check_sent, mail, writes  # noqa: E402
 
 PLAIN_OUT = 3                                                # the output that plays PLAIN-A
-OUT = dict(lead=12, follow=60, other=60)                     # ms that a cable is out: with another leader longer than three Syncs, less than SILENCE_MS
+# ms that a cable is out at least. The DHCP client looks at the link once a second of its own, in a turn that has no received frame to handle. In the unit no link is back within a second, because the two
+# ends negotiate first. Here that second is 2 ms, but a turn is as long as there: up to 12.3 ms, with the list of 32 inputs. Two of these, one for each network, and the short turns between them must fit.
+SEEN = 30
+OUT = dict(lead=SEEN, follow=100, other=100)                 # with another leader longer than three Syncs, less than SILENCE_MS
 
 
 def cable_out(sim, net, side, ms):
@@ -66,17 +70,22 @@ def run(kind, rate, folder):
     say('addresses %s and %s' % tuple('.'.join(map(str, x)) for x in (nb.IP_US, UNIT_B)))
     wait(sim, 'use port B', lambda: any(kind not in ('arp', 67) for at, kind in net.said_b), 100 * MS)
     if kind == 'lead':
-        wait(sim, 'lead the clock on both networks', lambda: len(net.clock) >= 2 and len(net.clock_b) >= 2, 200 * MS)
+        wait(sim, 'lead the clock on both networks', lambda: len(net.clock) >= 2 and len(net.clock_b) >= 2, 17 * SYNC)
         say('leads the clock on both networks')
     announced = lambda: [at for at, f in sim.sent + sim.sent_b if f[34:38] == b'\x14\xe9' * 2 and f[44] & 0x80]
-    wait(sim, 'announce its services on both networks', lambda: len(announced()) >= 36 and max(announced()) < sim.now - 15 * MS, 400 * MS)
+    wait(sim, 'announce its services on both networks', lambda: len(announced()) >= 2 * INPUTS + 4 and max(announced()) < sim.now - 15 * MS, 25 * INPUTS * MS)
     say('announced')
+    if rate != 48000 and not SWITCH:                         # the switch of the others has said so at the start; here a controller does, before any audio
+        set_rate(sim, net, rate)
+        changed = sim.now
+        wait(sim, 'announce its services again', lambda: len([at for at in announced() if at > changed]) >= 2 * INPUTS + 4 and max(announced()) < sim.now - 15 * MS, 25 * INPUTS * MS)
+        say('%d Hz by the order of a controller' % rate)
     code, s = put(web, b'PUT /48v/1/on?confirm=yes', 1033)
     assert code == 200 and s['p48'][0] == 1 and s['nets'] == [2, 2] and s['rate'] == rate, (code, s)
     net.all_want()
     order = subscription([(out, '%02d' % channel, STAGE) for out, channel in PATCH.items()] + [(PLAIN_OUT, '01', PLAIN)])
     sim.send(nb.udp(HOST_PORT, 4440, struct.pack('>5H', 0x2809, 10 + len(order), 0x77, 0x3010, 0) + order))
-    wait(sim, 'lock the clock and ask both senders for a flow', lambda: net.fed and net.plain_fed, 900 * MS)
+    wait(sim, 'lock the clock and ask both senders for a flow', lambda: net.fed and net.plain_fed, 75 * SYNC)
     say('asked STAGE-A for a flow on both networks, PLAIN-A for one on its own')
     wait(sim, 'send to everybody', lambda: all(len(x) > 20 for x in (net.audio, net.audio_b, *net.plain)), 60 * MS)
     calm = sim.now + 30 * MS                                 # the outputs have opened, input 1 is back after the switch of its 48 V
@@ -86,7 +95,7 @@ def run(kind, rate, folder):
     if kind == 'other':
         net.leaders[0].sides = (0,)
         net.lead_from(STRANGER_MAC, 90, 77 * 10 ** 9 + 123_456_789, (1,), ours=False)
-        sim.until(sim.now + 40 * MS)
+        sim.until(sim.now + 4 * SYNC)
         assert nets(1035) == [2, 3], 'the page does not say that B has another time'
         say('a better clock with another time leads B: seen, not followed')
 
@@ -96,7 +105,7 @@ def run(kind, rate, folder):
         outs.append((side, *cable_out(sim, net, side, OUT[kind])))
         say('%s out for %d ms and back' % ('AB'[side], OUT[kind]))
         if kind == 'lead' and not side:                      # it listens there for a while first, whether somebody else has taken over
-            wait(sim, 'lead on A again', lambda: net.clock[-1][0] > outs[-1][2], 200 * MS)
+            wait(sim, 'lead on A again', lambda: net.clock[-1][0] > outs[-1][2], 17 * SYNC)
             say('leads on A again')
         if kind == 'follow':
             asked = [s for at, s in net.asks if at > outs[-1][2] - 10 * MS]
@@ -124,7 +133,7 @@ def run(kind, rate, folder):
     apart = sim.now
     if kind != 'other':
         sim.cables(1, 0)
-        sim.until(sim.now + 6 * MS)
+        sim.until(sim.now + SEEN * MS)
         net.join_networks()
         sim.cables(1, 1)
         joined = sim.now
@@ -146,7 +155,7 @@ def date_of(p, rate):
 def apart(p, rate):
     """How far the date of a packet of ours and the converters' own count of its first sample are apart: always the same unless the time steps. Taken from the
     second channel: the first one may be muted."""
-    return date_of(p, rate) - int.from_bytes(p[12:15], 'big') & 0xfffff
+    return date_of(p, rate) - int.from_bytes(p[12:15], 'big') & NUMBER
 
 
 def check_plain(packets, rate, inputs, outs, end):
@@ -155,8 +164,8 @@ def check_plain(packets, rate, inputs, outs, end):
     for at, p in packets:
         date = date_of(p, rate)
         v = [int.from_bytes(p[k:k + 3], 'big') for k in range(9, len(p), 3)]
-        n = v[0] & 0xfffff
-        assert p[0] == 2 and v == [ch - 1 << 20 | n + k & 0xfffff for k in range(16) for ch in inputs], 'not the samples of inputs %s' % (inputs,)
+        n = v[0] & NUMBER
+        assert p[0] == 2 and v == [ch - 1 << COUNT | n + k & NUMBER for k in range(16) for ch in inputs], 'not the samples of inputs %s' % (inputs,)
         gone = before is not None and any(start <= at and before[0] <= back + STEP for start, back in outs)
         assert before is None or date == before[1] + 16 or gone, 'a packet to a receiver with one network is missing although its cable is in'
         assert not any(start + STEP < at < back for start, back in outs), 'a packet through a port without a cable'
@@ -167,7 +176,11 @@ def check_plain(packets, rate, inputs, outs, end):
 def check(folder, r):
     net, say, rate, outs, end = r['net'], r['say'], r['rate'], r['outs'], r['end']
     # ---- the switch of the audio: opened once, and from then on only the bit for B moves
-    controls = [v for t, v in writes(folder, 0)]
+    changed = max(t for t, _ in writes(folder, 28))          # the rate, at the start or by a controller
+    controls = [v for t, v in writes(folder, 0) if t > changed or SWITCH]                # with a switch no rate is written after the start, before anything opens
+    opened = min(t for t, v in writes(folder, 0) if v)
+    # The program always begins with 48 kHz; the switch on 9-16 then asks for 96.
+    assert not SWITCH or (len(writes(folder, 28)) == 1 + (rate != 48000) and changed < opened), 'the rate has changed'
     first = next(i for i, v in enumerate(controls) if v)
     assert not any(controls[:first]) and all(v & 3 == 3 for v in controls[first:]), controls
     # ---- our inputs
@@ -197,7 +210,7 @@ def check(folder, r):
         windows[at // (10 * MS)] = min(left, windows.get(at // (10 * MS), left))
     drift = max(windows.values()) - min(windows.values())
     if r['kind'] == 'lead':
-        said = [s - left for left, s in net.clock + net.clock_b]
+        said = [s - left for left, s in net.clock + net.clock_b if left > changed]
         assert max(said) - min(said) <= 150, 'a step in our Syncs'
         for side, start, back in outs[:2]:
             left = [t for t, s in (net.clock_b, net.clock)[side] if start - 2 * SYNC < t < back]
@@ -211,14 +224,14 @@ def check(folder, r):
     # ---- the outputs
     digital, _ = heard.digital(folder)
     played = heard.analogue(folder) + digital
-    waited, delay = check_played(net, played, dict(rate=rate, fed=net.fed, flow=net.flow, begin=0), end, rate // 1000, 'SD16-' + net.mac[3:].hex())
+    waited, delay = check_played(net, played, dict(rate=rate, fed=net.fed, flow=net.flow, begin=0), end, rate // 1000, NAME + '-' + net.mac[3:].hex())
     say('outputs %s: silent for %.1f ms, then every sample to the end, %.1f samples after its date' % (', '.join(map(str, PATCH)), waited, delay))
     begin = 0
     for start, back in [(start, back) for side, start, back in outs if not side] + [(end, end)]:
         heard.check(played[PLAIN_OUT - 1], begin, start, lambda d: sample(d, PLAIN_CHANNEL))
         assert back == end or heard.silent(played[PLAIN_OUT - 1], back - 2 * MS, back), 'output %d plays without its sender' % PLAIN_OUT
         begin = back
-    assert all(heard.silent(played[out - 1], 0, end) for out in range(1, 13) if out not in PATCH and out != PLAIN_OUT), 'an output that nobody patched plays'
+    assert all(heard.silent(played[out - 1], 0, end) for out in range(1, OUTPUTS + 1) if out not in PATCH and out != PLAIN_OUT), 'an output that nobody patched plays'
     say('output %d, from A alone: whole before and after' % PLAIN_OUT)
     # ---- preamps
     messages = mail(folder)
@@ -226,7 +239,8 @@ def check(folder, r):
     assert not messages[0][2] and all(m[1] == messages[0][1] for m in messages), 'the gain has moved'
     assert all(m[2] == ([] if r['switched'] and m[0] > r['switched'] else [1]) for m in after) and (after[-1:] or messages[-1:])[0][2] == ([] if r['switched'] else [1]), messages
     turns = max(int(line.split()[1]) for line in open(folder / 'turns.txt'))
-    say('preamps: gain unmoved, 48 V of input 1 on through every pull%s; longest turn %d us, stack %d' % (', off when B was asked' if r['switched'] else '', turns // 1000, check_end(folder)))
+    say('preamps: gain unmoved, 48 V of input 1 on through every pull%s; longest turn %d us, stack %d%s' % (', off when B was asked' if r['switched'] else '', turns // 1000, check_end(folder),
+        check_controller(folder, 0, r['switched']) if r['switched'] else ''))
 
 
 def main():

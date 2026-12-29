@@ -1,7 +1,7 @@
 # ATSB for AoIP: firmware for the Behringer SD16
 
 > [!CAUTION]
-> **Still in development and being optimized. Not for live use. Two networks (redundancy) are in the sources, version 0.3.2. 0.3.1 runs on one SD16 since 2026-12-26 and played a night of music there: level Proven, for its outputs. So is 0.3.2 since 2026-12-27, on one network so far; 0.2.0 has one network only.**
+> **Still in development and being optimized. Not for live use. Two networks (redundancy) are in the sources, version 0.3.4, which has not been on a box. 0.3.1 runs on one SD16 since 2026-12-26 and played a night of music there: level Proven, for its outputs. So is 0.3.2 since 2026-12-27, on one network so far; 0.2.0 has one network only.**
 >
 > 1. **Only an SD16 revision A.** Never write an image of it to another box: not to an SD8, which has [an image of its own](../../behringer-sd8/aoip/README.md), not to an S32 or DL32, not to an SD16 revision B. Their wiring is another one, and a wrong
 >    image can damage a box or put out 48 V.
@@ -57,7 +57,8 @@ Let the box lead then, or connect the computer with a real network port: over a 
 |---|---|
 | 0.1.0 | on one SD16: found and patched, audio to the outputs without a click. Inputs, gain, 48 V and following another leader: not tried |
 | 0.2.0, the released image | on one SD16 since 2026-12-25, the first hours: clock leader at 96 kHz, all 12 outputs play, with short gaps in bursts in the first hour (2,268 counted; cause by the word of the owner: high load on the computer that sent the audio), 16 inputs sent, multicast both ways. Not tried: sound at the inputs, gain, 48 V, the OUT switch on 9-16 and 17-24, another leader, a long run: [state](docs/state.md) |
-| 0.3.2, the sources here | 0.3.1, and an end to flows that end each other when a sender refuses to change one. Played on one SD16 on 2026-12-27; the fault itself was only simulated |
+| 0.3.4, the sources here | 0.3.2, and an end to faults that begin after 24.86 days without a break, and to port B that is not heard while A is flooded: [changelog](CHANGELOG.md). Not on a box yet |
+| 0.3.2 | 0.3.1, and an end to flows that end each other when a sender refuses to change one. Played on one SD16 on 2026-12-27; the fault itself was only simulated |
 | 0.3.1 | as 0.3.0, and the delay of each receive flow for the Latency tab of Dante Controller, and what the first run of 0.3.0 showed. On one SD16 since 2026-12-26: 12 outputs from both networks at 96 kHz, either cable pulled without a counted gap and without a click heard; an output on A alone gets the second network back by itself. The sender was our own software, not a genuine redundant device. What is open: [state](docs/state.md#version-031-the-latency-tab-and-what-030-showed-on-the-box) |
 | 0.3.0 | two networks. On one SD16 on 2026-12-26, for the first time. Before that simulated, gateware and program together, with either cable pulled at 48 and 96 kHz without a sample lost. The way to the first try: [test of two networks](docs/redundancy-test.md) |
 
@@ -94,6 +95,7 @@ tried since room was made. It goes when both firmwares can use the same files wi
 | the same without `net_linklocal.c` | their headers and messages are rows of steps for the packet builder of this firmware (`fw/stencil.h`), and `net_ip_head()` makes those to a multicast group too, which had a second function here. Every frame is the same byte for byte |
 | `sd16/fw/sg_gain.c`, `web.c`, `web_api.c`, and `net.c`, `net_tcp.c` too: `ONE_COPY` at one function each | the compiler leaves it alone instead of putting it into its caller, which is smaller (`fw/shadow.h`) |
 | `sd16/fw/web.c`: length with four digits | the details of the page have more than 999 bytes with the second network |
+| `sd16/fw/net.c`: the date of the next half second through `fw/is_time.h` | after 24.86 days a port whose search for an address had rested, or never begun, did not ask for one |
 | `sd16/fw/crc32.c` | bit by bit, without a table of 64 bytes: a connection of the web page takes 0.3 ms more |
 | `sd16/fw/outputs.c`: registers through `hal_read()` and `hal_write()`; `net_dhcp.c`, `sg_gain.c`, `sg_mute.c`, `peaks.c`, `util.c`, `web_api.c`: counts and names of the box from `fw/box.h` and `fw/sg.h` | the S32 compiles them too, with 32 inputs and its registers behind SPI. The program of the SD16 is the same byte for byte |
 | `sd16/rtl/audio/level.v`, `meter.v`: parameters `CW` and `CHANNELS` | 48 channels of the S32. Without them they are meant to be the logic of before; no test here compares the two |
@@ -101,11 +103,13 @@ tried since room was made. It goes when both firmwares can use the same files wi
 | `web/pack_page.py` | packs the page with [`../web/deflate.py`](../web/deflate.py), the better one of the common page, which has its test there |
 | `sd16/fw/sg_gain.c`, `web_api.c`, `net_dhcp.c` | the SD8: number of preamps and name of the stagebox from `fw/box.h` |
 | `web/pack_page.py`: `--box`, `--also`; `web/script.txt`: `{{levels}}`, `{{channels}}` | the page of the SD8. That of the SD16 is the same byte for byte |
+| `web/pack_page.py`: numbers from `boxes/shared/lineup`, `--at-48` | every box of the [lineup](../../../docs/lineup.md); a board without rates above 48 kHz. The pages of SD16 and SD8 are the same byte for byte |
+| `sd16/rtl/mcu/mcu_bus.v`: `MCU_VERSION` | the controller of another box may expect another version of the FPGA. Without the definition the same logic |
 | `sd16/sim/tb_mcu.v`, `sd16/tests/host/gaintest.c` | the bench of the preamp chain, for 144 and for 72 bits; the test of the gain for the inputs of the box |
 
 ## Build and test
 
-Needed: a C compiler, Python 3, Icarus Verilog, a RISC-V GCC 16 (`brew install riscv64-elf-gcc`).
+Needed: a C compiler, Python 3, Icarus Verilog, a RISC-V GCC, version 16.2 (`brew install riscv64-elf-gcc`). The program of the old DL32 and S32 has some 20 bytes left with that one: another version may need more, and the build then stops.
 
 ```sh
 sh tests/captures/fetch.sh     # once: packets of real units that the tests read, published by Inferno-FPGA
@@ -115,10 +119,10 @@ make test-same OLD=<commit>    # the program of a commit and the one of now do t
 make test-stage                # build/gateware/stage/ise: everything that ISE 14.7 needs, in one folder
 ```
 
-`BOX=sd8` behind any of these makes or tests the [firmware of the SD8](../../behringer-sd8/aoip/README.md), in `build/sd8`. What differs is in `fw/box.h`; the tests have the numbers a second time, in
-`tests/box.py`.
+`BOX=sd8` behind any of these makes or tests the [firmware of the SD8](../../behringer-sd8/aoip/README.md), in `build/sd8`. What differs is in its
+[description](../../../docs/lineup.md); the tests have the numbers a second time, in `tests/box.py`.
 
-`make firmware` of ATSB builds only the SoundGrid firmware today; for this one run `bash build.sh <folder>` of the folder above on the ISE computer.
+`make image BOX=sd16 REVISION=a KIND=aoip` at the root of the repository does both, the folder and the build on the ISE computer.
 
 ## Authors and licence
 

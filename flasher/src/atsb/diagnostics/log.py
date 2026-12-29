@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from .. import APP_NAME, __version__
 from ..platform import system
 
 KEEP = 50
+IN_USE = 24 * 3600.0         # seconds: a log that was written to since may belong to a window that is still open
 
 
 def start(folder: Path) -> Path:
@@ -26,6 +28,10 @@ def start(folder: Path) -> Path:
     root.setLevel(logging.DEBUG)
     logging.getLogger("PIL").setLevel(logging.INFO)
     for old in sorted(folder.glob("flasher-*.log"))[:-KEEP]:
-        old.unlink(missing_ok=True)
+        try:
+            if time.time() - old.stat().st_mtime > IN_USE:
+                old.unlink(missing_ok=True)
+        except OSError as e:            # Windows does not remove a file that another copy has open: no reason not to start
+            logging.info("%s stays: %s", old.name, e)
     logging.info("%s %s, %s, Python %s", APP_NAME, __version__, system.description(), sys.version.split()[0])
     return path

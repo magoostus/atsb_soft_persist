@@ -84,7 +84,12 @@ module audio (
     wire [31:0] sec, first;
     wire [1:0] jwe; wire [10:0] jwa; wire [26:0] jwd;
     wire [1:0] kept, late, bad; wire [15:0] spare; wire [83:0] looked; wire [31:0] looked_ip; wire [23:0] taken; wire early;
-    audio_rx #(.OUTPUTS(16), .OWN(1)) rx (.clk(clk), .start(rx_start), .stb(rx_stb), .at(rx_at), .b(rx_b), .f_end(rx_end), .f_ok(rx_ok), .f_len(rx_len),
+`ifdef FEW_BLOCK_RAMS                    // one packet memory for both networks, as on the SD16: audio_rx.v
+    audio_rx #(.OUTPUTS(16), .OWN(0)) rx
+`else
+    audio_rx #(.OUTPUTS(16), .OWN(1)) rx
+`endif
+        (.clk(clk), .start(rx_start), .stb(rx_stb), .at(rx_at), .b(rx_b), .f_end(rx_end), .f_ok(rx_ok), .f_len(rx_len),
         .us(rx_us), .group(rx_group), .udp(rx_udp), .port(rx_port), .on(rx_s[1]), .now(now), .now_t(now_t),
         .our_sec(sec), .our_first(first), .rate(rate), .lat(lat_now),
         .c16(c16), .out_we(reg_we && reg_a == OUTPUT), .flow_we({2{reg_we}} & {reg_a == RX_FLOW_B, reg_a == RX_FLOW}), .wd(reg_wd[26:0]),

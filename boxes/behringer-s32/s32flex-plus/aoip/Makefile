@@ -14,7 +14,7 @@ OUT := $(B)/gateware$(if $(filter 0,$(PORT_B)),-a)
 OWN_RTL := $(addprefix rtl/,s32_top.v s32_pll.v s32_network.v s32_regs.v s32_whole.v s32_spi.v s32_clock.v s32_mdio_poll.v s32_mdio_init.v s32_rmii_in.v adda_s32.v audio_s32.v input_ring.v output_ring.v eth_txq.v)
 SHARED_RTL := $(addprefix $(AOIP)/rtl/,eth/eth_rx.v eth/rx_filter.v eth/rx_front.v eth/eth_rxq.v eth/rx_queues.v eth/rx_memory.v \
                 audio/audio_rx.v audio/packet_in.v audio/packet_memory.v audio/flow_delay.v audio/audio_tx.v audio/tx_head_b.v audio/net_time.v) \
-              $(addprefix $(AOIP)/base/sd16/rtl/audio/,level.v meter.v sample_clock.v pll_mon.v)
+              $(addprefix $(AOIP)/base/sd16/rtl/audio/,level.v meter.v sample_clock.v pll_mon.v aes3_tx.v) ../../../shared/audio/stereo_out.v
 RTL := $(OWN_RTL) $(SHARED_RTL)
 
 ## make synth              gateware with both ports: build/gateware/top.bit
@@ -23,13 +23,15 @@ synth: $(OUT)/top.bit
 	@grep -hE 'Max frequency for clock.*(PASS|FAIL)|TRELLIS_(FF|COMB):|DP16KD:' $(OUT)/route.log | tail -8
 
 # The pins are those of the SoundGrid gateware, GPL-3.0-only: read from its folder when somebody builds, never copied into this one. Without the timing of AES50, which is not in this gateware.
-PINS := ../fpga/board.txt
-$(OUT)/top.bit: $(RTL) $(PINS) Makefile
+# Those of the second kind of S32 are our own list.
+PINS := ../fpga/board.txt second_kind.lpf.txt
+$(OUT)/top.bit: $(RTL) $(PINS) tools/check_balls.py Makefile
 	@mkdir -p $(OUT)
-	grep -vE '^(CLOCK_TO_OUT|INPUT_SETUP) PORT "aes50[ab]_' $(PINS) > $(OUT)/pins.lpf
+	grep -hvE '^(CLOCK_TO_OUT|INPUT_SETUP) PORT "aes50[ab]_' $(PINS) > $(OUT)/pins.lpf
 	yosys -q -l $(OUT)/yosys.log -p 'read_verilog -DSYNTHESIS -I$(AOIP)/rtl/eth $(RTL); chparam -set PORT_B $(PORT_B) top; synth_ecp5 -top top -json $(OUT)/top.json; stat'
 	nextpnr-ecp5 --25k --package CABGA381 --speed 8 --freq 50 --seed $(SEED) --router router2 --json $(OUT)/top.json --lpf $(OUT)/pins.lpf \
 	  --textcfg $(OUT)/top.config --report $(OUT)/timing.json > $(OUT)/route.log 2>&1
+	$(PYTHON) tools/check_balls.py $(OUT)/top.config $(OUT)/top.json
 	ecppack --compress $(OUT)/top.config $@
 
 ## make fw                 program of the GD32, alone in the box: build/fw/fw.bin. SLOT=shared: behind the SoundGrid program, build/fw-shared/fw.bin

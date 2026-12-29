@@ -46,7 +46,7 @@ static unsigned put_name(uint8_t *d, unsigned n, const char *s)
 static const char ws_fields[] =
     "11locked\0" "11clock\0" "15rate\0" "11preferred\0" "11address\0" "11identify\0" "15damaged\0" "15gaps\0" "17offset\0" "13behind\0" BOX_PER_OUTPUT "1state\0" "21nets\0" BOX_PER_OUTPUT "1ways\0" "\0"
     BOX_PER_INPUT "2gain\0" BOX_PER_INPUT "1p48\0" BOX_PER_ANALOGUE "2ref\0" "\0"
-    BOX_PER_INPUT "3in\0" BOX_PER_ANALOGUE "3out\0" BOX_DIGITAL "3aes\0" FIELD_MUTE_ALL "\0"
+    BOX_PER_INPUT "3in\0" BOX_PER_ANALOGUE "3out\0" BOX_LIST_DIGITAL "3aes\0" FIELD_MUTE_ALL "\0"
     "63mac\0" "17lease\0" "13reserve\0" "13worst\0" "15lost\0" "15early\0" "63leader\0" "17drift\0" "17delay\0" "11latency\0" "11switch\0" "\0"
     "43ip\0" "43mask\0" "43router\0" "21link\0" "21speed\0" "11port\0" "13crc\0"
     "16pll\0" "23cell\0" "15adc\0" "11phase\0" "13phases\0" "15tx\0" "15rx\0" "25control\0"
@@ -111,7 +111,7 @@ ONE_COPY static int ws_value(const struct view *v, unsigned field, unsigned i)
     case RATE: return (int)dev.rate->hz;
     case PREFERRED: return dev.preferred;
     case GIVEN: return (int)v->address.by | v->address.refused << 2;
-    case IDENTIFY: return dev.identify_until && (int32_t)(dev.identify_until - v->ms) > 0;
+    case IDENTIFY: return dev.identify_until != 0;
     case DAMAGED: case GAPS: return (uint16_t)(ws_count(field - DAMAGED) - ws.count[field - DAMAGED]);
     case OFFSET: return ws_ns(clk.err);
     case BEHIND: return (int)rx_latency;

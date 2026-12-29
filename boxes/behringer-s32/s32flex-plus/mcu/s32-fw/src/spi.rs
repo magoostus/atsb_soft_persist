@@ -32,6 +32,24 @@ fn send_hdr(write: bool, addr: u16) {
     xfer(0x00); // 1 dummy byte = 1.78 us @ 4.5 MHz (178 cycles @ 100 MHz FPGA SPI domain)
 }
 
+/// One register written from a fault handler, whatever the bus was doing. It waits by the clock and never for a flag that may not come.
+pub fn fault_write(addr: u16, val: u32) {
+    if r16(SPI1_CR1) & 0x40 == 0 {
+        return; // no gateware yet
+    }
+    const BYTE: u32 = 200; // cycles at 72 MHz; 8 bits at 4.5 MHz take 128
+    cortex_m::asm::delay(2 * BYTE); // the bytes that are on their way
+    set(GPIOC, 1);
+    cortex_m::asm::delay(BYTE);
+    cs_low();
+    let ([a, b], [c, d, e, f]) = ((0x8000 | addr).to_be_bytes(), val.to_be_bytes());
+    for byte in [a, b, 0, c, d, e, f] {
+        w16(SPI1_DR, u16::from(byte));
+        cortex_m::asm::delay(BYTE);
+    }
+    set(GPIOC, 1);
+}
+
 pub struct CompactSpi;
 
 impl CompactSpi {

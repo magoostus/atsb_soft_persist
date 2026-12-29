@@ -27,12 +27,12 @@ from cosim import AT_PINS, Browser, Sim, nb  # noqa: E402
 import outputs_played as heard  # noqa: E402
 from controller import MS, PATCH, ask, look_for, play, put, record, set_rate, subscription, wait  # noqa: E402
 from peers import HOST_PORT, MASK, MDNS_GROUP, RATE, STAGE, WAITS, Peers, dns_name, group_mac  # noqa: E402
-from system_checks import check_change, check_end, check_group, check_played, check_sent, mail, writes  # noqa: E402
+from system_checks import check_change, check_controller, check_end, check_group, check_played, check_sent, mail, writes  # noqa: E402
 from test_control import delays_in, dns_records, make_flow  # noqa: E402
 
 FAST = 96000                                                 # the rate that the controller asks for
 BUNDLE = 8                                                   # number of the multicast flow, chosen by the controller
-BUNDLED = {16: [*range(9, 17)], 8: [1, 3, 4, 5, 6, 7, 8, 8]}[INPUTS]        # its inputs. Not all of those that STAGE-A gets, or that flow would end for it
+BUNDLED = {32: [3, 8, 9, 16, 17, 24, 25, 32], 16: [*range(9, 17)], 8: [1, 3, 4, 5, 6, 7, 8, 8]}[INPUTS]        # its inputs. Not all of those that STAGE-A gets, or that flow would end for it
 ALL = INPUTS + 4                                             # packets of an announcement
 
 
@@ -88,7 +88,7 @@ def run(folder, capture):
 
     # ---- the announcement after the start costs the processor 60 ms, and everything else waits its turn meanwhile
     told = lambda: len([d for d in net.mdns if d[2] & 0x80])
-    wait(sim, 'announce all its services', lambda: told() >= ALL, 150 * MS)
+    wait(sim, 'announce all its services', lambda: told() >= ALL, max(150, 8 * INPUTS) * MS)
     chan = '01@%s._netaudio-chan._udp.local' % name
     sim.send(nb.udp(5353, 5353, struct.pack('>6H', 0, 0, 1, 0, 0, 0) + dns_name(chan) + struct.pack('>HH', 33, 1), dst=MDNS_GROUP, mac=group_mac(MDNS_GROUP)))
     wait(sim, 'answer a question for one of its channels', lambda: told() >= ALL + 1, 30 * MS)
@@ -112,7 +112,7 @@ def run(folder, capture):
     wait(sim, 'go on', lambda: sim.now > tied + 14 * MS, 20 * MS)
     fast = dict(rate=FAST, fed=net.fed, flow=net.flow, begin=answered)
 
-    wait(sim, 'announce everything again', lambda: told() >= announced + ALL, 200 * MS)
+    wait(sim, 'announce everything again', lambda: told() >= announced + ALL, max(200, 11 * INPUTS) * MS)
 
     # ---- the controller makes a multicast flow beside the one to STAGE-A
     made = sim.now
@@ -141,9 +141,15 @@ def run(folder, capture):
     wait(sim, 'take the record of the multicast flow back',
          lambda: any(x[1] == names[0] and x[2] == 33 and not x[4] for d in net.mdns if d[2] & 0x80 for x in dns_records(d)), 60 * MS)
     bundle.update(ended=ended)
+
+    # ---- the 48 V off again: nobody has to confirm that
+    off = sim.now
+    code, s = put(web, b'PUT /48v/1/off', 1043)
+    assert code == 200 and not any(s['p48']), (code, s)
+    sim.until(sim.now + 4 * MS)
     sim.end()
     return dict(sim=sim, net=net, name=name, led=led, delay_at=sim.arrived[delay], chan=chan, asked_48=asked_48, quiet_at=quiet_at, quiet_end=quiet_end, leader=leader, bundle=bundle, say=say,
-                asked=asked, slow=slow, fast=fast)
+                asked=asked, slow=slow, fast=fast, off=off)
 
 
 def check_bundle(r):
@@ -246,10 +252,12 @@ def check(folder, r):
     assert with_48 and all(m[2] == [1] for m in with_48) and with_48[0][0] > r['asked_48'], messages
     assert any(m[1][2] > m[1][0] for m in messages), 'no gain step for input 3'
     last = [m for m in messages if m[0] < r['asked']][-1]
-    assert last[2] == [1] and all(m[1:] == last[1:] for m in messages if m[0] > r['asked']), 'the change of the rate has touched the preamps'
+    assert last[2] == [1] and all(m[1:] == last[1:] for m in messages if r['asked'] < m[0] < r['off']), 'the change of the rate has touched the preamps'
+    assert messages[-1][0] > r['off'] and messages[-1][1:] == (last[1], []), '48 V is not switched off'
     assert silent >= 6, 'input 1 is not silent around the switch of its 48 V: %d packets' % silent
     stack = check_end(folder)
-    say('preamps: 48 V off in the first message, %d messages, 48 V of input 1 only after the confirmed request and through the change of the rate; %d packets with that input silent' % (len(messages), silent))
+    say('preamps: 48 V off in the first message, %d messages, 48 V of input 1 only after the confirmed request and through the change of the rate, off at the end; %d packets with that input silent%s'
+        % (len(messages), silent, check_controller(folder, r['asked_48'], r['off'])))
     turns = sorted(int(line.split()[1]) // 1000 for line in open(folder / 'turns.txt'))
     # The longest is the list of our 16 channels for discovery, 10 ms. The rule says 1 ms (docs/interfaces.md) and is not kept; this
     # only keeps it from getting worse unseen.

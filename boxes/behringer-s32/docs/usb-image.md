@@ -97,13 +97,13 @@ manifest does, in `licence` and `redistribution`. See [LICENSES](../../../LICENS
 
 ## Bringing a firmware into the program
 
-The manifests are in `soundgrid/`, `aoip/` and `combined/` beside this folder. Each needs its final image at build time.
+The manifests are in `soundgrid/` and `aoip/` beside this folder. Each needs its final image at build time. The combined version has none any more: [why](../README.md#why-the-combined-version-is-gone).
 
-1. Build, from a commit that is public ([how](../s32flex-plus/README.md#build-and-install)): `make images VERSION=combined`. The same for `soundgrid` and `aoip`. `make pack` and a key are only for the tools of the port, not for this.
+1. Build, from a commit that is public ([how](../s32flex-plus/README.md#build-and-install)): `make images VERSION=soundgrid`. The same for `aoip`. `make pack` and a key are only for the tools of the port, not for this.
 2. Make the image file and a draft of its manifest, outside of the repository:
 
    ```sh
-   python3 flasher/scripts/pack_s32.py boxes/behringer-s32/s32flex-plus/build/combined --version 0.3.1 --commit <commit> --out <folder>
+   python3 flasher/scripts/pack_s32.py boxes/behringer-s32/s32flex-plus/build/soundgrid --version 0.2.2 --commit <commit> --out <folder>
    ```
 
    What it checks, and what that shows:
@@ -115,8 +115,8 @@ The manifests are in `soundgrid/`, `aoip/` and `combined/` beside this folder. E
 
    A build with uncommitted changes is refused. One without port B gets `port-a` in its id and "port A" in its name, so it is another firmware.
 3. Read the draft. It is right for the checks, and says `simulated`. Complete `validation`, `limitations` and `facts` with what is known of **this file**.
-4. Put only the `.json` into `boxes/behringer-s32/soundgrid/`, `aoip/` or `combined/`, one folder for each firmware, with a `README.md`. Name the main one in `firmware_choices` of [`box.json`](../box.json).
-5. Put the `.s32image` into the folder of the images (`ATSB_IMAGES`). Raise the version of ATSB Flasher to 0.13.0: the manifests ask for it, because an older program has no protocol for the S32.
+4. Put only the `.json` into `boxes/behringer-s32/soundgrid/` or `aoip/`, one folder for each firmware. Name the main one in `firmware_choices` of [`box.json`](../box.json).
+5. Put the `.s32image` into the folder of the images (`ATSB_IMAGES`). The manifests ask for ATSB Flasher 0.13.0 or newer: an older program has no protocol for the S32.
 6. Update the tables in the [root README](../../../README.md) and in [boxes](../../README.md), then `make test` and the [release steps](../../../docs/releasing.md#atsb-flasher).
 
 `proven` only after exactly this file ran on a real S32, on the word of its owner.
@@ -130,6 +130,7 @@ The manifests are in `soundgrid/`, `aoip/` and `combined/` beside this folder. E
 5. What do its LEDs show in update mode?
 6. What happens when the cable is pulled in the middle, does the repeat work, and what does the box do if it is switched on without USB before that? Does the update mode look at a program before it starts it?
 7. Are the outputs silent and is 48 V off in update mode, during the write and at the first start? Measure with nothing connected.
-8. Does the original firmware come back over a firmware of ours? Only this shows the way back.
+8. Does the original firmware come back over a firmware of ours? Only this shows the way back. One owner did it over a SoundGrid build that did not start, with a tool that is not named ([report](https://github.com/riegergogi2001/atsb/issues/3)).
+9. Which of the [two kinds](../README.md#two-kinds-of-the-new-revision) is it, and does anything show it before a write? How much flash and RAM has the controller of the second one?
 
 Copyright (c) 2026 Rieger Gergő and the ATSB contributors.

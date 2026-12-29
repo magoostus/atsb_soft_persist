@@ -8,16 +8,25 @@ digital level of every input must be, after every command, the one without the s
 1,000 ms after the original controller has read the message with it, or to 31,000 ms after the change if it has not read it by then.
 That is worked out here from the commands and a mailbox of one
 message, read 40 ms after it was written."""
+import os
 import random
 import struct
 import sys
 from test_sg import C1, MASTERS, dna_mac, header, run_bench
 
 MAC, M, MUTE, WAIT = dna_mac(0x3b), MASTERS[0], 1000, 31000
+INPUTS = int(os.environ.get('INPUTS', 16))       # 32: a DL32, whose commands have the form of another identity (fw/sg_stagegrid.h)
 
 
 def frame(svc, op, body=b''):
     return (MAC + C1 + b'\x89\x08' + header(3, svc, 0x64 + svc, op, 2) + body).hex()
+
+
+def pairs(cmd, ch, v):
+    odd = bytes([1, cmd, ch, v & 255])
+    odd += bytes([sum(odd) & 255])
+    data = bytes(x for i, o in enumerate(odd) for x in (3 if i == 0 else 2, o))
+    return frame(2, 0x16, struct.pack('<IHH', 59, len(data), 1) + data)
 
 
 def micro(cmd, *d):
@@ -27,8 +36,8 @@ def micro(cmd, *d):
     return frame(2, 0x16, struct.pack('<IHH', 0x45, len(data), 1) + data)
 
 
-def v48(ch, on): return ('48V', ch, on), micro(8, ch, on)
-def gain(ch, db): return None, micro(7, ch, db + 3)
+def v48(ch, on): return ('48V', ch, on), pairs(2, ch, on) if INPUTS == 32 else micro(8, ch, on)
+def gain(ch, db): return None, pairs(1, ch, db) if INPUTS == 32 else micro(7, ch, db + 3)
 def reads(yes): return None, yes         # the controller reads its messages from now on, or not
 def clock(who, rate): return None, frame(2, 0x11, struct.pack('<6sBBII', who, 1, 2, rate, 1))
 RELEASE, CLAIM = (None, frame(0, 0x0a)), (None, frame(0, 0x05, struct.pack('<I', 1)))
@@ -42,12 +51,12 @@ def play(name, script, until, first=0):
             _, (note, f) = todo.pop(0)
             cmds.append('%s %d %d %s' % ('H' if isinstance(f, str) else 'K', 48 * ms, first + ms & 0xffffffff, f if isinstance(f, str) else int(f))); notes.append((ms, note))
         cmds.append('T %d %d' % (48 * ms, first + ms & 0xffffffff)); notes.append((ms, None))
-    with_, without = (run_bench(BENCH, cmds, ('IONIC', MAC.hex()), {'SGTEST_PREAMPS': '1', 'SGTEST_MUTE': x}) for x in '10')
+    with_, without = (run_bench(BENCH, cmds, ('STAGEGRID' if INPUTS == 32 else 'IONIC', MAC.hex()), {'SGTEST_PREAMPS': '1', 'SGTEST_MUTE': x}) for x in '10')
     sent = lambda got: [[x for x in g if x[0] != 'L'] for g in got]
     assert sent(with_) == sent(without), name + ': the silence changes what is sent'
-    level, plain, on = [8192] * 16, [8192] * 16, [0] * 16
-    until_, unread = [-1] * 16, [False] * 16             # silent before this; the controller does not have the new 48 V yet
-    box, box_ms, relay, due, reading = None, 0, [0] * 16, False, True      # 48 V in the mailbox, as read, a message to write, the controller reads
+    level, plain, on = [8192] * INPUTS, [8192] * INPUTS, [0] * INPUTS
+    until_, unread = [-1] * INPUTS, [False] * INPUTS             # silent before this; the controller does not have the new 48 V yet
+    box, box_ms, relay, due, reading = None, 0, [0] * INPUTS, False, True      # 48 V in the mailbox, as read, a message to write, the controller reads
     silent, commands = 0, 0
     for (ms, note), cmd, a, b in zip(notes, cmds, with_, without):
         if reading and box is not None and ms - box_ms >= 40:
@@ -60,7 +69,7 @@ def play(name, script, until, first=0):
                 until_[ch], unread[ch] = ms + WAIT, None         # looked at from the next command on
                 commands += 1
             on[ch] = new
-        for ch in range(16):
+        for ch in range(INPUTS):
             # With another message due, the program sees that this one was read when it writes that: one turn of its loop later.
             if unread[ch] and relay[ch] == on[ch] and (not due if box is None else box[ch] == on[ch]):
                 until_[ch], unread[ch] = ms + MUTE if ms < until_[ch] else -1, False
@@ -70,7 +79,7 @@ def play(name, script, until, first=0):
             box, box_ms, due = on[:], ms, False
         for got, to in ((a, level), (b, plain)):
             for x in got:
-                if x[0] == 'L' and int(x.split()[1]) < 16:
+                if x[0] == 'L' and int(x.split()[1]) < INPUTS:
                     to[int(x.split()[1])] = int(x.split()[2])
         want = [0 if ms < u else p for u, p in zip(until_, plain)]
         assert level == want, '%s: %d ms, levels %s, expected %s' % (name, ms, level, want)
@@ -89,7 +98,7 @@ def main():
     play('on, then on again while silent', [(100, v48(5, 1)), (900, v48(5, 1)), (1090, v48(5, 1))], 3000)
     for step in (5, 50, 400, 995, 1000):
         play('on, off, on, off, on every %d ms' % step, [(100 + i * step, v48(2, 1 - i % 2)) for i in range(5)], 8000)
-    play('all 16 within 80 ms', [(100 + 5 * ch, v48(ch, 1)) for ch in range(16)], 3000)
+    play('all %d within %d ms' % (INPUTS, 5 * INPUTS), [(100 + 5 * ch, v48(ch, 1)) for ch in range(INPUTS)], 3000)
     # The gain moves meanwhile: relays and trim, up and down, before, during and at the end.
     for a, b in ((0, 60), (60, 0), (43, 44), (44, 41), (-3, 2)):
         play('gain from %d to %d dB while silent' % (a, b), [(100, gain(7, a)), (1000, v48(7, 1)), (1300, gain(7, b)), (1900, gain(8, b)), (1990, gain(7, a)), (3000, gain(7, b))], 5000)
@@ -119,7 +128,7 @@ def main():
     script = []
     for i in range(600):
         t = rnd.randrange(60000)
-        script.append((t, rnd.choice([v48(rnd.randrange(16), rnd.randrange(2)), v48(rnd.randrange(3), rnd.randrange(2)), gain(rnd.randrange(16), rnd.randrange(-3, 61)),
+        script.append((t, rnd.choice([v48(rnd.randrange(INPUTS), rnd.randrange(2)), v48(rnd.randrange(3), rnd.randrange(2)), gain(rnd.randrange(INPUTS), rnd.randrange(-3, 61)),
                                       clock(rnd.choice([MAC, M]), rnd.choice([44100, 48000, 88200, 96000])), CLAIM, RELEASE, reads(0), reads(1), reads(1)])))
     play('600 commands at random in a minute', script + [(60000, reads(1))], 63000)
     print('OK')

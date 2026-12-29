@@ -1,0 +1,4 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Main board of the Behringer S16, old revision: that of the old DL16, whose FPGA image the manufacturer gives it, byte for byte. So balls, pads, settings and locks are those.
+BOARD := dl16
+include boards/dl16.mk.txt

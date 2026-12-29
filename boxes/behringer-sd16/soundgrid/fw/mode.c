@@ -30,7 +30,7 @@ void mode_mac(uint8_t mac[6], unsigned mode_byte, uint32_t dna_lo, uint32_t dna_
 const char *mode_name(int mode)
 {
     switch (mode) {
-    case MODE_NORMAL: return "IONIC";
+    case MODE_NORMAL: return BOX_WIDE ? "StageGrid" : "IONIC";
     case MODE_SAFE: return "IONIC 17-24, no preamps";
     case MODE_ERR_MCU: return "ERROR: the MCU did not write 0x0E in 15 s";
     case MODE_ERR_DNA: return "ERROR: Device DNA unreadable";

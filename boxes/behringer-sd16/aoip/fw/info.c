@@ -7,6 +7,7 @@
 #include "clock.h"
 #include "device.h"
 #include "hal.h"
+#include "is_time.h"
 #include "net.h"
 #include "peaks.h"
 #include "ptp1.h"
@@ -35,6 +36,8 @@ enum { RATE_STATE = 0x80 };
 #ifndef BEAT_MS                          /* shorter in the simulation of the whole system (sim/system.mk.txt) */
 #define BEAT_MS 1000                     /* between two heartbeats */
 #endif
+#define RECORD_MS 250                    /* between two of the records that are repeated */
+_Static_assert(BEAT_MS <= LONGEST_WAIT && RECORD_MS <= LONGEST_WAIT, "is_time.h");
 
 /* Records in the heartbeat: length, type, 4, length of the content, number, 0, content. The first two: */
 static const uint8_t beat_start[] = {
@@ -173,7 +176,7 @@ static void values(uint8_t *d, int beat, uint32_t ms)
 static void flows_take(uint32_t ms)
 {
     static uint32_t next;
-    if ((int32_t)(ms - next) < 0) return;
+    if (!is_time(ms, next)) return;
     next = ms + BEAT_MS * 9 / 10;
     for (unsigned f = 0; f < RX_FLOWS; f++) {
         aud_write(AUD_LOOK, f | AUD_LOOK_DELAY);
@@ -235,7 +238,7 @@ void info_changed(unsigned type)
 int info_tick(uint32_t ms)
 {
     struct repeats *const r = &repeats[net.port];
-    if ((int32_t)(ms - r->next_beat) >= 0) {
+    if (is_time(ms, r->next_beat)) {
         r->next_beat = ms + BEAT_MS;
         flows_take(ms);
         send(GROUP_HEARTBEAT, PORT_HEARTBEAT, 0xfffe, 0x00080001, beat_start, ms);
@@ -244,8 +247,8 @@ int info_tick(uint32_t ms)
     if (rx_seen != rx_changes) { rx_seen = rx_changes; info_changed(0x0102); }
     unsigned i = 0;
     if (r->asked) while (!(r->asked >> i & 1)) i++;
-    else if ((int32_t)(ms - r->next_record) >= 0) {
-        r->next_record = ms + 250;
+    else if (is_time(ms, r->next_record)) {
+        r->next_record = ms + RECORD_MS;
         i = r->turn = (uint8_t)(r->turn + 1) % REPEATED;
     } else return 0;
     r->asked &= ~(1u << i);

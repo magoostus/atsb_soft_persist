@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # Writes build.h for version.h: which sources a program is built from. usage: stamp.sh <build.h> [<folder of the repository>...]
 #
-# FW_DATE is the date of the git commit and FW_COMMIT its short name, with a + behind it if a file of this firmware, of its folder for the SD8, of tools/firmware
+# FW_DATE is the date of the git commit and FW_COMMIT its short name, with a + behind it if a file of this firmware, of its folder for the SD8, of the descriptions of the boxes, of tools/firmware
 # or of a folder named behind it differs from that commit or is new. No clock is read: the same sources give the same program. Without git both say that they
 # are unknown. The file is only touched when its content changes, so nothing is built again for the same sources.
 set -e
@@ -13,7 +13,7 @@ name=unknown
 if test "$root"; then
     date=$(git -C "$root" log -1 --format=%cs)
     name=$(git -C "$root" log -1 --format=%H | cut -c1-7)
-    test -z "$(git -C "$root" status --porcelain -- boxes/behringer-sd16/aoip boxes/behringer-sd8/aoip tools/firmware "$@")" || name="$name+"
+    test -z "$(git -C "$root" status --porcelain -- boxes/behringer-sd16/aoip boxes/behringer-sd8/aoip boxes/shared/lineup tools/firmware "$@")" || name="$name+"
 fi
 mkdir -p "$(dirname "$out")"
 printf '/* Written by fw/stamp.sh. */\n#define FW_DATE   "%s"\n#define FW_COMMIT "%s"\n' "$date" "$name" > "$out.new"

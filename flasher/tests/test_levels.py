@@ -96,11 +96,11 @@ def test_without_a_proof_it_asks(resource_copy, make_services, change, unit):
 def test_the_warning_says_whether_the_way_back_was_tried():
     boxes = {d.id: d for d in Registry(SOURCE).devices}
     said = {}
-    for box in ("behringer-sd8", "behringer-sd16", "behringer-s32"):
+    for box in ("behringer-sd8", "behringer-sd16", "midas-dl32", "behringer-s32"):
         revision = next(r for r in boxes[box].revisions if r.original)
         said[box] = unproven(SimpleNamespace(name=boxes[box].marketing_name, revision=revision)).text
     assert all("not proven on a" in text and "at your own risk" in text for text in said.values())
-    assert {box for box, text in said.items() if "Nobody has reported" not in text} == {"behringer-sd16"}
+    assert {box for box, text in said.items() if "Nobody has reported" not in text} == {"behringer-sd16", "midas-dl32"}
     original = unproven(SimpleNamespace(name="S32", revision=revision), original=True).text
     assert original.startswith("Writing the original firmware is not proven on a S32") and "ATSB firmware" not in original and "own risk" in original
 

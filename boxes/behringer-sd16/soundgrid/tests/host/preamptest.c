@@ -22,7 +22,7 @@ static void dump(void) { uint32_t w[15]; sg_preamp_msg(w); for (int i = 0; i < 1
 int main(void)
 {
     dump();
-    sg_preamp_set(0, 19, 1); sg_preamp_set(3, 7, 0); sg_preamp_set(7, 0, 1); sg_preamp_set(9, 5, 0); sg_preamp_set(15, 2, 1); sg_preamp_set(16, 19, 1);
+    sg_preamp_set(0, 19, 1); sg_preamp_set(3, 7, 0); sg_preamp_set(7, 0, 1); sg_preamp_set(9, 5, 0); sg_preamp_set(15, 2, 1); if (BOX_WIDE) { sg_preamp_set(16, 3, 1); sg_preamp_set(31, 4, 1); } sg_preamp_set(BOX_INPUTS, 19, 1);
     for (uint32_t ms = 1; ms < 1000; ms++) sg_gain_tick(ms);
     dump();
     return 0;

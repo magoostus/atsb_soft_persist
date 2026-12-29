@@ -36,12 +36,21 @@ pub struct Time {
     theirs: Option<[u8; 8]>,
     /// Our own time: since we lead, or until the given moment.
     own: Option<(Map, Option<i64>)>,
+    /// The last time that we knew before we came onto this network.
+    before: Option<Map>,
     asleep: i64,
 }
 
 impl Time {
     /// `mac`: our address as a unit.
-    pub fn new(mac: [u8; 6], lead: Lead) -> Time { Time { follower: Follower::default(), lead, mac, heard: None, theirs: None, own: None, asleep: 0 } }
+    pub fn new(mac: [u8; 6], lead: Lead) -> Time { Time { follower: Follower::default(), lead, mac, heard: None, theirs: None, own: None, before: None, asleep: 0 } }
+
+    /// We come onto a network whose time we do not know: the election begins anew. With the time from before, ours or that of somebody, we would lead or play beside everybody else.
+    /// Only if nobody turns out to lead does it go on: for those who follow us, and still have it, any other would be a step.
+    pub fn begin_anew(&mut self) { *self = Time { before: self.last(), asleep: self.asleep, ..Time::new(self.mac, self.lead) }; }
+
+    /// The last time that we knew, however old.
+    fn last(&self) -> Option<Map> { self.own.map(|o| o.0).or(self.follower.last_map()).or(self.before) }
 
     fn rank(&self) -> [u8; 8] {
         let m = self.mac;
@@ -64,8 +73,10 @@ impl Time {
         None
     }
 
-    /// Now and then: whether we begin to lead, or end.
-    pub fn turn(&mut self, now: i64) {
+    /// Now and then: whether we begin to lead, or end. `listening`: we are on a network. Without one nobody can be heard, and that silence does not say that nobody leads: who began to lead
+    /// in it would come onto the network with a time of its own.
+    pub fn turn(&mut self, now: i64, listening: bool) {
+        if !listening { self.heard = Some(now); }
         let since = *self.heard.get_or_insert(now);
         match self.own {
             Some((map, None)) if self.lead == Lead::Never => self.own = Some((map, Some(now))),
@@ -74,7 +85,7 @@ impl Time {
             _ => {}
         }
         let known = self.follower.map(now);
-        let begins = match self.lead {
+        let begins = listening && match self.lead {
             Lead::Never => false,
             _ if now - since >= QUIET => true,
             // With the time that everybody has already: nobody notices.
@@ -83,7 +94,7 @@ impl Time {
         };
         if begins {
             // The time that we followed goes on. If there was none, ours begins; a small number is as good as any.
-            let map = known.or(self.own.map(|o| o.0)).or(self.follower.last_map()).unwrap_or(Map { at: now, there: S, speed: 1.0 });
+            let map = known.or(self.last()).unwrap_or(Map { at: now, there: S, speed: 1.0 });
             self.own = Some((map, None));
         }
     }
@@ -93,7 +104,7 @@ impl Time {
 
     /// `asleep`: how long this Mac has slept since it was started, ns. Whatever we knew is wrong then, our own time too.
     pub fn slept(&mut self, asleep: i64) {
-        if asleep - self.asleep > S / 1000 { (self.own, self.heard) = (None, None); }
+        if asleep - self.asleep > S / 1000 { (self.own, self.before, self.heard) = (None, None, None); }
         self.asleep = asleep;
         self.follower.slept(asleep);
     }
@@ -117,10 +128,10 @@ mod tests {
             let m = Message { kind: Kind::Sync, source: [7; 6], port: 1, leader: [7; 6], rank: [rank[0], rank[1], 7, 7, 7, 7, 7, 7], seq: k as u16, ns: 0, two_step: true };
             t.message(0, &m, at);
             t.message(0, &Message { kind: Kind::FollowUp, ns: at + ahead, ..m }, at + 1000);
-            t.turn(at + 2000);
+            t.turn(at + 2000, true);
         }
     }
-    fn alone(t: &mut Time, from: i64, to: i64) { for k in from..to { t.turn(k * S / 4); } }
+    fn alone(t: &mut Time, from: i64, to: i64) { for k in from..to { t.turn(k * S / 4, true); } }
     fn ahead(t: &Time, k: i64) -> i64 { let now = k * S / 4; t.map(now).map_or(0, |m| m.there(now) - now) }
 
     #[test]
@@ -140,7 +151,7 @@ mod tests {
         other(&mut t, [1, 0x99], 0, 60, 77 * S);
         assert!(!t.leads());
         for k in 60..200 {
-            t.turn(k * S / 4);
+            t.turn(k * S / 4, true);
             assert!((ahead(&t, k) - 77 * S).abs() < 1000, "{k}: no step, at no moment");
         }
         assert!(t.leads());
@@ -176,6 +187,56 @@ mod tests {
         let mut other_preferred = Time::new(US, Lead::Prefer);
         other(&mut other_preferred, [0, 0x99], 0, 60, S);
         assert!(!other_preferred.leads(), "a better one that is preferred too");
+    }
+
+    #[test]
+    fn does_not_begin_to_lead_where_nobody_can_be_heard() {
+        for (lead, leads) in [(Lead::Auto, false), (Lead::Prefer, true)] {
+            let mut t = Time::new(US, lead);
+            for k in 0..80 { t.turn(k * S / 4, false); }
+            assert!(!t.leads() && t.map(20 * S).is_none(), "{lead:?}");
+            for k in 80..160 {
+                other(&mut t, [1, 0x99], k, k + 1, 77 * S);
+                assert!(t.map(k * S / 4).is_none() || (ahead(&t, k) - 77 * S).abs() < 1000, "{lead:?}, {k}: a time that is not the network's");
+            }
+            assert_eq!((t.leads(), t.map(40 * S).is_some()), (leads, true), "{lead:?}");
+        }
+        // Alone on the network it listens as long as after a start. Who leads goes on without its cables.
+        let mut t = Time::new(US, Lead::Auto);
+        for k in 0..80 { t.turn(k * S / 4, false); }
+        alone(&mut t, 80, 95);
+        assert!(!t.leads());
+        alone(&mut t, 95, 100);
+        assert!(t.leads());
+        for k in 100..200 { t.turn(k * S / 4, false); }
+        assert!(t.leads());
+    }
+
+    #[test]
+    fn begun_anew_its_time_goes_on_only_where_nobody_leads() {
+        // Alone: whoever follows us and rides through the pause sees no step.
+        let mut t = Time::new(US, Lead::Auto);
+        alone(&mut t, 0, 40);
+        let before = ahead(&t, 40);
+        // Twice in a row, as when the app is opened, closed and opened: the time is not lost in between.
+        for k in [48, 50] {
+            t.begin_anew();
+            assert!(!t.leads() && t.map(k * S / 4).is_none());
+            alone(&mut t, k, k + 2);
+        }
+        alone(&mut t, 52, 80);
+        assert_eq!((t.leads(), ahead(&t, 80)), (true, before));
+        // Beside a leader, who has another time: ours is never told, nor used.
+        for (lead, leads) in [(Lead::Auto, false), (Lead::Prefer, true)] {
+            let mut t = Time::new(US, lead);
+            alone(&mut t, 0, 40);
+            t.begin_anew();
+            for k in 40..100 {
+                other(&mut t, [1, 0x99], k, k + 1, 500 * S);
+                assert!(t.map(k * S / 4).is_none() || (ahead(&t, k) - 500 * S).abs() < 1000, "{lead:?}, {k}: a time that is not the network's");
+            }
+            assert_eq!((t.leads(), t.map(25 * S).is_some()), (leads, true), "{lead:?}");
+        }
     }
 
     #[test]

@@ -80,7 +80,7 @@ pub extern "C" fn s32_main() -> ! {
     let mut b = board::S32Board;
     // SAFETY: single thread of execution, no ISR accesses APP.
     let app = unsafe { &mut *addr_of_mut!(APP) };
-    app.init(DsproS32::new(mac), mac, &mut fpga, &mut b);
+    start(app, mac, &mut fpga, &mut b);
     board::iwdg_start(IWDG_RELOAD);
 
     let mut btn_down = false;
@@ -122,6 +122,12 @@ pub extern "C" fn s32_main() -> ! {
             board::status_leds(links.a_up, active);
         }
     }
+}
+
+/// Its own function: the kilobyte of stack for the profile of the device is free again when the loop runs.
+#[inline(never)]
+fn start(app: &mut S32App, mac: Mac, fpga: &mut RegFpga<spi::CompactSpi>, b: &mut board::S32Board) {
+    app.init(DsproS32::new(mac), mac, fpga, b);
 }
 
 fn console_poll(app: &S32App, fpga: &mut RegFpga<spi::CompactSpi>, mac: Mac) {
@@ -183,6 +189,10 @@ fn console_poll(app: &S32App, fpga: &mut RegFpga<spi::CompactSpi>, mac: Mac) {
             board::con_dec(app.lag.changes());
             board::con_puts(" mute=");
             board::con_dec(app.mute_state() as u32);
+            board::con_puts("\nchip=");
+            board::con_hex(regs::r32(regs::CHIP_ID), 8);
+            board::con_puts(" kb=");
+            board::con_hex(regs::r32(regs::MEMORY_KB), 8);
             board::con_puts("\nphy:");
             let mut found = false;
             fpga.poll_links(false);

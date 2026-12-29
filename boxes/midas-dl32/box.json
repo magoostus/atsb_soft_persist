@@ -2,14 +2,88 @@
   "id": "midas-dl32",
   "manufacturer": "Midas",
   "model": "DL32",
-  "enabled": false,
-  "backend": null,
-  "usb_vid": null,
+  "enabled": true,
+  "backend": "lattice-usb-hid",
+  "usb_vid": "0x26A0",
   "product_pattern": null,
-  "revisions": [],
-  "controller_versions": [],
+  "revisions": [
+    {
+      "id": "A",
+      "name": "Revision A (Xilinx FPGA)",
+      "supported": true,
+      "usb_pid": "0x0006",
+      "fpga": "XC3S1400A",
+      "fpga_idcode": "0x02230093",
+      "max_pages": 271,
+      "untested_pages": 290,
+      "note": "An earlier SoundGrid ran on one real unit, test version.",
+      "backend": "sdx-usb-hid",
+      "original": {
+        "update": "midas-dl32-a-3.1",
+        "level": "simulated",
+        "validation": "On one real revision A DL32 with an older original firmware, 2026-12-28: the official update 3.1, both parts, written from a Mac with ATSB Flasher, 256 blocks confirmed. It started and a Midas console found it. On the same day its owner wrote it again, over ATSB for SoundGrid 1.6.2 (271 pages): 256 blocks confirmed, no retry; it works and the console sees it, his word. Not reported: which inputs and outputs were checked for sound, gain and 48 V afterwards; the way back from a larger firmware.",
+        "note": "Came back on one real unit after SoundGrid 1.6.2",
+        "after_atsb": true,
+        "caution": "One owner wrote it back over ATSB for SoundGrid 1.6.2, and it works. Nobody has tried it over the larger ATSB for AoIP. The official updater of Midas, for Windows, does the same job: have it at hand.",
+        "startup_checks": [
+          "Connect your console to AES50 port A, with the outputs still disconnected, and check that it finds the stagebox."
+        ]
+      }
+    },
+    {
+      "id": "B",
+      "name": "Revision B (Lattice FPGA)",
+      "supported": true,
+      "usb_pid": "0x000D",
+      "fpga": "LFE5U-25F",
+      "fpga_idcode": "0x41111043",
+      "max_pages": 285,
+      "note": "Simulated only, no unit has been tested.",
+      "backend": "lattice-usb-hid",
+      "original": {
+        "update": "midas-dl32-b-3.1",
+        "level": "simulated",
+        "validation": "Simulated only. The official update was read and recognised, and how its updater writes was read from its machine code. ATSB Flasher has not written it to a real DL32 of this type.",
+        "note": "Not tried on a real one with ATSB Flasher",
+        "caution": "ATSB Flasher has never written a real DL32 of this type. The official updater of Midas, for Windows, does the same job: have it at hand.",
+        "startup_checks": [
+          "Connect your console to AES50 port A, with the outputs still disconnected, and check that it finds the stagebox."
+        ]
+      }
+    }
+  ],
+  "controller_versions": null,
+  "firmware_choices": [
+    {
+      "name": "ATSB for SoundGrid",
+      "purpose": "For Waves LV1"
+    },
+    {
+      "name": "ATSB for AoIP",
+      "purpose": "Dante compatible"
+    }
+  ],
+  "update_mode": [
+    "Switch the stagebox off.",
+    "Connect its USB port to this computer.",
+    "Switch it on with the cable connected."
+  ],
+  "after_write": [
+    "Disconnect USB, then switch the stagebox off and on again. It does not restart by itself.",
+    "With USB connected, it starts in update mode again."
+  ],
+  "connect_line": "Connect USB, then power on",
+  "done_line": "Disconnect USB, then switch off and on",
+  "recovery": "ATSB Flasher does not write to the USB update mode, so a write can be repeated.",
+  "interrupted": "Write it again before you use the stagebox. If you switch it on without USB, it may stay dead or start with a part of the firmware. ATSB Flasher does not write to the USB update mode, so a write can be repeated.",
+  "startup_checks": [
+    "Keep all outputs disconnected until the stagebox has started and its levels are right.",
+    "Check that 48 V is off at every input before you connect sources."
+  ],
   "limitations": [
-    "Planned: no firmware, and ATSB Flasher cannot write a DL32.",
-    "Two revisions with different FPGAs. The programming method is known for the old one only, from the notes in docs, and not tried here."
+    "Older type (Xilinx): an earlier SoundGrid, 1.6.2, ran on one real DL32; what is offered now is simulated only. Newer type (Lattice): simulated only, nobody has written a real one.",
+    "Before the first ATSB firmware, write the official update once with ATSB Flasher and check that the stagebox works. It shows that the program can write this unit. The return from an ATSB firmware was done on one unit of the older type, after SoundGrid 1.6.2.",
+    "Which input gets 48 V was tried on one unit of the older type only. Unplug all sources before every write, and check every input afterwards.",
+    "Newer type: only one box of this model with this file on one network. Both would have the same address."
   ]
 }

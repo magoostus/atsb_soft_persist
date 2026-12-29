@@ -10,7 +10,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { ROM = 0x9800, RAM = 0x2000, TX_AT = 0x1c00, QUEUE = 16, PORTS = 2, FRAME = 1536, NOTES = 1 << 20 };
+#ifdef LARGE_MEMORY                      /* a box with 32 inputs: rtl/soc.v */
+enum { ROM = 0xc000, RAM = 0x4000, PEAKS = 48 };
+#elif defined FEW_BLOCK_RAMS              /* the same where the FPGA has few block RAMs */
+enum { ROM = 0x9800, RAM = 0x2800, PEAKS = 48 };
+#else
+enum { ROM = 0x9800, RAM = 0x2000, PEAKS = 28 };
+#endif
+enum { TX_AT = RAM - 0x400, QUEUE = 16, PORTS = 2, FRAME = 1536, NOTES = 1 << 20 };
 /* Registers with a behaviour of their own, as their offset in fw/hal.h. */
 enum { MS = 0x04, ST = 0x08, STATUS = 0x0c, RX = 0x10, RX_TS = 0x14, TX = 0x18, RX_CYC = 0x24, TX_TS = 0x28, TX_CYC = 0x2c, TRIM = 0x40,
        PORT = 0x4c, MB_CTL = 0x50, MCU_RUN = 0x58, PRE = 0x70, RXPHASE = 0x74, RXCHECK = 0x78, AUD = 0x80, AUD_LOOK = AUD + 4 * 5, AUD_SEC = AUD + 4 * 4, AUD_FROM_B = AUD + 4 * 6, AUD_PEAKS = AUD + 4 * 8, AUD_PEAK_SEL = AUD + 4 * 29 };
@@ -19,7 +26,7 @@ typedef struct {
     uint32_t x[32], pc;
     uint8_t rom[ROM], ram[RAM], page[ROM / 8];
     uint32_t reg[64];                    /* what a read of each register gives; compare.py sets them */
-    uint32_t look[16], size[16], from_b[8], peak[28];        /* the audio block: a receive flow each, those of port B behind those of A, its samples; the senders on B; the peaks */
+    uint32_t look[16], size[16], from_b[8], peak[PEAKS];        /* the audio block: a receive flow each, those of port B behind those of A, its samples; the senders on B; the peaks */
     uint32_t selected, high;             /* AUD_LOOK, with AUD_LOOK_DELAY; AUD_PEAK_SEL */
     struct queue { struct { uint8_t f[FRAME]; uint32_t len, ts, cyc; } q[QUEUE]; unsigned first, n; uint32_t phase, check; } port[PORTS];
     unsigned chosen;                     /* the port that the registers of the reception speak of: R_PORT */
@@ -63,7 +70,7 @@ const uint8_t *unit_notes(unit_t *u) { return u->notes; }
 const uint8_t *unit_seen(unit_t *u) { return u->seen; }
 const char *unit_fault(unit_t *u) { return u->fault; }
 uint64_t unit_cycles(unit_t *u) { return u->cycles; }
-uint32_t unit_deepest(unit_t *u) { return 0x11c00 - u->deepest; }
+uint32_t unit_deepest(unit_t *u) { return 0x10000 + TX_AT - u->deepest; }
 
 static void fault(unit_t *u, const char *why) { if (!u->fault[0]) strncpy(u->fault, why, sizeof u->fault - 1); }
 static void note(unit_t *u, const void *p, unsigned n)
@@ -90,7 +97,7 @@ static uint32_t reg_read(unit_t *u, uint32_t at)
     case AUD_SEC: return u->selected & 16 ? 0 : u->look[u->selected];        /* delay and late packets of a flow: as if none had come */
     case AUD_LOOK: return u->selected & 16 ? 0 : u->size[u->selected];
     }
-    if (at >= AUD_PEAKS) return u->peak[((at - AUD_PEAKS) / 4 + (u->high ? 24 : 0)) % 28];
+    if (at >= AUD_PEAKS) return u->peak[((at - AUD_PEAKS) / 4 + (u->high ? 24 : 0)) % PEAKS];
     return u->reg[at / 4];
 }
 
@@ -111,7 +118,7 @@ static void reg_write(unit_t *u, uint32_t at, uint32_t v)
         u->busy = 1; u->reg[TX_TS / 4] = u->reg[ST / 4]; u->reg[TX_CYC / 4] = v & 255;
         return;
     case AUD_LOOK: u->selected = v & 31; return;
-    case AUD_PEAK_SEL: u->high = v & 1; return;
+    case AUD_PEAK_SEL: u->high = v != 0; return;
     case PRE: if (v == 0x50524531) u->reg[PRE / 4] = 3; return;
     case TRIM: case MB_CTL: case MCU_RUN: u->reg[at / 4] = v; return;
     }

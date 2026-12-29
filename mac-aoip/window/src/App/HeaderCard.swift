@@ -11,7 +11,7 @@ struct HeaderCard: View {
     private static let info = """
         ATSB VSC is a sound card whose other side is the audio network. It is compatible with Dante devices and is patched in their controller.
 
-        This window only shows and sets what the background service does. Closing the window or quitting the app leaves the audio running; Off ends it.
+        Closing the window leaves the audio running. Off, or quitting the app, ends it and takes the device off the network. To keep it there without the app, also from the start of the Mac, choose Stay On without This App in the menu of the menu bar icon.
 
         A change of the sample rate or of the channels interrupts the audio for a moment.
 

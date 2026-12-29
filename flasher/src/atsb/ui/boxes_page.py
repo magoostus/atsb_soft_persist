@@ -78,9 +78,11 @@ class BoxesTable(QWidget):
         return box
 
     def _firmware(self, d, c) -> tuple[str, str]:
+        """With its type, if the program writes more than one of this box: one of them can be proven and the other not."""
         if not c.version:
             return f"{c.name}, file not added", ""
-        return f"{c.name} {c.shown_version}", c.level(self.s.registry, d, None)
+        types = sorted(r for box, r in c.update.targets if box == d.id) if c.is_original else c.package.revisions
+        return f"{c.name} {c.shown_version}" + (f", revision {', '.join(types)}" if len(d.supported_revisions) > 1 else ""), c.level(self.s.registry, d, None)
 
     def _line(self, cells) -> None:
         r = self._grid.rowCount()

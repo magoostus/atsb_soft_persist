@@ -51,6 +51,7 @@ static void pins(void)
     for (unsigned i = 0; i < 4; i++) { now[i] = (uint16_t)s32_board_pins(i); con_putc(' '); con_putc((char)('A' + i)); value("=", now[i], 4); }
     con_puts(" changed");
     for (unsigned i = 0; i < 4; i++) { con_putc(' '); con_putc((char)('A' + i)); value("=", now[i] ^ last[i], 4); last[i] = now[i]; }
+    value(" memory=", s32_board_memory(), 8);
     con_putc('\n');
 }
 

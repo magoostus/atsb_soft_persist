@@ -187,8 +187,9 @@ def handle(self, src, dst, p, now):
 
 def st_set_config(self, src, b, now):
     out = _st_set_config(self, src, b, now)
-    if self.master is not None and not self.is_master and not struct.unpack_from('<I', out)[0]:
-        self.pending = None                    # the date will come from the beacon of the master
+    if not struct.unpack_from('<I', out)[0]:
+        # Slave: the date will come from the beacon of the master. As master too: see test_sg.py.
+        self.pending, self.activated = None, self.running
     return out
 
 
@@ -258,14 +259,14 @@ def limited_caps(inputs, outputs):
 
 
 def the_receiver(cfg):
-    """Address of the receiver that comes first above 50 kHz: the server. It sends us a stream marked 0x0020, or our
-    streams to it are not marked 0x0380 (host driver); failing that the most channels, then the first listed."""
+    """Address of the receiver that comes first above 50 kHz: the server. It sends us a stream whose channels
+    begin at 0x0f00, or it waits less than 160 samples, which no driver does; failing that the most channels, then the first listed."""
     best = {}
     for i, t in enumerate(cfg['tx']):
         if t['channels']:
-            sends = any(x['src_mac'] == t['dst_mac'] and x['stream_flags'] == 0x20 for x in cfg['rx'])
+            sends = any(x['src_mac'] == t['dst_mac'] and x['map'] and x['map'][0][0] >= 0xf00 for x in cfg['rx'])
             old = best.get(t['dst_mac'], (sends, False, 0, -i))
-            best[t['dst_mac']] = (sends, old[1] or t['stream_flags'] != 0x380, old[2] + len(t['channels']), old[3])
+            best[t['dst_mac']] = (sends, old[1] or t['stream_flags'] < 160, old[2] + len(t['channels']), old[3])
     return max(best, key=best.get) if best else None
 
 
@@ -313,5 +314,5 @@ def limited_set_config(dev, src, b, now):
     for x in cfg['rx']:
         ok = taken < MAX_RX and x['fpp'] in SIZES
         taken += ok
-        res.append((0x0b if x['stream_flags'] == fake_d.ROUTED_RX_FLAGS else 0) if ok else REFUSED)
+        res.append((0x0b if x['stream_flags'] > 496 else 0) if ok else REFUSED)
     return r[:16] + struct.pack('<%dH' % len(res), *res)

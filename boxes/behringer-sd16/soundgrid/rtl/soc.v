@@ -14,6 +14,28 @@
 //   0x80030000  auxiliary mailbox of the MCU, 16 words (write only);
 //   0x80030040  8 registers written over JTAG (USER2), read only
 //   0x80040000  web page, read only: 4 bits in each word, 31:28, from beside the program (cpu/prog_rom.v)
+// WIDE_AUDIO (audio/audio.v, for a box with 32 inputs): the registers of the audio block, 128 of them, from 0x80050000 on.
+// LARGE_MEMORY, only where the FPGA has the block RAMs: 48 KB of ROM, which is cpu/prog_rom.v of the AoIP firmware with two files more, and 16 KB of RAM.
+// FEW_BLOCK_RAMS, 32 inputs where it has not: the ROM of an SD16, and 10.5 KB of RAM with the frame to send behind them at 0x00012A00, 1.5 KB, instead of 0x80020000. Writes there are dropped
+// while a frame leaves.
+`ifdef WIDE_AUDIO
+`define SOC_AUD 6
+`define SOC_AT 8
+`else
+`define SOC_AUD 4
+`define SOC_AT 6
+`endif
+`ifdef LARGE_MEMORY
+`define SOC_ROM 15
+`define SOC_RAM 13
+`define SOC_RA 11
+`define SOC_LANE 4095
+`else
+`define SOC_ROM 14
+`define SOC_RAM 12
+`define SOC_RA 10
+`define SOC_LANE 2047
+`endif
 module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     input clk, input resetn, output trap,
     // receive queue
@@ -21,6 +43,9 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     output [8:0] rx_addr, input [31:0] rx_data, output reg rx_pop = 0,
     // transmit queue
     output tx_we, output [8:0] tx_addr, output [31:0] tx_data,
+`ifdef FEW_BLOCK_RAMS
+    input tx_clk, input [8:0] tx_ra, output [31:0] tx_q,                 // word tx_ra of the frame, one cycle of tx_clk later (100 MHz domain, eth_txq.v)
+`endif
     output reg tx_send = 0, output reg [10:0] tx_len = 0, output reg [9:0] tx_stamp = 0, input tx_busy,
     // miscellaneous
     output reg [47:0] mac = 0, output reg [31:0] st = 0,
@@ -31,7 +56,7 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     // audio clock: word clock to the PLL, fine adjustment, measurement of the PLL
     output wclk, output reg [23:0] trim = 0, output reg [2:0] clkctl = 0, input [31:0] pll_mon,
     // audio block: registers 0x80 to 0xFC (see rtl/audio/audio.v)
-    output tick_o, output aud_we, output aud_re, output [4:0] aud_a, output [31:0] aud_wd,
+    output tick_o, output aud_we, output aud_re, output [`SOC_AUD:0] aud_a, output [31:0] aud_wd,
     input [31:0] aud_rd, output spare_rd, input [31:0] spare,   // 0x4C: time to spare of the received streams, cleared by a read
     // auxiliary mailbox of the MCU (preamps), JTAG registers, converters
     output mb_we, output [3:0] mb_a, output [31:0] mb_wd, output reg mb_go = 0,
@@ -81,15 +106,21 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     // In block RAMs. Their content does not compress in the bitstream, so the program sets the size of the image, which has a limit
     // (boxes/behringer-sd8/docs/flash-memory.md).
     wire [31:0] rom_q; wire [3:0] page_q;
-    prog_rom rom (.clk(clk), .a(mem_addr[14:2]), .q(rom_q), .page(page_q));
+    prog_rom rom (.clk(clk), .a(mem_addr[`SOC_ROM:2]), .q(rom_q), .page(page_q));
 
     // ---------------------------------------------------------------- RAM (4 lanes of one byte)
-    // 8 KB: 4 blocks.
-    reg [7:0] m0 [0:2047];
-    reg [7:0] m1 [0:2047];
-    reg [7:0] m2 [0:2047];
-    reg [7:0] m3 [0:2047];
-    wire [10:0] ra = mem_addr[12:2];
+    // 8 KB: 4 blocks. LARGE_MEMORY: 16 KB. FEW_BLOCK_RAMS: 12 KB, half of them in LUTs (boxes/shared/xilinx/rtl/cpu_ram.v), the last 1.5 the frame to send.
+`ifdef FEW_BLOCK_RAMS
+    wire [11:0] ra = mem_addr[13:2];
+    wire ram_we = wr && sel_ram && !(ra >= 12'd2688 && tx_busy);
+    wire [31:0] ram_q;
+    cpu_ram #(.MORE(1), .FRAME(384)) ram (.clk(clk), .we({4{ram_we}} & mem_wstrb), .a(ra), .d(mem_wdata), .q(ram_q), .tx_clk(tx_clk), .ta(tx_ra), .tx_q(tx_q));
+`else
+    reg [7:0] m0 [0:`SOC_LANE];
+    reg [7:0] m1 [0:`SOC_LANE];
+    reg [7:0] m2 [0:`SOC_LANE];
+    reg [7:0] m3 [0:`SOC_LANE];
+    wire [`SOC_RA:0] ra = mem_addr[`SOC_RAM:2];
     reg [31:0] ram_q = 0;
     always @(posedge clk) begin
         if (wr && sel_ram && mem_wstrb[0]) m0[ra] <= mem_wdata[7:0];
@@ -98,6 +129,7 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
         if (wr && sel_ram && mem_wstrb[3]) m3[ra] <= mem_wdata[31:24];
         ram_q <= {m3[ra], m2[ra], m1[ra], m0[ra]};
     end
+`endif
 
     // ---------------------------------------------------------------- time
     // ms: milliseconds since the reset. st: sample counter at the frequency `rate`.
@@ -113,10 +145,14 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     end
 
     assign tick_o = tick;
+`ifdef WIDE_AUDIO
+    wire sel_aud = mem_addr[31:16] == 16'h8005;
+`else
     wire sel_aud = sel_reg && mem_addr[7];
+`endif
     assign aud_we = wr && sel_aud;
     assign aud_re = first && sel_aud && mem_wstrb == 0;
-    assign aud_a = mem_addr[6:2];
+    assign aud_a = mem_addr[`SOC_AT:2];
     assign spare_rd = first && sel_reg && mem_wstrb == 0 && mem_addr[7:2] == 6'd19;
     assign aud_wd = mem_wdata;
 

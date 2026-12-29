@@ -1,5 +1,7 @@
 # Copyright (c) 2026 Rieger Gergő and the ATSB contributors
 """The disclaimer: one source, accepted once per text, and nothing is written without it. SIMULATED stageboxes."""
+import errno
+
 import pytest
 
 from window_driver import open_window  # noqa: F401 - first: chooses the Qt platform; also a fixture
@@ -8,6 +10,7 @@ from PySide6.QtWidgets import QLabel  # noqa: E402
 
 from firmware_files import make  # noqa: E402
 from atsb import cli  # noqa: E402
+from atsb.core import state  # noqa: E402
 from atsb.core.errors import ManagerError  # noqa: E402
 from atsb.core.terms import Terms, load_terms  # noqa: E402
 from atsb.operations.base import Job, Outcome  # noqa: E402
@@ -67,6 +70,17 @@ def test_no_operation_writes_without_it(fresh, unit, factory_file, make_op):
     assert not fresh.terms_accepted
     fresh.accept_terms(fresh.terms.version)
     assert op.run(Job(), ALL).outcome is Outcome.VERIFIED
+
+
+def test_accepted_also_with_a_full_disk(fresh, monkeypatch):
+    """It counts for this run, and is asked again at the next start."""
+    def full(*_):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(state, "write_json", full)
+    fresh.accept_terms(fresh.terms.version)
+    assert fresh.terms_accepted
+    fresh._accepted_now = False
+    assert not fresh.terms_accepted
 
 
 def test_a_changed_text_is_asked_again(fresh):

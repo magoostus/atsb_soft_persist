@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Rieger Gergő and the ATSB contributors
-// The app: one window and a menu bar icon. It only shows and sets what the service does, and may be quit without any effect on the audio.
+// The app: one window and a menu bar icon. It shows and sets what the service does, and holds the device on the network while it runs.
 import SwiftUI
 import VSCControl
 
@@ -10,11 +10,13 @@ struct ATSBVSCApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model: ServiceModel
     private let visibility: Visibility
+    private let presence: Presence
 
     init() {
         Self.yieldToRunningCopy()
         let model = ServiceModel(path: Self.controlPath)
         _model = State(initialValue: model)
+        presence = Presence(path: Self.controlPath)
         visibility = Visibility { model.setLive($0) }
     }
 

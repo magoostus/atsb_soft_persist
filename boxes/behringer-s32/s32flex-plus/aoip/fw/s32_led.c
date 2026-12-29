@@ -3,8 +3,9 @@
  * License: PolyForm Noncommercial 1.0.0. */
 /* The LEDs of the ports. See s32_led.h.
  *
- * Port A: green with a link, red without one. Port B without a cable: a green flash for what port A receives, as in the SoundGrid firmware of this box. With a cable in B its own
- * network is more important: green when it is used, green with a short red while it looks for an address or has another clock, red when both cables lead into one network. */
+ * Port A: green with a link, red without one. Port B without a cable: a green flash for what port A receives, as in the SoundGrid firmware of this box, until B has been in use once. From
+ * then on red: with audio on A the flash is a steady green, and nobody would see that the cable of B is out. With a cable in B its own network is more important: green when it is used,
+ * green with a short red while it looks for an address or has another clock, red when both cables lead into one network. (The red of B without its cable: Eq-Libre.) */
 #include "s32_led.h"
 #include "mode.h"
 #include "side.h"
@@ -19,7 +20,7 @@ unsigned s32_led_reg(const s32_led_in_t *in, uint32_t ms)
     else if (in->identify) a = b = GREEN;                                   /* s32_main.c lights all four */
     else {
         a = in->links & 1 ? GREEN : NO_LINK;
-        b = in->b == SIDE_OFF ? (in->activity ? GREEN : OFF) : in->b == SIDE_USED ? GREEN : in->b == SIDE_SAME_NET ? FAULT : slow < 256 ? FAULT : GREEN;
+        b = in->b == SIDE_OFF ? (in->two ? NO_LINK : in->activity ? GREEN : OFF) : in->b == SIDE_USED ? GREEN : in->b == SIDE_SAME_NET ? FAULT : slow < 256 ? FAULT : GREEN;
     }
     return b << 2 | a;
 }

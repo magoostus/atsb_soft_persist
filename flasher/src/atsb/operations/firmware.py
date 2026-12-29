@@ -23,8 +23,8 @@ POWER = Acknowledgement(
     "keep-power", "Keep power and USB connected.")
 
 # Ids of the statements that only some writes ask for: a firmware without a proven run, a proven one on a box whose way back nobody has
-# tried, and an older version than the last one.
-UNPROVEN, WAY_BACK, DOWNGRADE = "unproven", "way-back", "downgrade"
+# tried, an image larger than any that such a box has had, and an older version than the last one.
+UNPROVEN, WAY_BACK, LARGER, DOWNGRADE = "unproven", "way-back", "larger", "downgrade"
 
 NO_WAY_BACK_YET = "Nobody has reported yet that the original firmware came back after an ATSB firmware on this model."
 
@@ -82,10 +82,18 @@ def is_downgrade(record: dict | None, package: Package, names: tuple[str, ...] =
     try:
         if version_key(version) <= version_key(package.version):
             return False
-    except ValueError:          # kept by an earlier program that took other spellings: it cannot be compared, so it is asked
+    except ValueError:                   # another spelling of an earlier program: it cannot be compared, so it is asked
         pass
-    written = record.get("firmware") or ""
+    written = record.get("firmware", "")
     return written in [f"{name} {version}" for name in (package.name, *names)] or not written.endswith(f" {version}")
+
+
+def _note(keep, *args, **values) -> None:
+    """Record how a write ended. The stagebox is what it is by now: a full disk must not turn that into another result."""
+    try:
+        keep(*args, **values)
+    except OSError as e:
+        log.error("the end of the write is not recorded: %r", e)
 
 
 def program(op: Operation, job: Job, device, image: Image, label: str, version: str | None) -> Component:
@@ -101,16 +109,19 @@ def program(op: Operation, job: Job, device, image: Image, label: str, version: 
     backend.validate(device, image)
     job.step("Starting", critical=True)
     before = s.state.device(device.key)
-    s.state.set_device(device.key, model=device.definition.id, firmware=label, version=version, status="writing")
+    try:
+        s.state.set_device(device.key, model=device.definition.id, firmware=label, version=version, status="writing")
+    except OSError as e:                 # nothing was sent yet, and it has to be said that way
+        raise ManagerError("RECORD_NOT_KEPT", repr(e), what=f"ATSB Flasher notes every write before it begins, and could not: {e.strerror or e}.") from e
     try:
         report = backend.program(device, image, lambda done, total, what: job.step(what, done, total, critical=True))
     except ManagerError as e:
         if e.modified == NOTHING_CHANGED:      # refused before the first block: the earlier firmware is still there
-            s.state.restore_device(device.key, before)
+            _note(s.state.restore_device, device.key, before)
         else:
-            s.state.set_device(device.key, status="interrupted")
+            _note(s.state.set_device, device.key, status="interrupted")
         return Component("Stagebox firmware", Outcome.FAILED, e.what, e)
-    s.state.set_device(device.key, status="written", detail=report.detail)
+    _note(s.state.set_device, device.key, status="written", detail=report.detail)
     if report.read_back:
         return Component("Stagebox firmware", Outcome.VERIFIED, f"{label} written and read back.")
     return Component("Stagebox firmware", Outcome.VERIFIED,
@@ -163,6 +174,8 @@ class InstallFirmware(Operation):
             payload = self.s.payload(self.package)
             digest = sha256_bytes(payload)
             plan.ok("Firmware integrity", f"SHA-256 {self.package.sha256[:16]}…")
+            if reason := self.s.registry.unwanted(payload):
+                raise ManagerError("PACKAGE_INVALID", self.package.id, what=reason, next_steps="Choose another firmware.")
             if owner := self.s.registry.other_owner(self.package, digest):
                 raise ManagerError("WRONG_PACKAGE", f"{self.package.id}: its image is known for {owner}",
                                    what=f"The image of this package is known for {owner}, whatever its manifest says.")
@@ -183,6 +196,10 @@ class InstallFirmware(Operation):
         plan.acknowledgements += [SAFE_AUDIO, POWER]
         d = self.device
         add_level(plan, d, self.s.registry.proven(digest, d.definition.id, d.revision.id, d.controller_version))
+        if backend.larger_than_proven(d, self.image):
+            plan.acknowledgements.append(Acknowledgement(
+                LARGER, f"Not tested on a real {d.name} of this type, and larger than its original firmware. "
+                        "You may not be able to return to the original firmware."))
         record = self.s.state.device(d.key, d.definition.id)
         if is_downgrade(record, self.package, self.s.registry.names(d.definition.id, self.package.name)):
             plan.warn("Version", f"Version {record['version']} was written before. This is a downgrade.")
@@ -196,7 +213,7 @@ class InstallFirmware(Operation):
                           retry_steps(c.error, self.device.definition), retry=self.id)
         box = self.device.definition
         return Result(self.id, c.outcome, "Firmware written. Check that the stagebox starts", [c],
-                      [*box.after_write, *box.startup_checks], device_key=self.device.key)
+                      [*box.after_write, *box.startup_checks], box.startup_checks, device_key=self.device.key)
 
     def execute(self, job: Job) -> Component:
         return program(self, job, self.device, self.image, self.package.label, self.package.version)
@@ -260,9 +277,9 @@ class RestoreFactory(Operation):
         if c.outcome is Outcome.FAILED:
             return Result(self.id, Outcome.FAILED, "The factory firmware was not restored", [c],
                           retry_steps(c.error, self.device.definition), retry=self.id)
+        checks = self.device.revision.original.startup_checks
         return Result(self.id, c.outcome, "Factory firmware written. Check that the stagebox starts", [c],
-                      [*self.device.definition.after_write, *self.device.revision.original.startup_checks],
-                      device_key=self.device.key)
+                      [*self.device.definition.after_write, *checks], checks, device_key=self.device.key)
 
 
 OPERATIONS = {c.id: c for c in (InstallFirmware, RestoreFactory)}

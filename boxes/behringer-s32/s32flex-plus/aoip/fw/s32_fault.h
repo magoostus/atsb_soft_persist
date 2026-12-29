@@ -2,7 +2,7 @@
  * Copyright (c) 2026 S32 AoIP port contributors
  * License: PolyForm Noncommercial 1.0.0.
  *
- * What happens when the program crashes: every exception without a handler of its own silences the outputs, switches 48 V off and starts the processor again. */
+ * What happens when the program crashes: every exception without a handler of its own silences the outputs, switches 48 V off, empties the FPGA and starts the processor again. */
 #ifndef S32_FAULT_H
 #define S32_FAULT_H
 

@@ -24,29 +24,15 @@ def run(cmd, log_path=None):
 
 
 def sim():
-    vvp_out = BUILD / "tb_integrated.vvp"
-    run(
-        [
-            "iverilog",
-            "-g2012",
-            "-Irtl",
-            "-o",
-            str(vvp_out),
-            "rtl/pll.v",
-            "rtl/clock.v",
-            "rtl/audio.v",
-            "rtl/digital.v",
-            "rtl/tx.v",
-            "rtl/rx.v",
-            "rtl/link.v",
-            "rtl/top.v",
-            "tb/tb_integrated.v",
-        ],
-        BUILD / "sim_compile.log",
-    )
-    out = run(["vvp", str(vvp_out)], BUILD / "simulation.log")
-    print(out)
-    assert "ALL 14 INTEGRATED FPGA TESTS PASSED" in out, "Simulation did not pass"
+    """Every bench beside the whole gateware, each until it says that it passed."""
+    rtl = [f"rtl/{name}.v" for name in ("pll", "clock", "audio", "digital", "tx", "rx", "link", "top")]
+    for bench, passed in (("tb_integrated", "ALL 14 INTEGRATED FPGA TESTS PASSED"), ("tb_outputs", "ALL OUTPUT TESTS PASSED")):
+        vvp_out = BUILD / f"{bench}.vvp"
+        run(["iverilog", "-g2012", "-Irtl", "-Itb", "-s", bench, "-o", str(vvp_out), *rtl, "tb/ecp5_models.v", f"tb/{bench}.v"],
+            BUILD / f"{bench}_compile.log")
+        out = run(["vvp", str(vvp_out)], BUILD / f"{bench}.log")
+        print(out)
+        assert passed in out, f"{bench} did not pass"
 
 
 def synth():

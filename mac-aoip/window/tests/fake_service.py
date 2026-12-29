@@ -29,7 +29,7 @@ INTERFACES = [{"interface": "en7", "label": "USB 10/100/1000 LAN", "ip": "192.0.
 class Fake:
     def __init__(self, a):
         self.a = a
-        self.on, self.name, self.rate, self.outs, self.ins, self.latency = not a.off, "ATSB-MAC", a.rate, a.outs, a.ins, 5
+        self.on, self.background, self.name, self.rate, self.outs, self.ins, self.latency = not a.off, False, "ATSB-MAC", a.rate, a.outs, a.ins, 5
         self.lead, self.remote_address = a.lead or ("prefer" if a.clock == "leading" else "never"), False
         self.transmit, self.receive = not a.no_transmit, not a.no_receive
         self.chosen = ["en7", "" if a.b == "none" else "en21"]
@@ -80,7 +80,7 @@ class Fake:
                            "from": {"channel": channel, "unit": f"SD16-{n // 16 + 1}"} if patched else None, "state": state if patched else ""})
         if self.a.count:
             self.counts[0] += self.random.random() < 0.3
-        return {"version": "0.2.0", "on": self.on, "name": self.name, "rate": self.rate, "channels_out": self.outs, "channels_in": self.ins, "latency_ms": self.latency,
+        return {"version": "0.3.0", "on": self.on, "background": self.background, "name": self.name, "rate": self.rate, "channels_out": self.outs, "channels_in": self.ins, "latency_ms": self.latency,
                 "transmit": self.transmit, "receive": self.receive,
                 "clock": self.a.clock, "lead": self.lead, "leader": "02:53:3d:3d:fc:96" if self.a.clock != "none" else "", "driver": self.a.driver, "remote_address": self.remote_address,
                 "networks": [self.network(0), self.network(1)], "interfaces": INTERFACES, "outputs": outputs, "inputs": inputs, "tone": self.tone,
@@ -94,6 +94,10 @@ class Fake:
         value = order.get(key)
         if key == "on":
             self.on = bool(value)
+        elif key == "background":
+            self.background = bool(value)
+        elif key == "hold":
+            pass
         elif key == "name":
             self.name = str(value)[:31]
         elif key == "rate" and value in (48000, 96000):

@@ -5,12 +5,15 @@
  * The Makefile says where the image lies, SLOT_BASE and SLOT_BYTES: alone in
  * the box at 0x08002000, where the stock bootloader starts it, or behind the
  * SoundGrid program at 0x0801D000, where the loader of ../../mcu/s32-loader
- * does. The image is packed with mcu_image.py before flashing. RAM is 48 KB.
+ * does. The image is packed with mcu_image.py before flashing.
+ * RAM: 20 KB. One kind of S32 has 48 KB, the other one less: programs linked
+ * for 48 and for 32 KB did not start there, one for 20 KB did (found by
+ * Eq-Libre, public issue 3 of ATSB). So this one stays within 20 KB on both.
  * Nothing here flashes the box. */
 MEMORY
 {
     FLASH (rx) : ORIGIN = SLOT_BASE, LENGTH = SLOT_BYTES
-    RAM  (rwx) : ORIGIN = 0x20000000, LENGTH = 48K
+    RAM  (rwx) : ORIGIN = 0x20000000, LENGTH = 20K
 }
 
 ENTRY(Reset_Handler)
@@ -47,6 +50,14 @@ SECTIONS
     } > RAM AT > FLASH
     _sidata = LOADADDR(.data);
 
+    /* Kept over a reset (s32_fault.c), if the bootloader leaves it alone. Low in the RAM, because the loader has its stack and two buffers of 4 KB at the top; its variables are a few
+     * bytes at the bottom, below these. */
+    .noinit (NOLOAD) : ALIGN(4)
+    {
+        *(.noinit)
+        _enoinit = .;
+    } > RAM
+
     .bss (NOLOAD) : ALIGN(4)
     {
         _sbss = .;
@@ -54,13 +65,6 @@ SECTIONS
         *(COMMON)
         . = ALIGN(4);
         _ebss = .;
-    } > RAM
-
-    /* Kept over a reset (s32_fault.c), if the bootloader leaves it alone. */
-    .noinit (NOLOAD) : ALIGN(4)
-    {
-        *(.noinit)
-        _enoinit = .;
     } > RAM
 
     /DISCARD/ :
@@ -72,6 +76,7 @@ SECTIONS
 
 ASSERT(ADDR(.vector_table) == ORIGIN(FLASH), "vector table must sit at the app base")
 ASSERT(SIZEOF(.vector_table) == 84 * 4, "vector table must hold 16 + 68 entries")
-ASSERT(_enoinit + _min_stack <= _estack, "less than 4 KB RAM left for the stack")
-/* The loader has its stack and two buffers of 4 KB at the top of the RAM: what is to outlive a reset lies below them. */
-ASSERT(SLOT_BASE != 0x0801D000 || _enoinit <= 0x20009000, "the loader would write over .noinit")
+/* How deep the stack can get is worked out by check_stack.py for each program: some 800 bytes. */
+ASSERT(_ebss + _min_stack <= _estack, "less than 4 KB RAM left for the stack")
+/* 12 KB at the top for the loader, if it has 20 KB too. */
+ASSERT(_enoinit <= 0x20002000, "the loader would write over .noinit")

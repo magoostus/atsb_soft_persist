@@ -1,5 +1,8 @@
 // Copyright (c) 2026 xiaoyu and the S32Flex+ contributors
-// AES3 (IEC 60958-4 professional stereo): Byte 0 = 0x91 (Pro, PCM, No Emphasis, Locked, 48 kHz),
+// The eight stereo lines, the first byte of the channel status and the channels of the AES/EBU sockets: found by Eq-Libre on a real S32
+// (https://github.com/riegergogi2001/atsb/issues/3).
+//
+// AES3 (IEC 60958-4 professional stereo): Byte 0 = 0x85 (Pro, PCM, No Emphasis, Locked, 48 kHz),
 // Byte 1 = 0x02 (2ch stereo), Byte 2 = 0x2C (24-bit max & sample length).
 // At 96 kHz the bit cell halves to 4 PLL_OUT cycles; the audio and channel status stay the same.
 module aes_tx(
@@ -22,7 +25,7 @@ module aes_tx(
   end
  endfunction
 
- localparam [183:0] STAT = 184'h2c0291;
+ localparam [183:0] STAT = 184'h2c0285;
  localparam [191:0] CS   = {crcc(STAT), STAT};
  reg [7:0] frame = 0, pre = 0;
  reg [27:0] body = 0;
@@ -50,6 +53,8 @@ module aes_tx(
  end
 endmodule
 
+// The outputs of one sample, out of a memory of two samples: the engine writes one while the other one plays. Two kinds of the S32 exist, and one gateware
+// serves both as the original one does: outputs 1 to 16 leave on two lines of 8 channels (da) and on eight lines of 2 (stereo) at once.
 module outputs(
  input clk,
  input [9:0] phase,
@@ -58,12 +63,14 @@ module outputs(
  input we,
  input [4:0] ch,
  input [23:0] sample,
+ input play_stereo,
  output reg [1:0] da,
+ output reg [7:0] stereo,
  output adat,
  output aes_a,
  output aes_b
 );
- initial begin da = 0; end
+ initial begin da = 0; stereo = 0; end
  reg [23:0] ram[0:63];
  integer i;
  initial for (i = 0; i < 64; i = i + 1) ram[i] = 0;
@@ -82,10 +89,27 @@ module outputs(
  reg adat_r = 0;
  initial adat_r = 0;
 
- aes_tx a(clk, phase, dbl, ram[{~bank, 4'b1100, subframe}], aes_a);
- aes_tx b(clk, phase, dbl, ram[{~bank, 4'b1101, subframe}], aes_b);
+ // The two AES/EBU sockets carry RX 16/17 and 18/19, which are AES/EBU OUT 1 to 4 of the SG4000 in LV1.
+ aes_tx a(clk, phase, dbl, ram[{~bank, 4'b1000, subframe}], aes_a);
+ aes_tx b(clk, phase, dbl, ram[{~bank, 4'b1001, subframe}], aes_b);
  // ADAT is 48 kHz only in this build; hold the optical output quiet at double rate.
  assign adat = dbl ? 1'b0 : adat_r;
+
+ // Eight I2S lines, line 0 with outputs 1 and 2: 32 bit clocks for each side, the left one with the frame clock low, the first bit one clock behind its
+ // edge, changes on the falling edge. While a bit is on the lines, the next one of each line is read from the memory, one line per clock.
+ // They open and close between two words only: a word that is cut is another number, up to full scale.
+ wire [2:0] line = phase[2:0];
+ wire [4:0] cell_no = dbl ? phase[7:3] : phase[8:4];
+ wire [23:0] side = ram[{~bank, 1'b0, line, subframe}];
+ wire cell_end = dbl ? &phase[2:0] : &phase[3:0];
+ reg play = 0;
+ wire next_bit = play && cell_no < 5'd24 && side[5'd23 - cell_no];
+ reg [6:0] next = 0;
+ always @(posedge clk) begin
+  if (cell_end) stereo <= {next_bit, next};
+  else if (line != 3'd7) next[line] <= next_bit;
+  if (cell_end && cell_no == 5'd31) play <= play_stereo;
+ end
 
  always @(posedge clk) begin
   if (we) ram[{bank, ch}] <= sample;

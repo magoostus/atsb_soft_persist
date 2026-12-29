@@ -43,7 +43,27 @@ flowchart TB
 for outputs 9 to 12.
 
 Every sample has a **date**, the value of the sample counter of the clock master when it was taken. A receiver plays it a fixed time after its date, so packets may come early, late or in any order:
-80 samples at 44.1 and 48 kHz, 160 at 88.2 and 96 kHz, 1.7 ms both.
+80 samples at 44.1 and 48 kHz, 160 at 88.2 and 96 kHz, 1.7 ms both, unless LV1 [asks for another time](#how-long-the-outputs-wait).
+
+### A new patch while sound plays
+
+LV1 sends each patch as a new configuration with a token of its own, and a date on which it begins. Packets of the old one, dated before it, still arrive after the date; those of the new one come a packet and its way later. No single moment is right for both.
+So the audio block has **two receive sets**, each with its token, its streams, their packet sizes and its map from channels to outputs. The token of a packet chooses its set. The set in which its stream was found stays with the packet into the jitter buffer: it is not asked for again, because another one may be open by then.
+
+- The program writes the next configuration into the set that is closed, some milliseconds before the date, and opens it with the token (`rx_open()` in `fw/audio.c`). Both are open around the date. The old one is closed when its
+  last packets would be too late anyway: as long after the date as the outputs wait.
+- **A set is closed as soon as the program chooses it for writing** (register 30), and what was on its way through it is dropped there and then. A packet that was dropped stays dropped: the set opens again with its token, which the program writes last. So a map does not change under a packet, however slow the program is.
+- **The check sequence never leaves the frame.** Only the end of a frame tells which word was the last. A word is copied to the jitter buffer only if another whole one came behind it, and the frame ends where it ends for `eth_rxq.v`,
+  which has checked it: after two dibits without CRS_DV, because that line may toggle over the last ones.
+- Left as it is: a sender that goes on with the old token after the date is played by its old map until that set is closed, some milliseconds. If the new patch gives that output to another channel, the two mix by the packet, at the level of the programme.
+
+Up to 1.6.0 there was one map, written while packets came: an output could play another channel for a packet, or the check sequence as a sample, at full scale for about half of all values. Simulated (`make test-rx-sets test-audioswitch`, complete system, `patch`).
+In the FPGA it takes the second half of the map and the table of the streams, both in LUTs used as memory: 52 RAM16X1D, or 104 LUTs, and 72, or 144 LUTs, in a box with 32 inputs. No block RAM more. The rest of the logic is about as large as before. A figure for it would say nothing:
+the LUTs that Yosys counts move by some hundred between two runs of nearly the same source. The memories were counted for the audio block alone, with
+`synth_xilinx -family xc3sa -top audio -noiopad -flatten; stat`.
+**Timing at 100 MHz and the room in the old DL32 are Pending**: only ISE can tell. The old DL32 had 0.05 to 0.12 ns to spare and 95 % of its slices in use, and its map now has twice the places. In the netlist of Yosys no path that has changed is longer than the longest ones that were there,
+but the flags `hit` and `wait_crc` and the state of the receiver have one level of logic more. In the first build, read the timing of the paths to `tokq`, `lk2`, `mvq`, `hit` and `wait_crc`, and look in the synthesis report that `map` and `from` are distributed RAM.
+The new DL32 has another FPGA (Lattice) and room enough: there the image was built with nextpnr, and the clock that must do 100 MHz does 108 and 122 MHz in two builds. It has not been on a box.
 
 ## The clock
 
@@ -129,7 +149,7 @@ Simulated without the web page (`make loop-time NET=0`, scenario `ionic`, delays
 RAMs in one column (`rtl/cpu/prog_rom.v`). With them all 32 block RAMs of the FPGA are in use. The size in the
 FPGA is Pending: Yosys counts 212 LUTs and 16 flip-flops more, about 150 slices as densely as this design is packed.
 
-Another version of GCC can give a larger program. With the web page only 128 bytes are free: if it does not fit, use GCC 16.2.0, or build with `NET=0`.
+Another version of GCC can give a larger program. With the web page only 52 bytes are free, 20 in the old DL32: if it does not fit, use GCC 16.2.0, or build with `NET=0`.
 
 ## Port B
 
@@ -145,7 +165,7 @@ DHCP, a link-local address when no server answers, a fixed address with the OUT 
 - **Part of the normal image.** `NET=0` leaves it out, in the program (`make fw NET=0`, folder `build/fw-no-net/`) and in the image
   (`NET=0 make firmware BOX=behringer-sd16 FIRMWARE=soundgrid`, named `behringer-sd16-soundgrid-no-net.bit`). Both must agree: the parameter `NET` of `rtl/top.v` lets IPv4
   and ARP frames through the receive queue. `build_remote.sh` sees to it.
-- **Room.** The program takes 27,844 bytes of 28,672, and 17,030 without the page. RAM: 444 bytes free above the 2 KB of the
+- **Room.** The program takes 28,620 bytes of 28,672, and 17,030 without the page in 1.4.0. RAM: 428 bytes free above the 2 KB of the
   stack, 1,052 without; the deepest stack seen is 720 bytes. What the compiler puts into its callers decides about 1 % of the size either
   way: `APART` in `fw/util.h` and `NET_FLAGS` in `fw/Makefile` settle it, both found by measuring.
 - **SoundGrid comes first.** The queue takes an IPv4 or ARP frame only while fewer than 2 frames wait, so 14 of its 16 places
@@ -192,6 +212,25 @@ What they are: [using the SD16](user-guide.md#digital-outputs).
 - Cost, estimated with Yosys and not with ISE: 2 block RAMs, about 600 flip-flops and 600 LUTs, 3 to 4 % of the chip. At 100 MHz only
   what the number of outputs asks for: the choice of the memory, 4 flags, one more bit in the map.
 
+## How long the outputs wait
+
+Every sample has a date, and an output plays it a fixed number of samples later. Boxes that wait equally long play together, so each box follows what LV1 asks for (`sg_play_wait()` in `fw/sg_config.c`):
+
+- **Where it is said:** bytes 12 and 13 of each received stream in `stream.set_config`, in samples: the network buffer of the sender less 4 packets. **Hardware**, one SD16 with LV1 16.5 and the
+  driver of a Mac at 96 kHz, 2026-12-26: buffer 288 gave 160, 512 gave 384, 1024 gave 896. WavesProtocol calls the field `stream_flags` and took 896 for the mark of a driver. That a DSP server counts the same way is
+  **Inferred**; none was there. `wait` in [`GET /d`](http-api.md) says what the box makes of it.
+- **Never less than a packet needs:** its own samples and 0.67 ms for the way, 48 samples for packets of 16 at 48 kHz. In recordings of LV1 at 48 kHz, packets of 32 samples came 38 to 55 samples after their date (99.9 %), single ones up to 182.
+- **Never more than the memory holds:** 255 less one packet, so 239 or 223. LV1 offers larger buffers at 96 kHz, for a computer and up to 448 for a server: then the box waits as long as it can, and
+  does not play together with a box that has more memory.
+- **The usual 1.7 ms** without a wish. One time for the whole box, that of the server: its streams number their channels from `0x0F00` on. With a computer beside it at least the usual time; without a server the
+  longest that is asked for. Only streams count that play to an output of the box.
+- **While sound plays,** a new time would be a jump. The outputs fade, take it after 192 samples, and come back; the inputs are sent on all the while. A longer time is taken at once, a shorter one
+  when LV1 has not changed its mind for 24,000 samples: several changes in a row are one fade, not many.
+- **While the outputs are silent** it is written with the configuration. That makes one gap, and the stream settles again from there: after a change of the sample rate about 0.2 s more silence
+  than without a new time (**Inferred** from the simulation). A configuration that asks for the same time costs nothing.
+
+**Simulated only.** A short time leaves less in reserve for a busy network: look at Reserve on the web page.
+
 ## 88.2 and 96 kHz
 
 - The word clock is the sample rate itself and the audio PLL still multiplies it by 512, so everything in the converter
@@ -214,7 +253,7 @@ What they are: [using the SD16](user-guide.md#digital-outputs).
 - **LV1 may not show a refused stream.** At 48 kHz, with an earlier limit of 2 streams, the missing channels were simply
   silent. A recorder that asks an SD16 for more than fits gets the first stream and silence on the others: patch it 8 channels,
   which come as one stream.
-- The outputs play 160 samples behind the clock, the same 1.7 ms as 80 samples at 48 kHz, and stay silent after a change of
+- Without a wish of LV1 the outputs play 160 samples behind the clock, the same 1.7 ms as 80 samples at 48 kHz. They stay silent after a change of
   rate until the stream has settled, 3 s.
 
 ### Return of the ADC data

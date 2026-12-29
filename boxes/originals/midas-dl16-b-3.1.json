@@ -1,0 +1,30 @@
+{
+  "note": "SHA-256 of the payloads inside the official DL16 updater, those of the Lattice type. No manufacturer content is stored here.",
+  "name": "Original Midas",
+  "purpose": "For X32, M32",
+  "manufacturer": "Midas",
+  "title": "DL16 Firmware 3.1",
+  "files": [
+    ".zip",
+    ".exe"
+  ],
+  "payloads": {
+    "fpga": {
+      "symbol": "_l_fpgabin",
+      "size": 582690
+    },
+    "controller": {
+      "symbol": "_mcubin",
+      "size": 16384
+    }
+  },
+  "releases": [
+    {
+      "version": "3.1",
+      "sha256": {
+        "fpga": "36531b6d2d54d32a84283bcae49cf18d36573aeb3a2dbeb69390b0b4b63ea398",
+        "controller": "0b6bb461e5daab1cef472f7690936c0721d6b02b2db150a4bb0a39f5a5780fa6"
+      }
+    }
+  ]
+}

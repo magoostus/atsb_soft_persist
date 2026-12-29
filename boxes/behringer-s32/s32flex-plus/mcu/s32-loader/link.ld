@@ -3,20 +3,22 @@
  * Behringer S32 multi-mode loader slot (GD32F303).
  *
  * FLASH: 0x08002000 .. 0x08005FFF (bootloader blocks 4..11, 16 KB).
- * RAM:   0x20000000 .. 0x2000BFFF (48 KB). The loader keeps the reset clock
+ * RAM:   0x20000000 .. 0x20004FFF (20 KB, as in ../s32-fw/link.ld). Two
+ *        buffers of 4 KB lie on the stack. The loader keeps the reset clock
  *        (HSI 8 MHz) and does not start a PLL.
  */
 MEMORY
 {
     FLASH (rx)  : ORIGIN = 0x08002000, LENGTH = 16K
-    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 48K
+    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 20K
 }
 
 ENTRY(Reset_Handler)
 EXTERN(__VECTORS)
 
 _estack = ORIGIN(RAM) + LENGTH(RAM);
-_min_stack = 0x1000;
+/* That the loader needs no more: tools/stack_check.py, on the finished file. */
+_min_stack = 0x2800;
 
 SECTIONS
 {
@@ -67,4 +69,4 @@ SECTIONS
 ASSERT(ADDR(.vector_table) == 0x08002000, "vector table must sit at 0x08002000");
 ASSERT(SIZEOF(.vector_table) == (16 + 68) * 4, "vector table must hold 16 + 68 entries");
 ASSERT(_app_end <= 0x08006000, "loader exceeds its 16 KB slot (blocks 4..11)");
-ASSERT(_ebss + _min_stack <= _estack, "less than 4 KB RAM left for the stack");
+ASSERT(_ebss + _min_stack <= _estack, "less than 10 KB RAM left for the stack");

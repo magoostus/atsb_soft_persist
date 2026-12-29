@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Pads of the old DL32 for check_reports.sh: those of the SD16, which lie on the same balls, and those that only this board has, without figures: no real one has been measured.
+#firmware
+# Beside its own data the master clock leaves with BCLK here (adda_s32.v), from a plain flip-flop of its pad. The figure is that of the SD16.
+adc_mclk     OFF1      0/0
+adc_d<2>     IDDR2     0/5
+adc_d<3>     IDDR2     0/5
+dac_d<1>     OFF1      0/0
+dac_mclk     OFF1      0/0
+dac_bclk     OFF1      0/0
+dac_fsync    ODDR2     0/0

@@ -11,6 +11,7 @@
  *   damaged    audio packets damaged; gaps in the outputs; both modulo 65536, since the last clear
  *   silence    longest digital silence in an output, in steps of 16 samples (rtl/audio/cut_watch.v)
  *   reserve    time to spare of the received streams, samples, the least since the last reading (R_SPARE in hal.h); 255: none came
+ * With 32 inputs and 16 outputs the lists of inputs and outputs are as long, and `aes` is empty.
  *   gain       of inputs 1 to 16, dB. p48  48 V commanded, 0 while locked: the voltage is not measured. ref  of outputs 1 to 8, dBu
  *   lv1gain    what LV1 itself last sent, -4: nothing yet. lv1p48  the same for 48 V, -1: nothing yet
  *   in, out, aes   of inputs, outputs 1 to 8, digital outputs 9 to 12: peaks, dBFS (peaks_db(): 0 is a clip, -94 nothing)
@@ -18,7 +19,7 @@
  * The details, for GET /d:
  *   mac, ip, mask, router   byte by byte. ip 0: none yet. lease  seconds left, 0: the address is our own choice
  *   ipset      what became of an address set on the page, choice_state()
- *   link, speed   of each port: 1 there; bits 4:2 of register 31 of its PHY: 1 and 5 are 10 Mb/s half and full duplex, 2 and 6 100 Mb/s
+ *   link, speed   of each port: 1 there; bits 4:2 of register 31 of its PHY, 2:0 of register 30 of a KSZ8081: 1 and 5 are 10 Mb/s half and full duplex, 2 and 6 100 Mb/s
  *   port       the port in use, 0 A, 1 B. changes  of it since start-up, modulo 256
  *   crc        frames with a wrong check sequence, modulo 256
  *   switch     OUT switch: 0 1-8, 1 9-16, 2 17-24. preamps  R_PRE in hal.h
@@ -34,10 +35,10 @@
 #include "box.h"
 #include <stdint.h>
 
-#define WEB_STATE_PARTS    5
-#define WEB_STATE_LEN      (570 + sizeof BOX_NAME - 1)   /* with the build string of identity.c, which names the box; tests/host/test_web.py compares */
+#define WEB_STATE_PARTS    (BOX_WIDE ? 9 : 5)
+#define WEB_STATE_LEN      ((BOX_WIDE ? 851 : 570) + sizeof BOX_SHORT_NAME - 1)   /* with the build string of identity.c, which names the box; tests/host/test_web.py compares */
 #define WEB_DETAILS_PARTS  3
-#define WEB_DETAILS_LEN    361
+#define WEB_DETAILS_LEN    372
 
 /* Writes part `part` at `d`, those of the details behind those of the state, and returns its length. */
 unsigned web_state(unsigned part, uint8_t *d, uint32_t ms);

@@ -4,7 +4,9 @@
 
 The balls are compared with the pinout that is documented for the board (boxes/behringer-sd8/docs/fpga-pinout.md), and the gate of the build that looks at the digital
 outputs is run on a report as ISE writes it, right and wrong."""
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,4 +53,29 @@ with tempfile.TemporaryDirectory() as d:
     (Path(d) / 'built_with.txt').write_text('sd9 \n')
     refused = subprocess.run([sys.executable, str(Path(__file__).parent.parent / 'ise/stage.py'), d, d + '/out'], capture_output=True, text=True)
     assert refused.returncode and 'a program for sd9?' in refused.stderr and not (Path(d) / 'out').exists(), refused
+# A box with a board of its own: its three files, and the module around top. DL8 with stereo converters stands for all: there is no such box with this FPGA.
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    (d / 'built_with.txt').write_text('dl8 \n')
+    for n in range(6):
+        (d / f'fw{n or ""}.hex').write_text('0\n')
+    run = [sys.executable, str(Path(__file__).parent.parent / 'ise/stage.py'), str(d), str(d / 'out'), str(d)]
+    refused = subprocess.run(run, capture_output=True, text=True)
+    assert refused.returncode and 'There is no board of it' in refused.stderr and not (d / 'out').exists(), refused
+    (d / 'dl8.mk.txt').write_text('# what it says comes from the environment: boxes/shared/xilinx/Makefile\n')
+    refused = subprocess.run(run, capture_output=True, text=True)
+    assert refused.returncode and 'make stage' in refused.stderr, refused
+    said = {**os.environ, 'BOARD': 'dl8', 'BOARD_DEFINES': "MCU_PLL=3'd2", 'BOARD_FWDEFS': '', 'BOARD_FILE': 'dl8.v', 'BOX_V': '-DAES_PINS_OFF -DSTEREO_LINES=4',
+            'BOX_RTL_MORE': str(Path(__file__).parents[3] / 'shared/audio/stereo_out.v'), 'BOX_RTL_WITHOUT': 'flow_delay.v'}
+    (d / 'dl8.v').write_text('module board(input x, output [3:0] y);\n top unit (.fpgaclk(x), .st_d(y));\nendmodule\n')
+    (d / 'dl8.ucf').write_text('NET "x" LOC = T8;\n')
+    (d / 'dl8.pads.txt').write_text('# none\n')
+    subprocess.run(run, check=True, capture_output=True, env=said)
+    out = d / 'out'
+    assert (out / 'top.ucf').read_text() == 'NET "x" LOC = T8;\n' and (out / 'image_name.txt').read_text().startswith('midas-dl8-a-aoip-')
+    assert '-top board' in (out / 'top.xst').read_text().splitlines()
+    assert (out / 'top.v').read_text().startswith("`define AES_PINS_OFF\n`define MCU_PLL 3'd2\n`define STEREO_LINES 4\n")
+    assert not (out / 'flow_delay.v').exists() and '"flow_delay.v"' not in (out / 'top.prj').read_text()
+    shutil.copy(Path(__file__).parent.parent / 'rtl/audio/flow_delay.v', out)        # only for the look at the whole
+    subprocess.run(['iverilog', '-g2005', '-i', '-t', 'null', '-s', 'board', 'flow_delay.v', *re.findall(r'"(.*)"', (out / 'top.prj').read_text())], cwd=out, check=True)
 print(f'stage: {NAME}, chain of {CHAIN} bits, {len(balls)} balls, the digital outputs {"driven" if OUTPUTS > 8 else "left alone"}')

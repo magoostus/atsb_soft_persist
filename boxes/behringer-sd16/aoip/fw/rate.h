@@ -3,6 +3,7 @@
  * it works at the rate in use, dev.rate (device.h). No access to the hardware: main.c alone changes the rate. */
 #ifndef RATE_H
 #define RATE_H
+#include "box.h"
 #include <stdint.h>
 
 /* The numbers are those of docs/interfaces.md, section 6; tests/test_rate.c works them out again. A double rate has the factors of its
@@ -18,7 +19,7 @@ typedef struct rate {
 } rate_t;
 
 /* In the order of what the digital outputs say about themselves (AUD_AES_RATE), so the index is that number. */
-enum { RATE_48 = 1, RATE_96 = 3, RATES = 4 };
+enum { RATES = BOX_RATES, RATE_48 = 1, RATE_96 = 3, RATE_TOP = RATES > RATE_96 ? RATE_96 : RATE_48 };         /* RATE_TOP: the highest of the 48 kHz family that the board can do (box.h) */
 extern const rate_t rates[RATES];
 
 /* The row for `hz`; 0: we do not offer that rate. */

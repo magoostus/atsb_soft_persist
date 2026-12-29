@@ -1,0 +1,53 @@
+{
+  "kind": "firmware",
+  "id": "behringer-s32-aoip-0.3.4",
+  "name": "ATSB for AoIP",
+  "short": "AoIP",
+  "purpose": "Dante compatible",
+  "facts": {
+    "Sample rate": "up to 96 kHz",
+    "Redundancy": "yes, ports A and B",
+    "Kinds of this S32": "both, simulated only",
+    "Live use": "not recommended yet"
+  },
+  "version": "0.3.4",
+  "note": "First write the original once and check that the box works",
+  "level": "simulated",
+  "device": "behringer-s32",
+  "revisions": [
+    "B"
+  ],
+  "format": "atsb-s32-image",
+  "backend": "s32-usb-hid",
+  "path": "behringer-s32-aoip-0.3.4.s32image",
+  "size": 387132,
+  "sha256": "3b6d93815bd9b5d0a19fa187c0104c06d9964d74615224112602fbb715b5dddf",
+  "payload_sha256": "3b6d93815bd9b5d0a19fa187c0104c06d9964d74615224112602fbb715b5dddf",
+  "minimum_manager_version": "0.13.0",
+  "build": {
+    "name": "aoip",
+    "commit": "103cce452d0a7264f1222ad8ee54d43793b67bc7",
+    "date": "2026-12-29"
+  },
+  "authors": [
+    "S32 AoIP port contributors",
+    "Rieger Gergő",
+    "Norman Alié and the OpenStagebox contributors",
+    "Nick (Inferno-FPGA)",
+    "The RadioFoundry Authors",
+    "Eq-Libre (second kind of the S32)"
+  ],
+  "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0 AND MIT",
+  "source": "boxes/behringer-s32/s32flex-plus and boxes/behringer-sd16 of https://github.com/riegergogi2001/atsb at the tag flasher-0.14.0. The build was made from the same files before they were published there, state 103cce452d0a7264f1222ad8ee54d43793b67bc7.",
+  "redistribution": "The image is not in this repository. AoIP program and gateware: PolyForm Noncommercial 1.0.0, not for commercial use. Whoever passes the image on adds that licence with its Required Notice lines, the Apache 2.0 licence, the notice for Inferno-FPGA and the MIT text of RadioFoundry.",
+  "validation": "Not written to any S32 with ATSB Flasher. Simulated: the audio from pin to pin at 44.1, 48, 88.2 and 96 kHz on both sets of output lines, and the program in tests on the computer. Eq-Libre ran a build of their own on an S32 of the second kind: not this file.",
+  "limitations": [
+    "Made for both kinds of the S32 with the Lattice FPGA. Simulated only: this file has not been on a real S32 of either kind.",
+    "If it stays dark, disconnect everything, bring it into update mode again and write the original firmware.",
+    "Patches and names are lost at power-off.",
+    "ATSB Flasher has never written a real S32.",
+    "First write the official update once with ATSB Flasher and check that the S32 works. It shows that the program can write this unit, not yet the return from this firmware.",
+    "Unplug every source before the write, then check that 48 V is off at every input. Outputs disconnected at the first start.",
+    "Not for live use. Without a password: whoever is on the network can switch on 48 V."
+  ]
+}

@@ -9,13 +9,27 @@ the repository as a whole.
 | ATSB for SoundGrid, firmware for the Behringer SD16 | [its changelog](boxes/behringer-sd16/soundgrid/CHANGELOG.md) |
 | ATSB for SoundGrid, firmware for the Behringer SD8 | [its changelog](boxes/behringer-sd8/soundgrid/CHANGELOG.md) |
 | ATSB for AoIP, firmware for the Behringer SD16 | [its changelog](boxes/behringer-sd16/aoip/CHANGELOG.md) |
+| ATSB for SoundGrid, firmware for the Midas DL32 and the older Behringer S32 | [its changelog](boxes/midas-dl32/soundgrid/CHANGELOG.md) |
+| ATSB for AoIP, firmware for the Midas DL32 and the older Behringer S32 | [its changelog](boxes/midas-dl32/aoip/CHANGELOG.md) |
 | S32Flex+ SoundGrid and AoIP, sources for the Behringer S32 | [its changelog](boxes/behringer-s32/s32flex-plus/CHANGELOG.md) |
 | ATSB VSC, the virtual sound card for the Mac | [its page](mac-aoip/README.md) |
+
+## 2026-12-29
+
+- ATSB Flasher 0.14.0: [what is new](flasher/CHANGELOG.md). It writes every box of the lineup: Behringer SD8, SD16, S32 and S16, Midas DL8, DL16 and DL32, in both revisions where there are two.
+- **Safety: ATSB for SoundGrid 1.7.0** closes the likely cause of a jump to full level at the moment of a patch. Every version before has the fault, 1.4.0 too, which stays for the SD16 because it has run on a real one.
+- S32: SoundGrid 0.2.2 and AoIP 0.3.4 for both kinds of the box with the Lattice FPGA, with the findings and changes of Eq-Libre ([issue 3](https://github.com/riegergogi2001/atsb/issues/3)). The [combined version is gone](boxes/behringer-s32/README.md#why-the-combined-version-is-gone).
+- New folder for the [Behringer S16](boxes/behringer-s16/README.md); firmware for the [Midas DL8](boxes/midas-dl8/README.md), [DL16](boxes/midas-dl16/README.md) and [DL32](boxes/midas-dl32/README.md) in theirs. Level Test. All of it is simulated only; an earlier
+  SoundGrid ran on one real DL32 of revision A. The DL16 of revision A has firmware for the first time.
+- [Test list for the SD8 revision B](boxes/behringer-sd8/docs/test-list-rev-b.md).
+- [Disclaimer](DISCLAIMER.md): no PoE on the network sockets.
 
 ## 2026-12-26
 
 - New: [ATSB VSC](mac-aoip/README.md), a virtual sound card for the Mac on the audio network.
 - New: sources of an AoIP firmware for the Behringer S32.
+- [One source for the whole lineup](docs/lineup.md): a box is a description, one command builds an image of any of them. Gateware for the SD8 and SD16 revision B, and for both revisions of the [Midas DL16](boxes/midas-dl16/README.md), and the [Midas DL32](boxes/midas-dl32/README.md), simulated only.
+- Sources of a [SoundGrid firmware for the Midas DL32](boxes/midas-dl32/soundgrid/README.md), both revisions, simulated only. The old one has all 32 inputs in the 32 block RAMs of its FPGA.
 - [What the official updates say about each box](docs/original-updates.md), for whoever brings a firmware to another one.
 
 ## 2026-12-24

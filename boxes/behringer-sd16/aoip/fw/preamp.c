@@ -12,6 +12,7 @@ static outputs_t out_low;                /* outputs at +18 dBu */
 
 void sg_phantom_set(unsigned ch, int on)
 {
+    if (BOX_PREAMPS_OFF && on) return;
     if (BOX_INPUTS < SG_NPRE && ch >= BOX_INPUTS) return;        /* with 16 every caller has looked already */
     if (on) phantom |= (inputs_t)(1u << ch); else phantom &= (inputs_t)~(1u << ch);
     sg_preamp_changed();
@@ -35,7 +36,7 @@ void sg_preamp_msg(uint32_t w[15])
     uint8_t v[52];
     read_48 = msg_48; msg_48 = phantom;
     memset(v, 0, sizeof v);
-    for (unsigned i = 0; i < BOX_INPUTS; i++) v[i] = (uint8_t)(sg_gain_relay(i) | (phantom >> i & 1) << 7);
+    if (!BOX_PREAMPS_OFF) for (unsigned i = 0; i < BOX_INPUTS; i++) v[i] = (uint8_t)(sg_gain_relay(i) | (phantom >> i & 1) << 7);
     w[1] = 0x57534720u;                  /* "WSG ", the one that is known to be taken */
     uint32_t c = (w[1] ^ w[1] >> 16) & 0xffff;
     for (unsigned i = 0; i < 13; i++) {

@@ -3,8 +3,8 @@
 /* Program and constants in ROM (loaded with the bitstream), data and stack in RAM.
  * The RAM starts at zero: no initialised data is allowed (nothing is copied at start-up). */
 MEMORY {
-    rom (rx)  : ORIGIN = 0x00000000, LENGTH = 28K
-    ram (rw)  : ORIGIN = 0x00010000, LENGTH = 8K
+    rom (rx)  : ORIGIN = 0x00000000, LENGTH = DEFINED(WIDE) ? 48K : 28K      /* WIDE: a box with 32 inputs (rtl/soc.v) */
+    ram (rw)  : ORIGIN = 0x00010000, LENGTH = RAM_BYTES                      /* of the Makefile */
 }
 SECTIONS {
     /* Texts and small tables first: an address below 2 KB is loaded with one short instruction. The rest of the web page

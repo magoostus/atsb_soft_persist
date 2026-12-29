@@ -4,7 +4,7 @@ use std::cmp::min;
 use s32_boot::archive::*;
 use s32_boot::crc::WordCrc;
 use s32_boot::image::{mcu_crc_mem, MCU_MARKER, MCU_TAG};
-use s32_boot::layout::INT_BASE;
+use s32_boot::layout::{INT_BASE, RAM_END};
 use s32_boot::{InternalFlash, SectorFlash, SECTOR};
 
 struct MemExt {
@@ -90,7 +90,7 @@ fn make_mcu(mode: Mode3) -> Vec<u8> {
         let x = (i as u32).wrapping_mul(40_503);
         img[i] = (x >> 7) as u8 ^ (mode as u8).wrapping_mul(0x33);
     }
-    img[..4].copy_from_slice(&0x2000_8000u32.to_le_bytes());
+    img[..4].copy_from_slice(&RAM_END.to_le_bytes());
     img[4..8].copy_from_slice(&(base + 0x100).to_le_bytes());
     img[0x1C..0x20].copy_from_slice(b"S32 ");
     img[0x20..0x24].copy_from_slice(&extent.to_le_bytes());
