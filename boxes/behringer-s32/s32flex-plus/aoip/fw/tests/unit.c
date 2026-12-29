@@ -6,13 +6,15 @@
  * own that stops at the head of its main loop, where it reads R_STATUS right behind the milliseconds.
  *
  * Time: a turn lasts as long as its transfers over SPI at 4.5 MHz, with the gaps that s32_board.c makes, and its waits: unit_cycles() says how long, 16 for each microsecond, and the
- * network goes on by that. Its registers stand still meanwhile. One unit for each copy of the library: the program has one set of variables. */
+ * network goes on by that, and as long as the flash takes for what is kept (flash_model.h). Its registers stand still meanwhile. One unit for each copy of the library: the program has one set of variables. */
+#include "flash_model.h"
 #include "hal.h"
 #include "mode.h"
 #include "s32_board.h"
 #include "s32_fault.h"
 #include "s32_preamp.h"
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,6 +25,9 @@ enum { BYTE_NS = 2000, SPI_GAP_NS = 6000 };      /* a byte of 8 clocks and the p
 
 typedef struct unit {
     uint32_t reg[64];                    /* what a read of each register gives; the test sets them */
+    uint32_t net;                        /* R_NETWORK as last written; what the test sets there are dangers, and who was heard */
+    uint32_t cables, moved, signs;       /* the switch: cables as last seen, ms when one moved or CLEAR changed, ms of the last write */
+    int joined;
     uint32_t look[16], size[16], from_b[8], selected;
     struct queue { struct { uint8_t f[FRAME]; uint32_t len, ts, cyc; } q[QUEUE]; unsigned first, n; uint32_t phase, check; } port[PORTS];
     unsigned chosen;
@@ -70,6 +75,7 @@ uint32_t s32_millis(void) { u->was_ms = 1; u->ns += 100; return now_ms(); }
 uint32_t s32_micros(void) { u->ns += 500; return u->reg[R_MS / 4] * 1000u + (uint32_t)(u->ns / 1000); }
 void s32_usb_init(void) { }
 void s32_usb_poll(void) { u->ns += 50000; }
+int s32_usb_host(void) { return 0; }
 void s32_board_init(void) { }
 void s32_board_systick_init(void) { }
 int s32_board_fpga_load(void) { return 1; }
@@ -97,6 +103,38 @@ void s32_board_preamp_write(const uint8_t s[32])
     }
 }
 
+/* The flash with what is kept: S32_STORE names a file with that of another box, if it is to begin with it. */
+static void flash_takes(uint32_t us) { u->ns += us * 1000ull; }
+static void flash_begin(void)
+{
+    const char *name = getenv("S32_STORE");
+    FILE *f = name ? fopen(name, "rb") : 0;
+    model_new(128, 1024);
+    if (f) { if (fread(chip.flash + 0x1E000, 1, 0x2000, f) != 0x2000) fault("S32_STORE is too short"); fclose(f); }
+    chip.spent = flash_takes;
+}
+const uint8_t *unit_store(void) { if (chip.wrong || model_open() || model_damage()) abort(); return chip.flash + 0x1E000; }
+
+/* ---- the switch between the sockets, as far as its registers show it (rtl/s32_switch.v): a cable that moves and each change of CLEAR forget the dangers and who was heard, and only 2 s later the
+ * sockets can be joined, by a rise of JOIN; a danger, a cable that is out, JOIN taken back and a second without a write part them */
+enum { DANGERS = S32_NET_RING | S32_NET_STORM, HOLD_MS = 2000, SIGN_MS = 1000 };
+static void switch_anew(void) { u->reg[R_NETWORK / 4] = 0; u->moved = now_ms(); u->joined = 0; }
+static void switch_look(void)
+{
+    uint32_t cables = u->reg[R_STATUS / 4] & 3;
+    if (cables != u->cables) { u->cables = cables; switch_anew(); }
+    if (cables != 3 || ~u->net & (S32_NET_ONE | S32_NET_JOIN) || u->reg[R_NETWORK / 4] & DANGERS || now_ms() - u->signs >= SIGN_MS) u->joined = 0;
+}
+static void switch_write(uint32_t v)
+{
+    uint32_t was = u->net;
+    switch_look();
+    u->net = v; u->signs = now_ms();
+    if ((was ^ v) & S32_NET_CLEAR) switch_anew();
+    if (v & ~was & S32_NET_JOIN && v & S32_NET_ONE && u->cables == 3 && !(u->reg[R_NETWORK / 4] & DANGERS) && now_ms() - u->moved >= HOLD_MS) u->joined = 1;
+    switch_look();
+}
+
 /* ---- the registers, over SPI */
 uint32_t s32_reg_read(unsigned at)
 {
@@ -106,8 +144,9 @@ uint32_t s32_reg_read(unsigned at)
     u->was_ms = 0;
     q = &u->port[u->chosen];
     switch (at) {
-    case R_STATUS: return u->reg[at / 4] | (u->port[0].n ? ST_RX_A : 0) | (u->port[1].n ? ST_RX_B : 0);
+    case R_STATUS: return (u->net & S32_NET_ONE ? (u->reg[at / 4] & ~3u) | !!(u->reg[at / 4] & 3) : u->reg[at / 4]) | (u->port[0].n ? ST_RX_A : 0) | (u->port[1].n ? ST_RX_B : 0);
     case R_RXPHASE: return q->phase;
+    case R_NETWORK: switch_look(); return u->reg[at / 4] | (u->net & (S32_NET_ONE | S32_NET_CLEAR)) | u->cables * S32_NET_CABLE_A | S32_NET_SHUT_B | (u->joined ? S32_NET_JOIN : 0);
     case R_RATE: return u->reg[at / 4] ? u->reg[at / 4] : 48000;         /* as after the reset */
     case R_RXCHECK: return q->check;
     case R_ST: return u->reg[at / 4]++;                  /* the loop that waits for a ramp must end */
@@ -131,6 +170,7 @@ void s32_reg_write(unsigned at, uint32_t v)
     case R_ST: u->reg[R_RATE / 4] = v; return;
     case R_RX: { struct queue *q = &u->port[u->chosen]; if (q->n) { q->n--; q->first = (q->first + 1) % QUEUE; } return; }
     case R_PORT: u->chosen = v & 1; return;
+    case R_NETWORK: switch_write(v); return;
     case R_RXPHASE: u->port[u->chosen].phase = v; return;
     case R_TX:
         v &= 0xffff;                     /* above it: the port */
@@ -166,6 +206,7 @@ unit_t *unit_new(const uint8_t *rom, unsigned n, const uint8_t *page, unsigned p
     (void)rom; (void)n; (void)page; (void)page_n; (void)junk;
     if (u) return 0;                     /* the variables of the program are used */
     u = calloc(1, sizeof *u);
+    flash_begin();
     pthread_create(&thread, 0, program, 0);
     return u;
 }

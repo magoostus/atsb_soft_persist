@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # One source for label, maker, model, version and build: fw/version.h. Read after txctl.mk.txt and packet.mk.txt, whose lists it uses.
-TESTS += test-version
-## make test-version    label, maker, model, version and build: every place that shows one, against fw/version.h and git
+TESTS += $(if $(filter s32,$(BOX)),,test-version)
+## make test-version    label, maker, model, version and build: every place that shows one, against fw/version.h and git. Not for an S32, whose program is built in its own folder with a stamp of its
+##                      own: its version in the answers and on the page is looked at by test-control and test-web
 
 # The program of test-control, with the stamp of the build as the unit has it.
 $(B)/version/control_server: tests/control_server.c $(TXCTL_SRC) $(SHARED_DEP) $(B)/web/build.h

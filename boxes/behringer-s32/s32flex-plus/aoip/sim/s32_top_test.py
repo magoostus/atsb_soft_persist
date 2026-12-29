@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 S32 AoIP port contributors
-"""Prepares and checks the simulation of the whole gateware at its pins (tb_s32.v). usage: s32_top_test.py prepare|check <folder> <PORT_B>"""
+"""Prepares and checks the simulation of the whole gateware at its pins (tb_s32.v). usage: s32_top_test.py prepare|check <folder> <PORT_B>, or chain-prepare|chain-check <folder>: one network on both
+sockets"""
 import sys
 import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT.parents[2] / 'behringer-sd16/aoip/sim'))
-from frames import MAC, MAC_B, play, sent_by, udp  # noqa: E402
+from frames import BROADCAST, MAC, MAC_B, OTHER, arp, fcs_ok, play, sent_by, udp  # noqa: E402
 
 
 def prepare(d):
@@ -56,6 +57,52 @@ def check(d, port_b):
     print(f'OK S32 top-level safe state, registers, clocks, RX, TX frames/FCS, SPI aborts, port B {"sends and receives" if port_b else "silent"}')
 
 
-if __name__ == '__main__':
+AT_B = bytes.fromhex('001dc1111111')
+
+
+def chain_frames():
+    """(at A, at B). While the sockets are apart: one for everybody at each, of which that at A alone reaches the unit, and none goes through. Joined: each a frame for us and one for everybody, then
+    one that goes through to the other socket and not to us. At last a frame of ours comes in at B."""
+    through = udp(4440, bytes(18), to=AT_B)
+    return ([(1_050_000, arp(), 0), (1_200_000, udp(4440, bytes(range(18))), 0), (1_260_000, arp(), 0), (1_330_000, through, 0)],
+            [(1_080_000, sent_by(AT_B, arp()), 0), (1_230_000, sent_by(AT_B, udp(4440, bytes(range(18)))), 0), (1_290_000, sent_by(AT_B, arp()), 0),
+             (1_335_000, sent_by(AT_B, OTHER + through[6:]), 0), (1_640_000, sent_by(MAC, arp()), 0)])
+
+
+def chain_prepare(d):
+    d = Path(d)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / 'frame_words.hex').write_text('0\n')
+    for name, frames in zip(('frames.hex', 'frames_b.hex'), chain_frames()):
+        play(str(d / name), frames)
+
+
+def chain_check(d):
+    d = Path(d)
+    log = (d / 'vvp.log').read_text()
+    if 'FAIL' in log or 'PASS: S32 chain' not in log:
+        raise SystemExit(log + 'the chain did not pass')
+    a, b = chain_frames()
+    ours = [a[0][1], a[1][1], b[1][1], a[2][1], b[2][1]]
+    got = [line.split()[1:] for line in log.splitlines() if line.startswith('GOT')]
+    want = [[f'{int.from_bytes(f[i:i + 4], "little"):08x}' for i in (0, 4, 8, 56)] for f in ours]
+    assert got == want, (got, want)
+
+    def sent(name):
+        out = [bytes.fromhex(line.split()[2]) for line in (d / name).read_text().splitlines()]
+        assert all(fcs_ok(f) for f in out), 'check sequence'
+        return [f[:-4] for f in out]
+
+    def of_ours(to):
+        return to + MAC + b''.join((0x77770000 ^ i).to_bytes(4, 'little') for i in range(3, 15))
+    for name, want in (('sent.txt', [b[2][1], b[3][1], of_ours(OTHER), of_ours(BROADCAST), of_ours(BROADCAST)]),
+                       ('sent_b.txt', [of_ours(BROADCAST), a[2][1], a[3][1], of_ours(AT_B), of_ours(BROADCAST)])):
+        assert sent(name) == want, (name, [f.hex() for f in sent(name)], [f.hex() for f in want])
+    print('OK S32 one network: apart until it was asked for; then frames for us from both sockets, groups and those of others through, ours to where they belong; apart when the program or a ring says so')
+
+
+if __name__ == '__main__' and sys.argv[1].startswith('chain'):
+    chain_prepare(sys.argv[2]) if sys.argv[1] == 'chain-prepare' else chain_check(sys.argv[2])
+elif __name__ == '__main__':
     what, folder, *port = sys.argv[1:]
     prepare(folder) if what == 'prepare' else check(folder, port == ['1'])

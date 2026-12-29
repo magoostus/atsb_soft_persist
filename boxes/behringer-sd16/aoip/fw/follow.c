@@ -80,6 +80,10 @@ ONE_COPY static void shift(follow_t *f, int64_t e)
     f->steps++;
 }
 
+#ifdef BOX_COUNTS_ANSWERS
+follow_seen_t follow_seen;
+#endif
+
 void follow_reset(follow_t *f)
 {
     uint8_t *p = (uint8_t *)f;
@@ -205,6 +209,10 @@ void follow_msg(follow_t *f, const ptp1_msg_t *m, uint64_t at, uint32_t ms)
     } else if (m->kind == PTP1_DELAY_RESP && f->has_req && m->seq == f->req_seq) {
         int64_t b = ahead(f, m, f->req_at);
         f->has_req = 0;
+#ifdef BOX_COUNTS_ANSWERS
+        follow_seen.fit++;
+        follow_seen.far += far_off(b) != 0;
+#endif
         if (f->state == SPEED || far_off(b)) return;
         put(&f->b, FOLLOW_REQS, b);
         if (f->state == TRACK && f->b.n == FOLLOW_REQS && f->a.n == FOLLOW_SYNCS) {

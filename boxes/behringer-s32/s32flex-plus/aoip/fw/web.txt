@@ -1,7 +1,19 @@
 /* Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors */
 /* Copyright (c) 2026 S32 AoIP port contributors */
-/* What only the S32 has of the web page of the AoIP firmware (--also of boxes/behringer-sd16/aoip/base/web/pack_page.py). */
+/* What only the S32 has of the web page of the AoIP firmware (--also of boxes/behringer-sd16/aoip/base/web/pack_page.py). The numbers: enum s32_chain (../s32_chain.h) and enum s32_save (../s32_save.h). */
 
-/* The status line: the button on the front. In brackets: a red lamp. */
+/* The status line: the button on the front, a port that is closed, settings that are lost with the power. In brackets: a red lamp. */
 {{status}}
-,S.muteall&&['MUTE ALL held, outputs silent']
+,S.muteall&&['MUTE ALL held, outputs silent'],S.chain>3&&[['Both cables in one network','A loop, or too many broadcasts'][S.chain-4]+', port '+' AB'[S.closed]+' closed'],S.chain==2&&'Port '+' AB'[S.closed]+' closed, looks for a ring',S.kept>4&&['Settings are not kept']
+
+/* The network rows, with one network on both ports. */
+{{networks}}
+S.chain?['Ports',['one network, one cable','looks whether both cables lead into one network','one network, joined','both cables lead into one network: port '+' AB'[S.closed]+' closed until a cable is moved','a loop, or too many broadcasts: port '+' AB'[S.closed]+' closed until a cable is moved'][S.chain-1]]:
+
+/* What becomes of the settings when the power goes. */
+{{kept}}
+['kept, but never 48 V','changed, kept in a moment','changed, kept when the clock is locked','changed, kept when the USB cable is out','changed often, kept within the hour','lost at power-off: no room in this processor','lost at power-off: its memory does not take them','not used after crashes, until power-off'][S.kept]||
+
+/* A key beside Clear, which is for the counters. */
+{{controls}}
+K=document.createElement('button');K.textContent='Forget settings';K.onclick=_=>confirm('Clear names, patches, gains, addresses and all else that was set? 48 V goes off.')&&E('/forget','?confirm=yes');$('y').after(K);

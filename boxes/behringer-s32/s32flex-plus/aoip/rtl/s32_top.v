@@ -12,7 +12,7 @@
 // driven all the time with the same samples, behind the same mutes, as the original image does.
 //
 // PORT_B: 0 keeps the transmitter of port B low, takes nothing from its receiver and tells the program that it has no link, whatever its PHY says. Its pins have never carried a frame
-// (docs/port-plan.md).
+// (docs/port-plan.md). With PORT_B the program chooses (R_NETWORK): two networks, or one on both sockets with a switch between them (s32_switch.v).
 module top #(
     parameter RXPHASE = 1,
     parameter GATE = 16000000,
@@ -187,6 +187,8 @@ module top #(
     wire [8:0] rx_tc, rx_addr, tx_addr;
     wire [7:0] rx_twins;
     wire [1:0] link;                     // of each port, 16 MHz; that of B is 0 without PORT_B
+    wire chain, sw_join, sw_alive, sw_clear; wire [3:0] sw_state; wire [1:0] sw_heard; wire [15:0] sw_lost;
+    reg [1:0] sockets = 0;               // the same of the two sockets for the switch, and only at 100 Mbit/s
     // The audio listens to the frames and has a sender of its own for both ports.
     wire [1:0] f_start, f_stb, f_end, f_ok, us, group, udp;
     wire [23:0] f_at, f_len;
@@ -194,12 +196,18 @@ module top #(
     wire [31:0] uport;
     wire a_hold, q_idle, a_txen, b_txen;
     wire [1:0] a_txd, b_txd;
-    s32_network #(.RXPHASE(RXPHASE), .PORT_B(PORT_B)) network (
+`ifdef SIM
+    localparam integer SWITCH_HOLD = 20000;      // 0.2 ms in simulation only
+`else
+    localparam integer SWITCH_HOLD = 200000000;  // 2 s without a cable moving before the sockets may be joined
+`endif
+    s32_network #(.RXPHASE(RXPHASE), .PORT_B(PORT_B), .SWITCH_HOLD(SWITCH_HOLD)) network (
         .clk100(clk100), .tgl(tgl), .clk16(clk16),
         .a_dv(aes50a_rmii_crs_dv_in), .a_rxd({aes50a_rmii_rxd_1_in, aes50a_rmii_rxd_0_in}),
         .a_txen(aes50a_rmii_tx_en_out), .a_txd({aes50a_rmii_txd_1_out, aes50a_rmii_txd_0_out}),
         .b_dv(aes50b_rmii_crs_dv_in), .b_rxd({aes50b_rmii_rxd_1_in, aes50b_rmii_rxd_0_in}),
         .b_txen(aes50b_rmii_tx_en_out), .b_txd({aes50b_rmii_txd_1_out, aes50b_rmii_txd_0_out}),
+        .chain(chain), .sockets(sockets), .join_t(sw_join), .alive(sw_alive), .clear(sw_clear), .sw_state(sw_state), .sw_heard(sw_heard), .sw_lost(sw_lost),
         .rxphase(rxphase), .mac(mac), .mdns_b(mdns_b), .link_b(link[1]), .st(st), .cyc(cyc),
         .rx_port(rx_port), .rx_waits(rx_waits), .rx_len(rx_len), .rx_ts(rx_ts), .rx_tc(rx_tc), .rx_addr(rx_addr), .rx_data(rx_data), .rx_pop(rx_pop),
         .counters(counters), .rx_check(rx_check), .rx_twins(rx_twins),
@@ -242,7 +250,9 @@ module top #(
         speed <= {phy_regs[16*15 +: 3], phy_regs[16*7 +: 3]};
         lk1 <= phy_link; lk2 <= lk1;
     end
-    assign link = {PORT_B != 0 && lk2[1], lk2[0]};
+    always @(posedge clk16) sockets <= {lk2[1] && speed[4:3] != 2'd1, lk2[0] && speed[1:0] != 2'd1};
+    // One network on both sockets: a cable in either is the link of port A, and there is no port B.
+    assign link = PORT_B != 0 && chain ? {1'b0, |sockets} : {PORT_B != 0 && lk2[1], lk2[0]};
 
     // ---------------------------------------------------------------- registers / queues
     wire [767:0] adc_v;
@@ -276,6 +286,7 @@ module top #(
         .rx_addr(rx_addr), .rx_data(rx_data), .rx_pop(rx_pop), .rx_twins(rx_twins),
         .tx_we(tx_we), .tx_addr(tx_addr), .tx_data(tx_data),
         .tx_send(tx_send), .tx_len(tx_len), .tx_port(tx_port), .tx_busy(tx_busy), .tx_on(tx_on),
+        .chain(chain), .sw_join(sw_join), .sw_clear(sw_clear), .sw_alive(sw_alive), .sockets(sockets), .sw_state(sw_state), .sw_heard(sw_heard), .sw_lost(sw_lost),
         .link(link), .speed(speed), .counters(counters),
         .pll_mon(pll_mon_m),
         .rx_check(rx_check),

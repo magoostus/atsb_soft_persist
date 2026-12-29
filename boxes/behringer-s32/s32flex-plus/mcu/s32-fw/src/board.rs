@@ -258,6 +258,11 @@ impl OutputPins for AnalogOutputs {
     }
 }
 
+/// Levels of the pins that silence the outputs: bit 0 the soft mute (`PA8`), bit 1 the relay (`PB10`, 1: closed, the outputs are connected).
+pub fn output_pins() -> u32 {
+    u32::from(r32(GPIOA + IDR) & PA8_SOFT_MUTE != 0) | u32::from(r32(GPIOB + IDR) & PB10_RELAY_EN != 0) << 1
+}
+
 /// Emergency mute usable inside fault / panic handlers without relying on SysTick: the mute pin, the eight stereo lines, then the relay.
 pub fn fault_mute() {
     set(GPIOA, PA8_SOFT_MUTE);

@@ -5,7 +5,7 @@ import struct
 import pytest
 
 from atsb.flashing.backends import s32_packing as packing
-from s32_box import ORIGINAL_PROGRAM, PATTERN, START, program, sent
+from s32_box import ORIGINAL_PROGRAM, PATTERN, START, keeping_program, program, sent
 
 
 @pytest.mark.parametrize("size, blocks, length", [(44, 1, 0x100), (0x101, 1, 0x104), (2048, 1, 2048), (2049, 2, 2052)])
@@ -33,3 +33,13 @@ def test_the_pattern_comes_out_of_the_official_program():
 def test_no_pattern_out_of_anything_else(wrong):
     with pytest.raises(ValueError, match="official update"):
         packing.pattern(wrong)
+
+
+def test_each_write_has_a_number_of_its_own():
+    """By it the AoIP program knows its settings: another write, another check sum. Nothing else changes, and a program that does not ask for it is left as it is, whatever stands there."""
+    good = keeping_program(2)
+    one, two = packing.numbered(good, 1), packing.numbered(good, 2)
+    assert packing.is_finished(one) and packing.is_finished(two) and len({x[0x24:0x28] for x in (good, one, two)}) == 3
+    assert {i for i in range(len(good)) if one[i] != good[i] and not 0x24 <= i < 0x28} == {0x34, 0x35, 0x36, 0x37} and one[0x34:0x38] == b"\1\0\0\0"
+    for other in (program(2), packing.finish(START + bytes(3000)), one):
+        assert packing.numbered(other, 7) == other

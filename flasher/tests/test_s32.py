@@ -20,7 +20,7 @@ from atsb.operations.choices import add_file, versions_for
 from atsb.operations.firmware import InstallFirmware, RestoreFactory
 from atsb.operations.package_maker import make_package
 from atsb.packages.registry import Registry
-from s32_box import (ORIGINAL_BIT, ORIGINAL_PROGRAM, PATTERN, SimulatedS32, bit, combined_parts, official, original_program, package, program,  # noqa: F401
+from s32_box import (ORIGINAL_BIT, ORIGINAL_PROGRAM, PATTERN, SimulatedS32, bit, combined_parts, keeping_program, official, original_program, package, program,  # noqa: F401
                      s32_root, s32_services, s32_unit, s32_usb, sent, single_parts)
 from simulated import SimulatedStagebox, factory_updater
 
@@ -113,7 +113,7 @@ def test_blocks_of_a_single_firmware(services, unit, tmp_path):
     result = write(services, InstallFirmware(services, package(services, tmp_path)))
     assert result.outcome is Outcome.VERIFIED and "all 6 blocks" in result.components[0].detail
     assert unit.order == [0x1000, 0x1001, 0x1002, 4, 5, 6]
-    assert unit.bitstream() == bit() and b"".join(unit.blocks[n] for n in (4, 5, 6)) == sent(program())
+    assert unit.bitstream() == bit() and b"".join(unit.blocks[n] for n in (4, 5, 6)) == sent(program()) and unit.controller_program() == program()
     assert not unit.restarted, "the box waits for USB out and a power cycle"
     assert result.next_steps[0].startswith("Disconnect USB, then switch the stagebox off and on") and any("48 V" in x for x in result.next_steps)
     assert services.state.device(KEY)["status"] == "written"
@@ -125,6 +125,17 @@ def test_blocks_of_the_combined_firmware(services, unit, tmp_path):
     assert unit.order == [4, 5, *range(18, 78), *range(0x1000, 0x1005), 0x1006, 0x1007, 0x1008]
     assert unit.bitstream() == bit(9000) and unit.bitstream(0x1006) == bit(5000, b"\x11\x22")
     assert all(b"".join(unit.blocks[n] for n in range(x.first, x.end)) == (x.data if x.first >= 0x1000 else sent(x.data)) for x in parts) and not unit.restarted
+    assert [unit.controller_program(4), unit.controller_program(18, 58), unit.controller_program(58)] == [x.data for x in parts[:3]]
+
+
+def test_a_program_that_keeps_settings_is_another_one_with_every_write(services, unit, tmp_path):
+    """The same file twice. Both times the box gets a whole program with a right check sum, and not the same one: by that the program knows that its settings are of before."""
+    firmware, seen = package(services, tmp_path, s32.single(bit(), keeping_program())), []
+    for _ in range(2):
+        assert write(services, InstallFirmware(services, firmware)).outcome is Outcome.VERIFIED
+        seen.append(unit.controller_program())
+        assert seen[-1] and seen[-1][:0x24] == keeping_program()[:0x24] and seen[-1][0x38:] == keeping_program()[0x38:] and unit.bitstream() == bit()
+    assert len({keeping_program(), *seen}) == 3
 
 
 def test_the_order_and_the_length_limit_of_the_sd_boxes_do_not_apply(services, unit, tmp_path):

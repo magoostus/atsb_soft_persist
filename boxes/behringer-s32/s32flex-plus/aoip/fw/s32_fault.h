@@ -8,7 +8,7 @@
 
 /* The vector of all those exceptions (s32_vectors.c). Never returns. */
 void s32_fault_vector(void);
-/* Crashes since power came, 0 to 255, as far as the RAM has kept the count: the bootloader runs in between and may have written there. */
+/* Crashes since power came, however far apart, 0 to 255, as far as the RAM has kept the count: the bootloader runs in between and may have written there. */
 unsigned s32_faults(void);
 /* The start has to wait some seconds before it goes on, everything safe meanwhile: a program that crashes at each start must not make the relays chatter. True after a crash, and after any
  * reset by software, by which a crash is still known if the count is lost. Call after s32_board_init(). */

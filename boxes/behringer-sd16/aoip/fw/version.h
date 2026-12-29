@@ -16,6 +16,12 @@
 #define FW_MAJOR  0
 #define FW_MINOR  3
 #define FW_PATCH  4
+#ifdef BOX_AOIP_MINOR                    /* a box whose program has more than the others counts for itself: its description, boxes/shared/lineup */
+#undef FW_MINOR
+#undef FW_PATCH
+#define FW_MINOR  BOX_AOIP_MINOR
+#define FW_PATCH  BOX_AOIP_PATCH
+#endif
 
 #define FW_TEXT_(x) #x
 #define FW_TEXT(x)  FW_TEXT_(x)

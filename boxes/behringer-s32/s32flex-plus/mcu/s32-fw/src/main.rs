@@ -14,7 +14,7 @@ mod usbcdc;
 
 use core::ptr::addr_of_mut;
 use s32_core::app::S32App;
-use s32_core::fpga::{FpgaPort, RegFpga, SpiBus};
+use s32_core::fpga::{FpgaPort, RegFpga, SpiBus, METER_INPUTS, METER_SLOTS};
 use s32_core::identity::DsproS32;
 use s32_core::regs::{
     REG_ACTIVE_TOKEN, REG_ACT_CTRL, REG_CNT_BAD_A, REG_CNT_BAD_B, REG_CNT_CTRL_DROP,
@@ -31,6 +31,8 @@ const IWDG_RELOAD: u16 = 1250;
 #[no_mangle]
 pub extern "C" fn s32_main() -> ! {
     board::init();
+    // All port LEDs until the gateware runs: a box that shows only its power LED has not come as far as this program (Eq-Libre).
+    board::leds(0xF);
     board::systick_init();
     #[cfg(feature = "usb-cdc")]
     usbcdc::init();
@@ -288,7 +290,31 @@ fn console_poll(app: &S32App, fpga: &mut RegFpga<spi::CompactSpi>, mac: Mac) {
             }
             board::con_puts("\n");
         }
+        Some(b'm') => meters(app, fpga),
         Some(b'r') => board::system_reset(),
         _ => {}
     }
+}
+
+/// The peak of every input and output since LV1 last asked, 24 bits each, the pins of soft mute (1) and relay (2) and the state of the mute: where a sound gets lost in a box that stays
+/// silent. After Eq-Libre. LV1 misses these peaks once.
+#[inline(never)]
+fn meters(app: &S32App, fpga: &mut RegFpga<spi::CompactSpi>) {
+    let mut peak = [0u32; METER_SLOTS];
+    fpga.read_meters(&mut peak);
+    board::con_puts("pins=");
+    board::con_hex(board::output_pins(), 1);
+    board::con_puts(" mute=");
+    board::con_dec(app.mute_state() as u32);
+    for (i, p) in peak.iter().enumerate() {
+        if i == 0 {
+            board::con_puts("\nin:");
+        } else if i == METER_INPUTS {
+            board::iwdg_feed();
+            board::con_puts("\nout:");
+        }
+        board::con_putc(b' ');
+        board::con_hex(*p, 6);
+    }
+    board::con_puts("\n");
 }

@@ -63,6 +63,7 @@ $('b').children[0].onclick=_=>E(`/gain/${N+1}/`,0);
 [18,24].forEach((x,k)=>$('r').children[k+1].onclick=_=>E(`/out/${N-{{last_input}}}/`,x));
 $('f').onclick=_=>E('/identify','');
 $('y').onclick=_=>{H=[];y=0;E('/clear','')};
+{{controls}}
 /* 48 V: on after a press of 2 s, off with a tap. The press that switched it on ends with a click, which must not switch it off. */
 p=$('p');
 V=_=>{clearInterval(I);p.style.setProperty('--h','0%')};

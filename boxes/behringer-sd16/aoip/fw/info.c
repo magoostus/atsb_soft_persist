@@ -19,12 +19,32 @@
 #include "util.h"
 #include "version.h"
 
+/* 16 bits in the record of the interfaces: both ports carry the same now (1) and after a restart (2). Where a controller may choose (0x2000 among the abilities of the board) they are a value, and a
+ * box with two networks always names both, also before B has had a cable. */
+#ifdef BOX_JOINS_PORTS
+enum { V_TWO_LEN = 1 };
+#define TWO_AFTER_ONE  Z(1), V(V_TWO, 1), Z(26)
+#define TWO_AFTER_BOTH 5, 0, 24, 0, 76, 0, V(V_TWO, 1)
+#define ABLE           0x70
+#define NAMES_BOTH     (side_told || info_two & TWO_NOW)
+/* The clock: network 2 and 3, and interface 0 and 1 at the end, as a WING with two networks says it (Eq-Libre, public issue 3 of ATSB). The other boxes say what they said on a real unit. */
+#define CLOCK_NETWORKS(a, b)   a
+#else
+enum { V_TWO_LEN = 0 };
+#define TWO_AFTER_ONE  Z(28)
+#define TWO_AFTER_BOTH 6, 0, 24, 0, 76, 0, 3
+#define ABLE           0x50
+#define NAMES_BOTH     side_told
+#define CLOCK_NETWORKS(a, b)   b
+#endif
+
 /* What changes in the records, in the order in which values() writes it. */
 enum {
     V_MAC = 0, V_ID = 6, V_LEAD_MAC = 14, V_LEAD_ID = 20, V_IP = 28, V_ROUTER = 32, V_MASK = 36, V_SEQ = 40, V_PPB = 42, V_TRAFFIC = 46,        /* bytes a second out and in */
     V_RATE = 54, V_STATE = 58, V_SERVO = 59, V_MUTE = 60, V_PORT = 61, V_STRATUM = 62, V_PREFERRED = 63, V_ADDRESS = 64, V_CLEARED = 65, V_MAKER = 66, V_MODEL = 75, V_BUILD = 84,
     V_MODE_B = V_BUILD + sizeof FW_BUILD, V_MAC_B, V_IP_B = V_MAC_B + 6, V_ROUTER_B = V_IP_B + 4, V_MASK_B = V_ROUTER_B + 4,
-    V_AWAY_A = V_MASK_B + 4, V_AWAY_B, V_PORT_B, V_SPEED_B, V_DAMAGED, V_DAMAGED_B = V_DAMAGED + 2, V_TRAFFIC_B = V_DAMAGED_B + 2, V_PEAKS = V_TRAFFIC_B + 8,
+    V_AWAY_A = V_MASK_B + 4, V_AWAY_B, V_PORT_B, V_SPEED_B, V_DAMAGED, V_DAMAGED_B = V_DAMAGED + 2, V_TRAFFIC_B = V_DAMAGED_B + 2, V_PEAKS = V_TRAFFIC_B + 8 + V_TWO_LEN,
+    V_TWO = V_PEAKS - V_TWO_LEN,
     V_ALL = V_PEAKS + TX_CHANNELS + RX_CHANNELS
 };
 /* What version.h says, as the values copy it: maker and model in 8 bytes each, filled up with zeros, and the text of the build. */
@@ -69,7 +89,7 @@ static const uint8_t records[] = {
     /* The board. Versions of the network part, as real units have them: they say what we speak, not which firmware this is. Then the model, abilities:
      * can blink (1), restart (2), has a rate to choose (8), can go back to its defaults (0x40), has a maker (0x1000), can have a fixed address (0x4000); leads and follows PTPv1; name of the model; 0x1f: what the heartbeat has. */
     STENCIL_16(0x61), STENCIL_16(0x60), STENCIL_VALUES,
-    12, 4, 1, 0, 6, 4, 1, 0, 3, 0, 0, 0, 0, V(V_MODEL, 8), 4, 0, 0, 0x50, 0x4b, Z(11), 1, 2, Z(3), 2, 1, 1, Z(6), 1, 1, Z(8),
+    12, 4, 1, 0, 6, 4, 1, 0, 3, 0, 0, 0, 0, V(V_MODEL, 8), 4, 0, 0, ABLE, 0x4b, Z(11), 1, 2, Z(3), 2, 1, 1, Z(6), 1, 1, Z(8),
     V(V_MODEL, 8), Z(61), Z(61), 2, 0, 0x1f, Z(12), 0,
     /* The product, all of it from version.h: maker, model and our Ethernet address as the serial number, 8 bytes each; version of software
      * and of firmware; maker and model once more in 128 bytes each; version of the product, and the same as a text, with the build. */
@@ -79,7 +99,7 @@ static const uint8_t records[] = {
     /* One interface, 100 Mb/s: the gateware speaks at no other speed, so no record leaves at another one. Address found by itself (1) or fixed (3). In the zeros at the end
      * would be an address that waits for a restart: ours is in force at once. No name server: nothing here asks one. */
     STENCIL_16(0x13), STENCIL_16(0x11), STENCIL_VALUES,
-    9, 0, 1, 0, 0, 0, 0, 0, 100, 0, V(V_ADDRESS, 1), V(V_MAC, 6), V(V_IP, 4), V(V_MASK, 4), Z(4), V(V_ROUTER, 4), 4, 0, 24, 0, 48, Z(28), 0,
+    9, 0, 1, 0, 0, 0, 0, 0, 100, 0, V(V_ADDRESS, 1), V(V_MAC, 6), V(V_IP, 4), V(V_MASK, 4), Z(4), V(V_ROUTER, 4), 4, 0, 24, 0, 48, TWO_AFTER_ONE, 0,
     /* State of the clock, PTPv1: is it right, control loop, stratum of the leader, deviation, we, leader twice, state of our port, outputs muted, and
      * the same units once more in the longer form. */
     /* 0x0214: without 0x0020, which says that we only follow, or nobody could prefer us. */
@@ -115,7 +135,7 @@ enum { REPEATED = 8, IDENTIFY = 0x63 };
  * a restart. The address of B is found by itself, 0, that of a server, 1, or fixed, 3. Its speed is 0 while it has no cable. */
 static const uint8_t interfaces[] = { STENCIL_VALUES,
     9, 0, 2, 0, 0, 0, 0, 0, 100, 0, V(V_ADDRESS, 1), V(V_MAC, 6), V(V_IP, 4), V(V_MASK, 4), Z(4), V(V_ROUTER, 4), Z(3), V(V_SPEED_B, 1), Z(1), V(V_MODE_B, 1), V(V_MAC_B, 6), V(V_IP_B, 4), V(V_MASK_B, 4), Z(4),
-    V(V_ROUTER_B, 4), 6, 0, 24, 0, 76, 0, 3, Z(50), 0 };
+    V(V_ROUTER_B, 4), TWO_AFTER_BOTH, Z(50), 0 };
 
 /* The same for 0x20, the clock: a port of it on each network, both with the one address of our clock, number 1 and 2, interface 2 and 3 (0x98 in the record of one
  * is 0xac here, and so on). Of each what it does, and whether it has no link. The offsets count from byte 24 of the packet. */
@@ -124,8 +144,8 @@ static const uint8_t clock_ports[] = { STENCIL_VALUES,
     V(V_MAC, 6), Z(2), V(V_LEAD_MAC, 6), Z(2), V(V_LEAD_MAC, 6), Z(2),
     5, 0, 2, 0, 0x38, 0, V(V_PORT, 1), Z(3), V(V_PORT_B, 1), 4, 0, 0, 0x02, 0x14, Z(9), 1, 2, Z(17), V(V_MUTE, 1),
     23, 0, 0, 0, 0x64, 0x0c, 0, 0, 0, 0, 0x0c, 0, 0x8c, 0, 0x20, 0, 2, 0, 0, 0, 0x6c, 0x10, 0, 0,
-    V(V_AWAY_A, 1), 11, 0, 1, 1, 2, 1, 0, 0, 0, 0, 4, 0, V(V_PORT, 1), 3, 0, 7, 0, V(V_AWAY_B, 1), 11, 0, 2, 1, 2, 1, 0, 0, 0, 0, 4, 0, V(V_PORT_B, 1),
-    10, 0, 7, 0, 2, 0, 7, 0, 0xac, 0, 4, V(V_ID, 8), V(V_LEAD_ID, 8), V(V_LEAD_ID, 8), 8, 0, 1, 0, 2, 0, 1, 0, 3, 0 };
+    V(V_AWAY_A, 1), 11, 0, 1, 1, 2, 1, 0, 0, 0, 0, CLOCK_NETWORKS(2, 4), 0, V(V_PORT, 1), 3, 0, 7, 0, V(V_AWAY_B, 1), 11, 0, 2, 1, 2, 1, 0, 0, 0, 0, CLOCK_NETWORKS(3, 4), 0, V(V_PORT_B, 1),
+    10, 0, 7, 0, 2, 0, 7, 0, 0xac, 0, 4, V(V_ID, 8), V(V_LEAD_ID, 8), V(V_LEAD_ID, 8), 8, 0, 1, 0, CLOCK_NETWORKS(0, 2), 0, 1, 0, CLOCK_NETWORKS(1, 3), 0 };
 
 static struct repeats {                  /* on each network */
     uint32_t next_beat, next_record, asked;      /* dates; records asked for, a bit each */
@@ -162,8 +182,11 @@ static void values(uint8_t *d, int beat, uint32_t ms)
                 dev.preferred, a.by >= ADDRESS_FIXED ? 3 : 1, info_cleared);
     msg_bytes(m, &ident, sizeof ident);
     net_use(SIDE_B);
-    stencil_put(second, of_b.by == ADDRESS_FIXED ? 3 : of_b.by, net.mac, &side_told, &of_b.router, &of_b.mask, side_used(SIDE_A) ? 0 : NO_LINK, side_used(SIDE_B) ? 0 : NO_LINK, side_used(SIDE_B) ? clock_state(SIDE_B) : DISABLED,
+    stencil_put(second, of_b.by == ADDRESS_FIXED ? 3 : V_TWO_LEN ? 1 : of_b.by, net.mac, &side_told, &of_b.router, &of_b.mask, side_used(SIDE_A) ? 0 : NO_LINK, side_used(SIDE_B) ? 0 : NO_LINK, side_used(SIDE_B) ? clock_state(SIDE_B) : DISABLED,
                 side_used(SIDE_B) ? 100 : 0, damaged, damaged >> 16, txflow_bytes(SIDE_B), rx_bytes(SIDE_B));
+#ifdef BOX_JOINS_PORTS
+    msg_put(m, info_two, 1);
+#endif
     net_use(here);
     for (unsigned ch = 0; beat && ch < TX_CHANNELS + RX_CHANNELS; ch++) {
         unsigned db = peaks_db(ch < TX_CHANNELS ? ch : ch - TX_CHANNELS + SG_NPRE, ms);     /* outputs: from SG_NPRE on, whatever inputs there are */
@@ -255,6 +278,6 @@ int info_tick(uint32_t ms)
     const uint8_t *row = records;
     while (i--) row = stencil_end(row + 4);
     unsigned type = rd16(row + 2);
-    send(GROUP_INFO, PORT_INFO_GROUP, 0xffff, 0x072a0000 | type, !side_told ? row + 4 : type == 0x11 ? interfaces : type == 0x20 ? clock_ports : row + 4, ms);
+    send(GROUP_INFO, PORT_INFO_GROUP, 0xffff, 0x072a0000 | type, !NAMES_BOTH ? row + 4 : type == 0x11 ? interfaces : type == 0x20 ? clock_ports : row + 4, ms);
     return 1;
 }

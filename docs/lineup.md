@@ -59,7 +59,8 @@ A description without a board builds and tests nothing on its own.
 the same one. `BOX_NO_SWITCH`: no OUT switch at the front, so the box begins like an SD16 on 1-8 and its page does not speak of one. `BOX_FAULT_MUTES`: the status word of a controller like that of the DL32,
 where bit 0 mutes the box and bit 2 keeps it from our messages. `BOX_FOLDER`: its folder in `boxes/`, and the first part of the name of its image. The others say what they are in the file.
 
-`BOX_NO_ANSWER_MS`, `BOX_LIFE_ON_BOTH`, `BOX_RENAME`: what the AoIP program of a box has before the others. Today the new S32 alone: the old boxes with 32 inputs have no room for it. They go away when
+`BOX_NO_ANSWER_MS`, `BOX_LIFE_ON_BOTH`, `BOX_RENAME`: what the AoIP program of a box has before the others. Today the new S32 alone: the old boxes with 32 inputs have no room for it. `BOX_KEEPS` (settings over power-off), `BOX_JOINS_PORTS` (one network on both ports, with a
+switch between them) and `BOX_COUNTS_ANSWERS` are of the same kind; the first two need a processor and a gateware of our own. `BOX_AOIP_MINOR` and `BOX_AOIP_PATCH`: the version of a box that has more than the others. They go away when
 the program of all boxes has it: [what each does](../boxes/shared/lineup/s32.h).
 
 32 inputs (`BOX_INPUTS`) make the wide gateware: `WIDE_AUDIO` and `LARGE_MEMORY` for Verilog, `BOX_WIDE` for the SoundGrid program. SoundGrid has one audio block for both sizes, AoIP two.

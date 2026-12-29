@@ -40,6 +40,19 @@ extern uint8_t s32_rx_frame[];
 #define S32_CLK_DBL   0x04u
 #define S32_CLK_CONV  0x08u
 #define S32_CLK_PHY   0x10u
+/* One network on both sockets, with a switch between them (rtl/s32_switch.v, which says when it joins them and what cuts them apart), or two. A write of it is also the sign that the program runs:
+ * without one for a second the sockets are apart. */
+#define R_NETWORK        REG(0x30)
+#define S32_NET_ONE      0x001u              /* W/R: one network. Changed only while the PHYs are in reset (s32_clocks_ports()) */
+#define S32_NET_JOIN     0x002u              /* W: its rise joins the sockets, if nothing speaks against it. R: they are joined */
+#define S32_NET_CLEAR    0x004u              /* W/R: every change forgets the two dangers, and the time without cables moving begins anew */
+#define S32_NET_SHUT_B   0x008u              /* R: apart, and with a cable in both, B is the closed socket, else A */
+#define S32_NET_RING     0x010u              /* R: both lead into one network: a frame of ours has come back. Until a cable moves */
+#define S32_NET_STORM    0x020u              /* R: a frame of others has gone round, or too many group frames have come. The same */
+#define S32_NET_CABLE_A  0x040u              /* R: with 100 Mbit/s */
+#define S32_NET_CABLE_B  0x080u
+#define S32_NET_HEARD_A  0x100u              /* R: somebody else has spoken there since a cable moved */
+#define S32_NET_HEARD_B  0x200u              /* and 0x400 the program is taken for alive, 31:16 frames that found no room */
 /* R_LED only keeps what it is given, for the console: the LEDs hang on the GD32 (s32_led.c).
  * AUD_LEVEL and the peaks: as every box with 32 inputs, hal.h there. */
 

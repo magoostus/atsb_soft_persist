@@ -90,6 +90,10 @@ The update mode takes a controller program only with a head (at `0x1C`: tag `S32
 - **One table is the same as in the original program**: 20 numbers that say how the relays and switches of a microphone input are set for each step of gain. They describe the circuit of the box and say nothing about the pattern.
 - The purpose is that our own program runs on a box that belongs to its user. The official update is not changed, not copied into anything of ours and not passed on.
 
+**Each write of the AoIP program has a number.** That program keeps settings, and asks for it with the word `KEEP` in entry 13 of its vector table (`0x34`), which a Cortex-M does not use. ATSB Flasher puts the number there when it sends the program, and works out the check sum of the head anew. The file and its
+SHA-256 stay as they are. The AoIP program takes only settings that belong to its own check sum, so every write clears them. **SoundGrid, the loader and older versions have no such word and go out byte for byte as they are in their file**, and so does the original. That the update mode does not mind something
+in entry 13 is likely, for it takes any program with a right check sum, and not tried: test K4 of the [hardware test](../s32flex-plus/aoip/docs/hardware-test.md#what-is-kept-and-switched). A program that is refused leaves the update mode as it is.
+
 This says what the program does. It is no legal advice, and the law differs between countries. Behringer has not approved any of this.
 
 **Licences.** SoundGrid and the loader are GPL-3.0-only, AoIP is under PolyForm Noncommercial. They are separate programs that the file only stores side by side. The file itself says nothing of licences: its
@@ -116,7 +120,7 @@ The manifests are in `soundgrid/` and `aoip/` beside this folder. Each needs its
    A build with uncommitted changes is refused. One without port B gets `port-a` in its id and "port A" in its name, so it is another firmware.
 3. Read the draft. It is right for the checks, and says `simulated`. Complete `validation`, `limitations` and `facts` with what is known of **this file**.
 4. Put only the `.json` into `boxes/behringer-s32/soundgrid/` or `aoip/`, one folder for each firmware. Name the main one in `firmware_choices` of [`box.json`](../box.json).
-5. Put the `.s32image` into the folder of the images (`ATSB_IMAGES`). The manifests ask for ATSB Flasher 0.13.0 or newer: an older program has no protocol for the S32.
+5. Put the `.s32image` into the folder of the images (`ATSB_IMAGES`). The manifests ask for ATSB Flasher 0.13.0 or newer: an older program has no protocol for the S32. That of AoIP from 0.4.0 on asks for 0.14.1, the first that gives a write its number.
 6. Update the tables in the [root README](../../../README.md) and in [boxes](../../README.md), then `make test` and the [release steps](../../../docs/releasing.md#atsb-flasher).
 
 `proven` only after exactly this file ran on a real S32, on the word of its owner.

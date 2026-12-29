@@ -486,7 +486,7 @@ of 63 that there can be. That makes room for 12 outputs, a name of 31 characters
 `address` in `GET /s` says how the address was found (0 by itself, 1 DHCP, 2 fixed by a controller, 3 by the OUT switch, 4 and 5 as 0 and 1 because somebody else has that of the switch), `preferred` whether a controller wants us to lead, `rate` is the
 one in use, `aes` has the levels of outputs 9 to 12 as in the sd16 target. `locked` is 1 only until the preamps are released after the start; there
 is no `safe` any more. `behind` is the latency in use, in samples: the page shows it beside the one chosen. `switch` in `GET /d` is the position at power-up, and the row "Switch
-gives" says what it stands for. The page says that settings hold "until power-off". No request of the web
+gives" says what it stands for. The page says that settings hold "until power-off", but on a box that keeps them (`BOX_KEEPS`, the new S32). No request of the web
 changes a setting of the network. The sockets of outputs 9 to 12 are in the common page, because both firmwares have them; "Given by" is
 a part of each firmware. The packed page and the program of the SoundGrid firmware stayed the same byte for byte when they moved.
 
@@ -670,7 +670,7 @@ Read once, at power-up, by `mode.c` of the sd16 target, into `dev.position`. It 
 | Packets of 4 samples or less, more than 16 | below 8 refused; 16 sent to whoever asks for more |
 | AES67, PTPv2, device lock, other encodings than 24 bit | not offered |
 | Event log and LV1 fields on the web page | not in our page; `GET /e` gives the transmit flows instead of the log |
-| "Switched", the second port as a switch | the gateware forwards nothing. A controller is not offered the choice |
+| "Switched", the second port as a switch | the gateware forwards nothing. A controller is not offered the choice. The new S32 has a switch and offers it (`BOX_JOINS_PORTS`): [its README](../../../behringer-s32/s32flex-plus/aoip/README.md#redundant-or-switched) |
 
 Kept: 16 transmit channels, 12 receive channels, patching both ways, reception of multicast flows of others, the web page with gain and
 48 V and its safety rules.
@@ -710,7 +710,7 @@ Written before the parts. What was built of it is in sections 1 to 8 now; number
 | Address, rate, latency, names, labels, preferred leader, restart, clear | in, from the controller |
 | Any of it kept over a power cycle | **Left out**: no safe place. The flash shares clock and data with the original controller, which drives both lines while the box runs; a garbled command can erase the image or set the page size for good. That the box cannot become unbootable by it cannot be shown |
 
-What follows from the last row: a setting holds until power-off. It survives a cable that was out, a change of rate and a restart
+What follows from the last row: a setting holds until power-off. (On the new S32, `BOX_KEEPS`, it [outlives that](../../../behringer-s32/s32flex-plus/aoip/README.md#what-is-kept-over-power-off).) It survives a cable that was out, a change of rate and a restart
 asked for by a controller. Power-off gives the defaults back: address and sample rate as the OUT switch says (section 6), 1 ms, default names, not preferred. A wrong
 fixed address is therefore cured by switching off and on. No record says that something is stored, and the page says "until power-off".
 

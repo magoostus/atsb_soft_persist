@@ -43,10 +43,20 @@ static unsigned put_name(uint8_t *d, unsigned n, const char *s)
 #else
 #define FIELD_MUTE_ALL ""
 #endif
+#ifdef BOX_KEEPS
+#define FIELD_KEPT "11kept\0"
+#else
+#define FIELD_KEPT ""
+#endif
+#ifdef BOX_JOINS_PORTS
+#define FIELDS_CHAIN "11chain\0" "11closed\0"
+#else
+#define FIELDS_CHAIN ""
+#endif
 static const char ws_fields[] =
     "11locked\0" "11clock\0" "15rate\0" "11preferred\0" "11address\0" "11identify\0" "15damaged\0" "15gaps\0" "17offset\0" "13behind\0" BOX_PER_OUTPUT "1state\0" "21nets\0" BOX_PER_OUTPUT "1ways\0" "\0"
     BOX_PER_INPUT "2gain\0" BOX_PER_INPUT "1p48\0" BOX_PER_ANALOGUE "2ref\0" "\0"
-    BOX_PER_INPUT "3in\0" BOX_PER_ANALOGUE "3out\0" BOX_LIST_DIGITAL "3aes\0" FIELD_MUTE_ALL "\0"
+    BOX_PER_INPUT "3in\0" BOX_PER_ANALOGUE "3out\0" BOX_LIST_DIGITAL "3aes\0" FIELD_MUTE_ALL FIELD_KEPT FIELDS_CHAIN "\0"
     "63mac\0" "17lease\0" "13reserve\0" "13worst\0" "15lost\0" "15early\0" "63leader\0" "17drift\0" "17delay\0" "11latency\0" "11switch\0" "\0"
     "43ip\0" "43mask\0" "43router\0" "21link\0" "21speed\0" "11port\0" "13crc\0"
     "16pll\0" "23cell\0" "15adc\0" "11phase\0" "13phases\0" "15tx\0" "15rx\0" "25control\0"
@@ -57,6 +67,12 @@ enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFF
              IN, OUT, AES,
 #ifdef BOX_MUTE_ALL
              MUTE_ALL,
+#endif
+#ifdef BOX_KEEPS
+             KEPT,
+#endif
+#ifdef BOX_JOINS_PORTS
+             CHAIN, CLOSED,
 #endif
              MAC, LEASE, RESERVE, WORST, LOST, EARLY, LEADER, DRIFT, DELAY, LATENCY, SWITCH,
              ADDRESS, MASK, ROUTER, LINK, SPEED, PORT, CRC, PLL, CELL, ADC, PHASE, PHASES, TX, RX, CONTROL,
@@ -126,6 +142,13 @@ ONE_COPY static int ws_value(const struct view *v, unsigned field, unsigned i)
     case IN: return -(int)peaks_db(i, v->ms);
 #ifdef BOX_MUTE_ALL
     case MUTE_ALL: return web_mute_all();
+#endif
+#ifdef BOX_KEEPS
+    case KEPT: return (int)web_kept();
+#endif
+#ifdef BOX_JOINS_PORTS
+    case CHAIN: return (int)web_chain();
+    case CLOSED: return (int)web_closed();
 #endif
     case MAC: return dev.mac[i];
     case LEASE: return v->address.lease > 9999999 ? 9999999 : (int)v->address.lease;

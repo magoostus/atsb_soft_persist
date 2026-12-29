@@ -62,6 +62,8 @@ int s32_console_getc(void);
 void s32_usb_init(void);
 void s32_usb_poll(void);
 void s32_usb_putc(uint8_t c);
+/* A computer that is awake is at the other end of the cable: it starts a frame every millisecond. */
+int s32_usb_host(void);
 int s32_usb_getc(void);
 
 #endif

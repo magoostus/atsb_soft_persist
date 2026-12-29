@@ -11,7 +11,7 @@ SEED ?= 1
 OUT := $(B)/gateware$(if $(filter 0,$(PORT_B)),-a)
 
 # What the board needs, and the network from the SD16.
-OWN_RTL := $(addprefix rtl/,s32_top.v s32_pll.v s32_network.v s32_regs.v s32_whole.v s32_spi.v s32_clock.v s32_mdio_poll.v s32_mdio_init.v s32_rmii_in.v adda_s32.v audio_s32.v input_ring.v output_ring.v eth_txq.v)
+OWN_RTL := $(addprefix rtl/,s32_top.v s32_pll.v s32_network.v s32_switch.v s32_regs.v s32_whole.v s32_spi.v s32_clock.v s32_mdio_poll.v s32_mdio_init.v s32_rmii_in.v adda_s32.v audio_s32.v input_ring.v output_ring.v eth_txq.v)
 SHARED_RTL := $(addprefix $(AOIP)/rtl/,eth/eth_rx.v eth/rx_filter.v eth/rx_front.v eth/eth_rxq.v eth/rx_queues.v eth/rx_memory.v \
                 audio/audio_rx.v audio/packet_in.v audio/packet_memory.v audio/flow_delay.v audio/audio_tx.v audio/tx_head_b.v audio/net_time.v) \
               $(addprefix $(AOIP)/base/sd16/rtl/audio/,level.v meter.v sample_clock.v pll_mon.v aes3_tx.v) ../../../shared/audio/stereo_out.v

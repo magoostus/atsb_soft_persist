@@ -1,5 +1,10 @@
 # Changelog of ATSB Flasher
 
+## 0.14.1, not released yet
+
+- S32 with the Lattice FPGA: each write of ATSB for AoIP 0.4.0 puts a number of its own into its controller program, so that it forgets the settings of before with every write, also with that of the same file:
+  [how](../boxes/behringer-s32/docs/usb-image.md). SoundGrid and the original go out as they are in their files, and all files and their SHA-256 stay as they are. Tested with a simulated S32 only. AoIP 0.4.0 asks for this version.
+
 ## 0.14.0, 2026-12-29
 
 - **SAFETY, SoundGrid: an output can jump to full level at the moment of a patch in LV1, with every ATSB for SoundGrid before 1.7.0.** It was seen on a real Midas DL32 with 1.6.1. The likely cause was found and is closed in **ATSB for SoundGrid 1.7.0**: shown in the simulation, not on a box.

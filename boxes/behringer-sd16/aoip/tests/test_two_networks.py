@@ -7,7 +7,7 @@ usage: test_two_networks.py <control_server>. The layouts are worked out here fr
 import struct
 import sys
 
-from box import INPUTS
+from box import INPUTS, JOINS
 from test_control import NAME, Unit, delays_said, dns_records, heartbeat_records, question, word
 
 A, B = "169.254.7.9", "172.31." + "7.9"
@@ -58,10 +58,11 @@ def texts(packets):
 
 
 def test_nothing_before(unit):
-    """B has a cable and is not used yet, or never had one: no `nred`, one interface, one port of the clock."""
+    """B has a cable and is not used yet, or never had one: no `nred`, one interface, one port of the clock. Both of both on a box that can
+    have one network in place of two (JOINS): it says that it has two."""
     unit.quiet(4000)
     heard = unit.said()
-    assert not heard[1] and len(heard[0][0x11]) == 96 - 2 and len(heard[0][0x20]) == 180 - 2
+    assert not heard[1] and (len(heard[0][0x11]), len(heard[0][0x20])) == ((148 - 2, 204 - 2) if JOINS else (96 - 2, 180 - 2))
     sent = unit.datagram(5353, struct.pack(">6H", 0, 0, 1, 0, 0, 0) + question(CHANNEL, 16), source=5353)
     entries, = texts([d for _, port, _, d, _ in sent if port == 5353])
     assert "nred=1" not in entries
@@ -82,7 +83,7 @@ def test_records(unit, before, entries):
     d = b"\0\0" + heard[0][0x11]                             # without the number of the packet: two bytes less before 32
     assert len(d) == 148 and struct.unpack(">H", d[32:34])[0] == 2 and struct.unpack(">I", d[36:40])[0] == 100
     assert d[40:68] == b"\0\1" + bytes.fromhex("02533da00bff") + ip(A) + ip("255.255.255.0") + bytes(4) + ip("198.51.100.1") + struct.pack(">I", 100), "the speed of B, before what it has"
-    assert d[68:96] == b"\0\0" + bytes.fromhex("02533ea00bff") + ip(B) + ip("255.255.0.0") + bytes(8) + struct.pack(">HH", 24, 76)
+    assert d[68:96] == struct.pack(">H", JOINS) + bytes.fromhex("02533ea00bff") + ip(B) + ip("255.255.0.0") + bytes(8) + struct.pack(">HH", 24, 76)
     assert d[96:98] == b"\0\3" and not any(d[98:])
     c = heard[0][0x20][22:]                                  # from byte 24 of the packet on, where its offsets count from
     assert len(c) == 180 and struct.unpack(">4H", c[0x2C:0x34]) == (2, 0x38, 9, 0) and word(c, 0x34) == 9
@@ -91,7 +92,7 @@ def test_records(unit, before, entries):
     ports = [c[0x6C + 16 * k:0x7C + 16 * k] for k in range(2)]
     assert [(word(p, 0), word(p, 2), p[4], word(p, 12)) for p in ports] == [(0, 1, 1, 9), (0, 2, 1, 9)]
     assert (word(c, 0x38 + 40), word(c, 0x38 + 42)) == (0x8C, 32) and struct.unpack(">4H", c[0x8C:0x94]) == (2, 7, 0xAC, 4)
-    assert [word(c, 0xAC + 2 + 4 * k) for k in range(2)] == [2, 3]
+    assert [word(c, 0xAC + 2 + 4 * k) for k in range(2)] == ([0, 1] if JOINS else [2, 3])
     # B pulled: nothing changes but what the clock does there, and the speed of the link.
     unit.line("cable 1 0")
     after = unit.said()
@@ -145,7 +146,7 @@ def test_not_understood(unit):
     result = [x for x in unit.datagram(4455, struct.pack(">5H", 0x1102, 10 + len(d), 1, 0x0100, 0) + d) if x[1] == 50000][0][3]
     assert word(result, 8) == 1 and len(result) == 24
     heard = unit.said()
-    assert len(heard[0][0x11]) == 94 and len(heard[0][0x20]) == 178
+    assert (len(heard[0][0x11]), len(heard[0][0x20])) == ((146, 202) if JOINS else (94, 178))
     unit.ms += 100
     sent = unit.datagram(5353, struct.pack(">6H", 0, 0, 1, 0, 0, 0) + question(CHANNEL, 16), source=5353)
     assert "nred=1" not in texts([d for _, port, _, d, _ in sent if port == 5353])[0]

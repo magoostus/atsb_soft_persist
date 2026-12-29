@@ -217,6 +217,20 @@ static void note(struct side *s, const ptp1_msg_t *m, uint64_t at, uint32_t ms)
     s->time = follow_same(&follow, m, s->at) ? SAME : OTHER;
 }
 
+#ifdef BOX_COUNTS_ANSWERS
+/* An answer as it came, before anything is asked of it (docs/protocol-notes.md): byte 32 says the kind, 29 the port of the leader, 50 to 57 who has asked. */
+static void answer_seen(const udp_in_t *in, int ours)
+{
+    enum { KIND = 32, IS_ANSWER = 3, LEADER_PORT = 29, ASKER = 50, ASKER_PORT = 57 };
+    unsigned same = 0, whole = in->len > ASKER_PORT;
+    if (in->len <= KIND || in->data[KIND] != IS_ANSWER) return;
+    while (whole && same < 6 && in->data[ASKER + same] == dev.mac[same]) same++;
+    follow_seen.all++;
+    follow_seen.ours += ours != 0;
+    follow_seen.last[0] = (uint8_t)in->len; follow_seen.last[1] = in->data[LEADER_PORT]; follow_seen.last[2] = whole ? in->data[ASKER_PORT] : 0; follow_seen.last[3] = (uint8_t)same;
+}
+#endif
+
 ONE_COPY int clock_packet(const udp_in_t *in, uint32_t ms)
 {
     ptp1_msg_t m;
@@ -226,6 +240,9 @@ ONE_COPY int clock_packet(const udp_in_t *in, uint32_t ms)
     if (ms - since_ms < 1000 && (int32_t)((uint32_t)(in->pos >> 16) - since) <= 0) return 0;
     our_order(&ours);
     ptp1_parse(in->data, in->len, ours.source, &m);
+#ifdef BOX_COUNTS_ANSWERS
+    answer_seen(in, m.kind == PTP1_DELAY_RESP);
+#endif
     if (m.kind == PTP1_DELAY_REQ) return s->leads ? lead_answer(&m, in->pos) : 0;
     if (m.kind == PTP1_SYNC) {
         if (!memcmp(m.rank + 2, dev.mac, 6)) return 0;           /* our own time, passed on by another box */

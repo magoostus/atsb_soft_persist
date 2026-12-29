@@ -64,6 +64,13 @@ ONE_COPY unsigned web_api(const char *p, uint32_t ms)
     while (i < (step ? 1 : 3) && !api_skip(&p, what[i])) i++;
     if (step && i) return 404;
     if (i == 3) {
+#ifdef BOX_KEEPS
+        if (api_skip(&p, "forget")) {
+            if (!api_skip(&p, "?confirm=yes ")) return 428;
+            web_forget(ms);
+            return 200;
+        }
+#endif
         if (api_skip(&p, "identify ")) sg_identify(net.dev, ms);
         else if (api_skip(&p, "clear ")) web_clear();
         else return 404;

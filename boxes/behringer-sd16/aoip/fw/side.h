@@ -27,6 +27,11 @@ static inline int side_used(unsigned side) { return side ? side_b_used : net.ips
  * no record; only a request that we cannot read clears it (txflow.c), and then nobody asks that way any more. */
 extern uint32_t side_told;               /* 0: no; else the last address of B in use, which goes on being said */
 
+#ifdef BOX_JOINS_PORTS
+/* The two ports carry something else from now on (info_two, info.h): what was told of two networks begins as at power-up. */
+void side_anew(void);
+#endif
+
 /* The address on B that a sender is given for its second copy, 0: none, it is asked for one network. While B is on its way back that is the last one it had, which it will have
  * again in most cases: whoever was asked for A alone meanwhile would send one copy until the next try with both, 10 s or a minute later (rx_flow.c). */
 uint32_t side_address_b(void);

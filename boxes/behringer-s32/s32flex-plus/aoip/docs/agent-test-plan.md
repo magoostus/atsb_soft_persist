@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors, S32 AoIP port contributors.
 
-You are an AI agent. Beside you is a person with a Behringer S32 that runs, or is about to run, the firmware of this folder: S32Flex+ AoIP 0.3.4, which makes the box a unit of a Dante-compatible audio network on two
+You are an AI agent. Beside you is a person with a Behringer S32 that runs, or is about to run, the firmware of this folder: S32Flex+ AoIP 0.4.0, which makes the box a unit of a Dante-compatible audio network on two
 networks at once. You have this repository, a computer in the network, and the USB console of the box. Nothing of 0.3 has ever run on a real S32: it was simulated and tested on a computer. Your work is to
 find out what is true on the hardware, in the order below, and to write it down so that others can go on.
 
@@ -46,6 +46,7 @@ curl -s http://$BOX_A/e | python3 -m json.tool        # where our inputs go
 | `in`, `out` | peaks, dB below full scale: -94 is nothing, 0 a clip |
 | `locked` | 1: preamps not released yet. Not the same as `locked` on the console, which is the clock |
 | `muteall` | 1: the button MUTE ALL is held, all outputs are silent |
+| `kept`, `chain`, `closed` | as in `s` on the console, below. **With the USB cable in nothing is kept:** take it out for tests K1 to K8 of the [short list](hardware-test.md#what-is-kept-and-switched) |
 
 | Field of `/d` | Means |
 |---|---|
@@ -62,14 +63,15 @@ curl -s http://$BOX_A/e | python3 -m json.tool        # where our inputs go
 ```sh
 ls /dev/cu.usbmodem*                                  # macOS; Linux: /dev/ttyACM*
 PORT=/dev/cu.usbmodemXXXX
-exec 3<>$PORT; stty 38400 raw -echo <&3; printf s >&3; head -1 <&3      # s: state; d: registers; g: pins
+exec 3<>$PORT; stty 38400 raw -echo <&3; printf s >&3; head -1 <&3      # s: state; d: registers; g: pins; c: clock
 ```
 
 | | Example | Means |
 |---|---|---|
-| `s` | `aoip link=1 locked=1 mode=04 ip=... rx=003b lost=0000 linkb=1 b=2 ipb=... reset=08 faults=00 muteall=0 ms=0001d4c0` | `ip` and `ipb`: hexadecimal, the last number of the address first. `b`: network B as in `nets`. `reset`: why the box started, 04 reset pin, 08 power, 10 its own program or the bootloader, 20 or 40 a watchdog, sums are right. `locked`: the clock. `faults`: crashes since power came; any but 00 is a result to send, with what happened before it. `ms`: milliseconds since the start: smaller than before means **it has started again** |
-| `d` | `aoip2 clkctl=0019 pre=0003 status=00360003 st=... pll=... rate=0000bb80 mac=... trim=... rxph=0001 led=... ms=...` | `clkctl` 0019 at 48 kHz, 001d at 96. `status`: bit 0 link A, bit 1 link B, bits 18 to 16 speed of A, bits 21 to 19 speed of B |
+| `s` | `aoip link=1 locked=1 mode=04 ip=... rx=003b lost=0000 linkb=1 b=2 ipb=... reset=08 faults=00 muteall=0 chain=0 closed=0 kept=0 ms=0001d4c0` | `ip` and `ipb`: hexadecimal, the last number of the address first. `b`: network B as in `nets`. `reset`: why the box started, 04 reset pin, 08 power, 10 its own program or the bootloader, 20 or 40 a watchdog, sums are right. `locked`: the clock. `faults`: crashes since power came; any but 00 is a result to send, with what happened before it. `ms`: milliseconds since the start: smaller than before means **it has started again**. `chain`: 0 two networks, 1 one network and one cable, 2 looks for a ring, 3 joined, 4 a ring, 5 a storm; `closed`: 1 socket A, 2 B. `kept`: 0 all is kept, 1 in a moment, 2 waits for the clock, 3 for the USB cable to be out, 4 for the next hour, 5 no room, 6 the flash does not take it, 7 off after crashes |
+| `d` | `aoip2 clkctl=0019 pre=0003 status=00360003 st=... pll=... rate=0000bb80 net=00000008 mac=... trim=... rxph=0001 led=... ms=...` | `clkctl` 0019 at 48 kHz, 001d at 96. `status`: bit 0 link A, bit 1 link B, bits 18 to 16 speed of A, bits 21 to 19 speed of B |
 | `g` | `pins A=.... B=.... C=.... D=.... changed A=.... ... memory=00300100` | levels at the pins of the processor, and which have changed since the last `g`. `memory`: KB of RAM and KB of flash as the chip says it, hexadecimal, four digits each; the example is 48 and 256 |
+| `c` | `answers all=0010 ours=0010 fit=0010 far=0000 last=3c:01:01:06` | what became of the requests to the leader of the clock: answers to anybody, to us, those that fit, those with another time; the last one: length, port of the leader, port of who asked, how many bytes of our address it has |
 
 **The recorder**, [`tools/s32_record.py`](../tools/s32_record.py): reads `/s` and `/d` twice a second at most, writes a line for each answer into `<test>-<time>.jsonl`, and gives a verdict. 48 V on at any input is wrong for it, so it is not used in test 8. It never writes to the box. Its files hold no address and no name.
 
@@ -130,7 +132,7 @@ Save: all sums, that of the packed file too: it is the one that is written. **Th
 **1.2 It starts.** Power off, **USB out**, cable in A only, power on, 5 s later USB in. Is `1397:00f7` there, it is in the bootloader: once more without USB. Wait 20 s, console, `s`, `d`.
 Right if: the console has said `aoip regs ok` or `d` shows `clkctl=0019 pre=0003 rate=0000bb80`; `s` shows `link=1 mode=04 linkb=0`, `reset` with bit 08. Wrong if: `aoip regs fail` again and again, `FPGA load failed`, no console. Then stop, go back. Needed by: all.
 
-**1.3 The version.** `curl -s http://$BOX_A/s`. Right if: `firmware` begins with `0.3.4` and has the commit that you were told, without a `+`; `p48` is 32 zeros; `gain` is 16 times 0 and 16 times -3; `ref` 16 times 24; `locked` 0. Any 1 in `p48`: **stop**. Needed by: all.
+**1.3 The version.** `curl -s http://$BOX_A/s`. Right if: `firmware` begins with `0.4.0` and has the commit that you were told, without a `+`; `p48` is 32 zeros; `gain` is 16 times 0 and 16 times -3; `ref` 16 times 24; `locked` 0. Any 1 in `p48`: **stop**. Needed by: all.
 
 **1.3a No 48 V, measured.** *The person measures with a voltmeter, pins 2 and 3 against 1, at inputs 1, 16, 17 and 32.* `p48` only says what was ordered; the voltage has never been measured on this box. Right if: under 1 V at all four. More: **stop, power off.** Needed by: every test that connects something to an input.
 
@@ -244,7 +246,7 @@ Right if: no click in the recording, only sound and silence. Wrong if: a single 
 
 Only after tests 1 to 4 with the AoIP version alone. *A person confirms* the write: all five images of one `make images VERSION=combined`, with `tools/multiboot_install.py`, `--dry-run` first ([how](../../README.md#build-and-install)).
 
-**7b.1 The choice.** *By hand: USB out, power on with MUTE ALL held until port A is red, release; then power off and on without the button.* Three times each. Right if: AoIP (`firmware` 0.3.4 on the page) with the button, SoundGrid without. Write down how long each change takes; a start without a change is
+**7b.1 The choice.** *By hand: USB out, power on with MUTE ALL held until port A is red, release; then power off and on without the button.* Three times each. Right if: AoIP (`firmware` 0.4.0 on the page) with the button, SoundGrid without. Write down how long each change takes; a start without a change is
 quick. **Never cut the power while the box changes**: both gatewares may be lost, and it must be written again over USB. All LEDs blinking: the loader has refused an image; its console says why.
 **7b.2 Both play.** In AoIP 2.1, 2.2 and 4.2 once more; in SoundGrid the person's own loopback at 48 and 96 kHz. Right if: as when they were alone.
 **7b.3 It stays AoIP after a crash.** Nobody can make it crash on purpose with this firmware. If `faults` on the console is ever above 00: is the box still AoIP? Write it down.

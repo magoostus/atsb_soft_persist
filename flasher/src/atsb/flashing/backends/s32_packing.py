@@ -15,6 +15,8 @@ PERIOD = 160                                    # bytes after which the pattern 
 _TAG, _MARK = b"S32 ", b"byTZ"                  # both constant, in entries of the vector table that a Cortex-M does not use
 _HEAD = struct.Struct("<4sII4s")                # tag, length, check sum, mark
 _AT = 0x1C
+_NUMBER = 0x34                                  # entry 13 of the vector table, which a Cortex-M does not use
+_KEEPS = b"KEEP"                                # what stands there in a program that keeps settings: S32_KEEP_WORD in s32_flash.h of s32flex-plus/aoip
 _SHORTEST = 0x100                               # length that the update mode asks for at least
 
 
@@ -53,6 +55,18 @@ def finish(code: bytes) -> bytes:
     _HEAD.pack_into(program, _AT, _TAG, length, 0, _MARK)
     _HEAD.pack_into(program, _AT, _TAG, length, _sum_of(program, length), _MARK)
     return bytes(program)
+
+
+def numbered(program: bytes, number: int) -> bytes:
+    """A finished program that asks for it, with the number of this write in the place where it does, and the check sum that goes with it. The AoIP program keeps its settings only as long as its
+    check sum stays the same (s32_save.h of s32flex-plus/aoip), so a write clears them, also one of the same file. Every other program goes out as it is in its file."""
+    if program[_NUMBER:_NUMBER + 4] != _KEEPS:
+        return program
+    tag, length, _, mark = _HEAD.unpack_from(program, _AT)
+    made = bytearray(program)
+    struct.pack_into("<I", made, _NUMBER, number)
+    _HEAD.pack_into(made, _AT, tag, length, _sum_of(made, length), mark)
+    return bytes(made)
 
 
 def starts(program: bytes) -> bool:

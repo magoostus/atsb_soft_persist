@@ -52,6 +52,14 @@ int address_fix(unsigned side, uint32_t ip, uint32_t mask, uint32_t router)
     return 1;
 }
 
+#ifdef BOX_KEEPS
+void address_fixed(unsigned side, uint32_t v[3])
+{
+    int set = fixed[side].ip && fixed[side].by == ADDRESS_FIXED;
+    v[0] = set ? fixed[side].ip : 0; v[1] = set ? fixed[side].mask : 0; v[2] = set ? fixed[side].router : 0;
+}
+#endif
+
 void address_free(unsigned side) { fixed[side].ip = 0; if (!side) refused = 0; }
 
 void address_default(void)

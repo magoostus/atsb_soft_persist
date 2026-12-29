@@ -3,7 +3,7 @@
 // S32 top bench: safe state, SPI register bridge, PHY/MDIO, converter
 // release, TDM clocks at 48 kHz and 96 kHz, RX window, TX frames/FCS, SPI
 // aborts and safe drop. With PORT_B: a frame and a twin at port B, and a frame that leaves there; without it port B must
-// stay silent and say that it has no link, though its PHY has one. s32_top_test.py makes the frames.
+// stay silent and say that it has no link, though its PHY has one. With CHAIN: one network on both sockets, and only what is special about it. s32_top_test.py makes the frames.
 `ifndef PORT_B
 `define PORT_B 0
 `endif
@@ -108,6 +108,29 @@ module tb_s32;
 
 `include "spi_tasks.v"
 
+    // For CHAIN: waits for `count` frames of 60 bytes and shows their beginning and end; sends one, 60 bytes, with the first two words as given, to the closed socket alone if `closed`.
+    task chain_got(input integer count);
+        integer n, us;
+        for (n = 0; n < count; n = n + 1) begin
+            us = 0;
+            while (dut.rx_waits[0] !== 1'b1 && us < 8000) begin #1000; us = us + 1; end
+            spi_read(15'd4); expect(spi_rd === 32'h8000003c, "a frame of 60 bytes");
+            spi_read_burst(14'h0800, 15);
+            $display("GOT %08x %08x %08x %08x", spi_buf[0], spi_buf[1], spi_buf[2], spi_buf[14]);
+            spi_wr(15'd4, 32'h0);
+        end
+    endtask
+    task ours(input [31:0] w0, input [31:0] w1, input closed);
+        integer n;
+        begin
+            for (n = 0; n < 16; n = n + 1) spi_wbuf[n] = 32'h77770000 ^ n;
+            spi_wbuf[0] = w0; spi_wbuf[1] = w1; spi_wbuf[2] = 32'h5634123d;
+            spi_write_burst(14'h1000, 16);
+            spi_wr(15'd6, 32'd60 | (closed ? 32'h10000 : 32'h0));
+            #100000;
+        end
+    endtask
+
     real tbper, tfper, tfhigh, tmper;
     task measure_clocks;
         realtime a, b, c;
@@ -156,6 +179,7 @@ module tb_s32;
         spi_read(15'd15); expect(spi_rd === 32'd48000, "R_RATE default not 48000");
         spi_read(15'd7);  expect(spi_rd === 32'h0, "R_MAC_LO default not 0");
         spi_read(15'd8);  expect(spi_rd === 32'h0, "R_MAC_HI default not 0");
+        spi_read(15'd12); expect(spi_rd === (`PORT_B != 0 ? 32'h8 : 32'h0), "R_NETWORK: two networks at power-up");
         spi_read(15'd1);  // ms counter
         // MAC write / read back
         spi_wr(15'd7, 32'h123d5302);
@@ -178,6 +202,42 @@ module tb_s32;
         repeat (17000) @(posedge clk16);
         spi_read(15'd1); expect(spi_rd > rdit, "R_MS did not count");
 
+`ifdef CHAIN
+        // One network on both sockets, chosen before the PHYs start. Apart at first: the unit has A, and B hears nothing of A but the frame that is meant for it alone.
+        spi_wr(15'd12, 32'h1);
+        spi_read(15'd12); expect(spi_rd === 32'h00000409, "R_NETWORK readback: one network, B closed, the program is alive");
+        spi_wr(15'd17, 32'h00000010);
+        timeout = 0; spi_rd = 0;
+        while (spi_rd[7:6] !== 2'b11 && timeout < 20000) begin spi_read(15'd12); timeout = timeout + 1; end
+        expect(spi_rd === 32'h000004c9, "a cable in both sockets, apart");
+        spi_read(15'd3); expect(spi_rd[1:0] === 2'b01, "for the program that is one link");
+        spi_wr(15'd12, 32'h3); spi_read(15'd12); expect(spi_rd[1] === 1'b0, "not joined at once"); spi_wr(15'd12, 32'h1);
+        ours(32'hffffffff, 32'h5302ffff, 1);             // the question, for the closed socket
+        while ($time < 10400000) #1000;
+        chain_got(1);
+        while ($time < 11500000) #1000;
+        spi_read(15'd12); expect(spi_rd === 32'h000007c9, "somebody was heard at both, no ring");
+        // Joined: frames for us from either side, a group from one side to the other and to us, and ours to where they belong.
+        spi_wr(15'd12, 32'h3); #2000; spi_read(15'd12); expect(spi_rd === 32'h000007cb, "joined");
+        chain_got(4);
+        while ($time < 13500000) #1000;                  // those that go through are over
+        ours(32'h2dc11d00, 32'h5302184a, 0);             // to the unit at A, to the one at B, to a group
+        ours(32'h11c11d00, 32'h53021111, 0);
+        ours(32'hffffffff, 32'h5302ffff, 0);
+        spi_wr(15'd19, 32'd1); spi_read(15'd30); expect(spi_rd[15:0] === 16'd4, "R_RXCHECK of socket B counts what comes in there"); spi_wr(15'd19, 32'd0);
+        // The program says nothing for a second: apart. It asks again.
+        dut.regs.silent = 10'd999; #1100000;
+        spi_read(15'd12); expect(spi_rd === 32'h000003c9, "the program stands still");
+        spi_wr(15'd12, 32'h3); #100000; spi_read(15'd12); expect(spi_rd[1] === 1'b0, "not by itself");
+        spi_wr(15'd12, 32'h1); #1000; spi_wr(15'd12, 32'h3); #2000; spi_read(15'd12); expect(spi_rd[1] === 1'b1, "asked for again");
+        while ($time < 16500000) #1000;                  // a frame of ours has come in at B
+        spi_read(15'd12); expect(spi_rd === 32'h000007d9, "a ring, apart");
+        ours(32'hffffffff, 32'h5302ffff, 0);
+        spi_wr(15'd17, 32'h0);
+        repeat (20) @(posedge clk16);
+        if (failures == 0) $display("PASS: S32 chain");
+        $finish;
+`endif
         // Release PHY only (bit 4).
         spi_wr(15'd17, 32'h00000010);
         spi_read(15'd17); expect(spi_rd === 32'h00000010, "R_CLKCTL PHY release readback");

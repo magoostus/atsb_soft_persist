@@ -8,6 +8,12 @@
 #include "web_api.h"
 #include "web_page.h"                    /* made by pack_page.py: page_rest, PAGE_LEN */
 #include "web_state.h"
+#ifdef FLOW_LOG                          /* for whoever looks for a fault, never in a release: the box brings it */
+#include "flow_log.h"
+#define WEB_LOG 1
+#else
+#define WEB_LOG 0
+#endif
 
 static char w_line[WEB_LINE + 1];        /* start of the first line, a zero behind it: all that must be told apart */
 static uint8_t w_n;                      /* bytes kept there, WEB_LINE once the first line is over */
@@ -61,14 +67,14 @@ out:
     return whole;
 }
 
-enum { R_CHANGE = 0, R_PAGE = ' ', R_STATE = 's', R_DETAILS = 'd', R_EVENTS = 'e' };
+enum { R_CHANGE = 0, R_PAGE = ' ', R_STATE = 's', R_DETAILS = 'd', R_EVENTS = 'e', R_LOG = 'l' };
 /* What the first line asks for: the letter behind the slash. */
 static unsigned web_asked(void)
 {
     unsigned c = (unsigned)w_line[5];
     if (memcmp(w_line, "GET /", 5)) return R_CHANGE;
     /* Anything else is left to web_api(), which does not know it. */
-    return c == R_PAGE || (w_line[6] == ' ' && (c == R_STATE || c == R_DETAILS || c == R_EVENTS)) ? c : R_CHANGE;
+    return c == R_PAGE || (w_line[6] == ' ' && (c == R_STATE || c == R_DETAILS || c == R_EVENTS || (WEB_LOG && c == R_LOG))) ? c : R_CHANGE;
 }
 
 void web_answer(unsigned part, struct web_part *out, uint32_t ms)
@@ -89,6 +95,9 @@ void web_answer(unsigned part, struct web_part *out, uint32_t ms)
     unsigned len = 0;
     out->last = 1;
     if (w_code == 200) {
+#ifdef FLOW_LOG
+        if (what == R_LOG) { len = log_length(part, ms); d += log_part(part, d); out->last = (part + 1) * LOG_PART >= len; } else
+#endif
         if (what == R_EVENTS) { events_record(d, ms); d += len = EVENTS_LEN; }
         else {
             int more = what == R_DETAILS;

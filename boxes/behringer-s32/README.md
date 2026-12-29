@@ -16,8 +16,8 @@ Firmware: **S32Flex+**, sources in [s32flex-plus](s32flex-plus/README.md), all a
 
 | In ATSB Flasher | Version | Starts |
 |---|---|---|
-| ATSB for SoundGrid | 0.2.2 | for Waves LV1, both kinds of the box |
-| ATSB for AoIP | 0.3.4 | compatible with Dante, both kinds of the box |
+| ATSB for SoundGrid | 0.2.3 | for Waves LV1, both kinds of the box |
+| ATSB for AoIP | 0.4.0 | compatible with Dante, both kinds of the box. Keeps what is set over power-off, and has Redundant or Switched |
 
 **ATSB Flasher** recognises an S32 in its update mode and can write its original firmware and these two,
 each as [one image file](docs/usb-image.md): **simulated only, it has never written a real S32.**
@@ -37,8 +37,9 @@ The second kind is known from one unit, whose owner (GitHub: Eq-Libre) got Sound
 
 How one firmware serves both:
 
-- **SoundGrid 0.2.2** needs 20 KB of RAM and drives the outputs on two lines of 8 channels and on eight lines of 2 at once, as the official image does. The changes come from Eq-Libre, on whose S32 their own build ran at 48 kHz. This build is simulated only.
-- **AoIP 0.3.4** (from 0.3.3 on) stays within 20 KB of RAM and below 64 KB of flash, and its outputs leave on the same lines at the same time. Found by Eq-Libre too. Simulated, not on a unit of either kind yet.
+- **SoundGrid 0.2.3** (from 0.2.2 on) needs 20 KB of RAM and drives the outputs on two lines of 8 channels and on eight lines of 2 at once, as the official image does. The changes come from Eq-Libre, on whose S32 their own build ran at 48 kHz. This build is simulated only.
+- **AoIP 0.4.0** (from 0.3.3 on) stays within 20 KB of RAM, and its outputs leave on the same lines at the same time. Found by Eq-Libre too. Its program ends below 72 KB of flash, where theirs ran. It keeps
+  [what somebody has set](s32flex-plus/aoip/README.md#what-is-kept-over-power-off) at the end of the first 128 KB, only if the chip says that it has them, never 48 V. **Simulated, not on a unit of either kind yet.**
 - Not known on the second kind: how much flash it has, whether soft mute and relay reach its outputs, the voltage of the 48 V, and 44.1 and 96 kHz.
 
 **Older versions, SoundGrid 0.2.0 and AoIP 0.3.2 of ATSB Flasher 0.13.0 and 0.13.1, are made for the first kind only.** On the other one they very likely do not start: only the power LED, no network, no USB. Then 48 V and the outputs are as the box leaves them at
@@ -54,6 +55,7 @@ key `d` (`kb=`), AoIP with `g` (`memory=`).
 A second owner of an S32 with the Lattice FPGA reported on the same day that its inputs work and its outputs are silent ([discussion 2](https://github.com/riegergogi2001/atsb/discussions/2)). Which firmware it was is not known. That it started says
 that its RAM was enough for that one, so the outputs may differ between units without the RAM.
 
+With SoundGrid from 0.2.3 on all four LEDs of the ports are lit while the box starts. If only the power LED is, the program has not started.
 If your S32 stays dark or silent with one of the new versions, please say so in the issue, with what you wrote. That it runs is as useful to know.
 
 ## Old revision, with the Xilinx FPGA

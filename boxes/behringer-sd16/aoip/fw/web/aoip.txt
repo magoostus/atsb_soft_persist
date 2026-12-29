@@ -14,18 +14,18 @@
 S.label
 
 /* Rows of the tables of the status block. Address, rate, latency, names and "preferred" are set in the controller, not here, and are lost with
-   the power. The common row Switch has the position at power-up, "Switch gives" what that stands for (../device.h). The rate is in the common status line. */
+   the power, but on a box that keeps them: it says so at {{kept}}. {{networks}} is for a box that can have one network on both ports. The common row Switch has the position at power-up, "Switch gives" what that stands for (../device.h). The rate is in the common status line. */
 {{given}}
 ['itself','DHCP','controller','OUT switch'][S.address&3]+(S.address>3?', that of the OUT switch is taken':'')
 {{network_rows}}
 'Name',m.name,
-...S.nets.flatMap((n,i)=>['Network '+'AB'[i],['no cable','looking for an address','in use','in use, but its clock has another time','same network as A: not used'][n]+(i&&m.ipb[0]?', '+m.ipb.join('.'):'')]),
+...{{networks}}S.nets.flatMap((n,i)=>['Network '+'AB'[i],['no cable','looking for an address','in use','in use, but its clock has another time','same network as A: not used'][n]+(i&&m.ipb[0]?', '+m.ipb.join('.'):'')]),
 {{reserve}}
 'Reserve, ms',r(m.reserve)+', least '+r(m.worst),
 ...S.nets[1]>1?['Reserve on B',r(m.reserveb),'Received, late on B',m.rxb+', '+m.lostb,'Damaged on B',m.crcb]:[],
 'Too early',m.early,
 'Latency',m.latency+' ms, in use '+(S.behind*1e3/S.rate).toFixed(1),
-'Settings','until power-off',
+'Settings',{{kept}}'until power-off',
 'Switch gives',['automatic address, 48 kHz','automatic address, 96 kHz','fixed address, 96 kHz'][m.switch],
 {{clock_rows}}
 'Preferred',S.preferred?'yes':'no',

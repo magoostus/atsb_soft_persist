@@ -44,6 +44,14 @@ typedef struct {
     follow_win_t a, b;
 } follow_t;
 
+#ifdef BOX_COUNTS_ANSWERS
+/* What has become of our requests for the way through the network since the start, for the console, because some leaders were seen to answer none: answers of a leader to anybody, those to us,
+ * those that fit our last request, and of these the ones with quite another time. `last`, of the last answer to anybody: its length, the ports of the leader and of the one that has
+ * asked, and how many of the 6 bytes of our address it has. From Eq-Libre. */
+typedef struct { uint16_t all, ours, fit, far; uint8_t last[4]; } follow_seen_t;
+extern follow_seen_t follow_seen;
+#endif
+
 void follow_reset(follow_t *f);
 
 /* A message received at the local position `at`; `ms` is the time now. */

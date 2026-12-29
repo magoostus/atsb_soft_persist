@@ -34,11 +34,19 @@ unsigned side_state(unsigned side)
     return state == SIDE_USED && clk.other >> side & 1 ? SIDE_OTHER_TIME : state;
 }
 
+#ifdef BOX_JOINS_PORTS
+static uint8_t anew;
+void side_anew(void) { anew = 1; side_told = 0; }
+#endif
+
 void side_step(unsigned links, unsigned own, uint32_t ms)
 {
     static uint32_t since, heard, empty; /* when the link of B came; the last frame of ours at the other port; the last look before somebody was heard on B, ms */
     static uint8_t seen, count, once, somebody;
     link_a = links & 1;
+#ifdef BOX_JOINS_PORTS
+    if (anew) anew = once = 0;
+#endif
     if (!(links & 2)) { since = ms; seen = 0; state_b = SIDE_OFF; }
     else {
         /* The gateware counts since power-up, and with no link nobody looks: what it has counted before is no news. */

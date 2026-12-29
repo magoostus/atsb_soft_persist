@@ -66,7 +66,12 @@ VERSIONS = {
         "words": {"name": "ATSB for AoIP", "short": "AoIP", "purpose": "Dante compatible",
                   "facts": {"Sample rate": "up to 96 kHz", "Redundancy": "yes, ports A and B", **BOTH_KINDS, "Live use": "not recommended yet"}},
         "authors": AOIP_AUTHORS, "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0 AND MIT", "terms": AOIP_TERMS,
-        "limits": [*FOR_BOTH, "Patches and names are lost at power-off."]},
+        # The first version that gives a write its number: with an older one the same file written again would bring the settings of before back.
+        "minimum": "0.14.1",
+        "limits": [*FOR_BOTH, "What is set is kept over power-off: patches, names, gain, addresses, Redundant or Switched. Never 48 V. To clear it: \"Forget settings\" on the page, or MUTE ALL held from "
+                   "power-on until all four port LEDs light up, after 10 s; then leave the power on until they are back to normal, some 20 s after power-on.",
+                   "\"Switched\" in Dante Controller is kept over power-off: a box that was left in it joins the networks at its two sockets again at every power-on. The port LEDs show it only with a "
+                   "cable in, dark for a moment in every second. Set Redundant again before a box is used with two networks. Never both cables into one network."]},
     "combined": {
         "files": ("loader.bin", "soundgrid-program.bin", "aoip-program.bin", "soundgrid.bit", "aoip.bit"),
         "words": {"name": "SoundGrid and AoIP", "purpose": "LV1 or Dante compatible",
@@ -141,7 +146,7 @@ def manifest(facts: dict[str, str], image: bytes, number: str, day: str) -> dict
     d = {"kind": "firmware", "id": name, **words, "version": number, "note": "First write the original once and check that the box works",
          "level": "simulated", "device": "behringer-s32", "revisions": ["B"], "format": S32HidBackend.image_format,
          "backend": S32HidBackend.id, "path": f"{name}{S32HidBackend.image_suffix}", "size": len(image), "sha256": sha256_bytes(image),
-         "payload_sha256": sha256_bytes(image), "minimum_manager_version": "0.13.0",
+         "payload_sha256": sha256_bytes(image), "minimum_manager_version": v.get("minimum", "0.13.0"),
          "build": {"name": f"{version}{'-port-a' if one_port else ''}", "commit": commit, "date": day}, "authors": v["authors"], "licence": v["licence"],
          "source": f"boxes/behringer-s32/s32flex-plus of https://github.com/riegergogi2001/atsb at commit {commit}.",
          "redistribution": f"The image is not in this repository. {v['terms']}",

@@ -19,6 +19,17 @@ enum { AUTOMATIC = 0, FIXED = 2 };
 
 uint8_t info_cleared;
 
+#ifdef BOX_JOINS_PORTS
+uint8_t info_two = TWO_NOW | TWO_NEXT;
+
+/* One network or two: 40 bytes, 100, interface 0, and one word: 0 "Switched", 1 "Redundant". The question for the record is as long and has 0 before that word, not 1. */
+static void networks(const uint8_t *d, unsigned len)
+{
+    if (len < 40 || len >= 60 || rd32(d + 28) != 100 || rd32(d + 32) || rd16(d + 36) != 1 || rd16(d + 38) > 1) return;
+    info_two = (uint8_t)((info_two & TWO_NOW) | (rd16(d + 38) ? TWO_NEXT : 0));
+}
+#endif
+
 static void defaults(int address, uint32_t ms)
 {
     rx_clear(ms);
@@ -28,6 +39,9 @@ static void defaults(int address, uint32_t ms)
     dev.preferred = 0;
     dev.next_rate = device_default_rate();
     if (address) address_default();
+#ifdef BOX_JOINS_PORTS
+    info_two |= TWO_NEXT;
+#endif
     address_restart(ms);
 }
 
@@ -36,6 +50,9 @@ void info_order(unsigned type, const uint8_t *d, unsigned len, uint32_t ms)
     unsigned first = len >= 36 ? rd16(d + 32) : 0, second = len >= 36 ? rd16(d + 34) : 0;
     switch (type) {
     case ADDRESS:
+#ifdef BOX_JOINS_PORTS
+        networks(d, len);
+#endif
         if (len < 60 || rd16(d + 40) >= NET_PORTS) return;       /* the shorter one asks */
         if (rd16(d + 42) == AUTOMATIC) address_free(rd16(d + 40));
         else if (rd16(d + 42) == FIXED) address_fix(rd16(d + 40), get32(d + 44), get32(d + 48), get32(d + 56));

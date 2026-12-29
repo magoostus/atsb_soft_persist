@@ -5,6 +5,7 @@ The memory follows the facts in boxes/behringer-s32/docs/usb-image.md: the updat
 answers no other one."""
 from __future__ import annotations
 
+import itertools
 import json
 import shutil
 
@@ -55,6 +56,13 @@ class SimulatedS32(SimulatedStagebox):
         """The numbers of the blocks as they arrived."""
         return [r[3] | r[4] << 8 for r in self.reports if r[5] == 0]
 
+    def controller_program(self, first=4, end=0x80):
+        """The controller program from this block on, without the pattern. None if its head or its check sum is wrong: the loader of the port asks for the same before it starts one (image.rs of s32-boot).
+        What the update mode does with a wrong one is not known."""
+        numbers = list(itertools.takewhile(self.blocks.__contains__, range(first, end)))
+        found = s32_packing.mask(b"".join(self.blocks[n] for n in numbers), PATTERN)
+        return found if s32_packing.is_finished(found) else None
+
     def bitstream(self, block=0x1000):
         """What the FPGA would load from there."""
         data = b"".join(self.blocks[n] for n in sorted(self.blocks) if n >= block)
@@ -83,6 +91,13 @@ def bit(size=5000, pattern=b"\x5a\xa5\x01", idcode=0x41111043) -> bytes:
 def program(blocks=3, pattern=b"\x77\x13\x9c", block=4) -> bytes:
     """A placeholder of a controller program for a place: it begins like one, and has the head."""
     return s32_packing.finish((start(block) + pattern * 2048 * blocks)[:2048 * blocks])
+
+
+def keeping_program(blocks=3) -> bytes:
+    """One that keeps settings, and says so where a Cortex-M does not look."""
+    code = bytearray(start() + bytes(2048 * blocks - 8))
+    code[0x34:0x38] = b"KEEP"
+    return s32_packing.finish(bytes(code))
 
 
 def sent(data: bytes) -> bytes:

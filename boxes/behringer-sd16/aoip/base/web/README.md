@@ -27,7 +27,8 @@ A firmware that has no part of a name gets nothing in its place, so its page car
 program memory beside which the page lies is full. A part that the page asks for nowhere stops the packing.
 
 The page is written for the SD16. For another stagebox with the same board, `--box SD8` puts that name in, and `--also <file>` names a file with parts of that stagebox alone
-([that of the SD8](../../../../behringer-sd8/aoip/web.txt)). No part may stand in both files.
+([that of the SD8](../../../../behringer-sd8/aoip/web.txt)). No part may stand in both files. A part of the
+firmware may have a `{{name}}` in it too, for what a box says there in another way; in the common files and there, and no deeper than that.
 
 Rules for a change:
 

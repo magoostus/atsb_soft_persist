@@ -21,6 +21,7 @@
  *   L                                   a restart asked for by a controller, now -> "ok"
  *   E <rate> <preferred> <name>         sample rate, preferred leader and name of the unit, given by a controller -> "ok"
  *   N <0 or 1>                         the button MUTE ALL is held (an S32) -> "ok"
+ *   M <kept> <chain> <closed>          what an S32 says of its settings and of one network on both ports -> "ok"; "ok <n>" after n orders to clear the settings
  *   W <word> <value, hex>               a word of web_hw() (web_state.h) -> "ok"
  *   Z <seed> <frames>                   random frames -> "ok"
  *
@@ -77,6 +78,13 @@ void web_hw(uint32_t w[WEB_HW]) { memcpy(w, hw, sizeof hw); }
 #ifdef BOX_MUTE_ALL
 static int mute_all;
 int web_mute_all(void) { return mute_all; }
+#endif
+#ifdef BOX_KEEPS
+static unsigned said[3], forgotten;
+unsigned web_kept(void) { return said[0]; }
+unsigned web_chain(void) { return said[1]; }
+unsigned web_closed(void) { return said[2]; }
+void web_forget(uint32_t ms) { (void)ms; forgotten++; }
 #endif
 uint32_t page_beside(unsigned i)
 {
@@ -187,6 +195,9 @@ int main(int argc, char **argv)
         } else if (line[0] == 'K' && sscanf(line + 1, "%u %u", &a, &b) == 2) { aud[AUD_SEC_POS] = b << 16 | a; aud[AUD_CTL] = 0x12345678; }
 #ifdef BOX_MUTE_ALL
         else if (line[0] == 'N' && sscanf(line + 1, "%u", &a) == 1) mute_all = (int)a;
+#endif
+#ifdef BOX_KEEPS
+        else if (line[0] == 'M' && sscanf(line + 1, "%u %u %u", said, said + 1, said + 2) == 3) { printf("forgotten %u\n", forgotten); fflush(stdout); continue; }
 #endif
         else if (line[0] == 'W' && sscanf(line + 1, "%u %x", &a, &b) == 2 && a < WEB_HW) hw[a] = b;
         else if (line[0] == 'Q') {

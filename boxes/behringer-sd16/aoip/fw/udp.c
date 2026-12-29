@@ -13,12 +13,19 @@
 #include "stencil.h"
 #include "txflow.h"
 #include "util.h"
+#ifdef FLOW_LOG                          /* for whoever looks for a fault, never in a release: the box brings it */
+#include "flow_log.h"
+#define LOG(sent, port, ip, data, len, ms) log_packet(sent, port, ip, data, len, ms)
+#else
+#define LOG(sent, port, ip, data, len, ms) ((void)0)
+#endif
 
 uint8_t *udp_data(void) { return (uint8_t *)net.buf + L4 + 8; }
 
 /* The table of docs/interfaces.md, section 6. */
 static void hand_out(const udp_in_t *in, uint32_t ms)
 {
+    LOG(0, in->at, in->ip, in->data, in->len, ms);
     switch (in->at) {
     case PORT_PTP_EVENT: case PORT_PTP_GENERAL: clock_packet(in, ms); return;
     case PORT_ARC: case PORT_CMC: arc_request(in, ms); return;
@@ -62,6 +69,7 @@ static void out(const uint8_t *mac, uint32_t ip, unsigned port, unsigned from, u
     static const uint8_t header[] = { STENCIL_NUMBER(2), STENCIL_NUMBER(2), STENCIL_NUMBER(2), STENCIL_ZEROS(2), 0 };
     uint8_t *p = (uint8_t *)net.buf + L4;
     unsigned l4 = 8 + len;
+    LOG(1, from, ip, udp_data(), len, hal_ms());
     net_ip_head(mac, ip, PROTO_UDP, l4, port == PORT_PTP_EVENT || port == PORT_PTP_GENERAL ? 0x45e0 : 0x4500);
     stencil_put(header, from, port, l4);
     unsigned sum = net_sum(p - 8, 8 + l4, (PROTO_UDP << 8) + swap16(l4)) ^ 0xffff;

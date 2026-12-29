@@ -8,7 +8,7 @@ units, are used by `make test-netaudio`."""
 import struct
 import sys
 
-from box import INPUTS, OUTPUTS
+from box import INPUTS, JOINS, OUTPUTS
 from test_control import NAME, Unit, dns_records, query, question, text, word
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz012345"[:INPUTS]        # a long name for each input is one of them, 31 times
@@ -229,7 +229,10 @@ def test_rate(unit):
 def address_record(unit):
     """How the address was found, address, mask, router; nothing may wait for a restart."""
     d = record(unit, 0x13, 0x11, bytes(8))
-    assert not any(d[68 + 4:]) and d[56:60] == bytes(4)
+    if JOINS:                                   # the second interface, two networks now and after the next start, and zeros
+        assert word(d, 32) == 2 and d[92:98].hex() == "0018004c0003" and not any(d[98:]) and d[56:60] == bytes(4), d.hex()
+    else:
+        assert not any(d[68 + 4:]) and d[56:60] == bytes(4)
     return word(d, 40), d[48:52], d[52:56], d[60:64]
 
 
@@ -317,7 +320,7 @@ def restarted(unit):
 
 def clock_byte(unit):
     d = record(unit, 0x21)
-    assert word(d, 76) == 0x0214, "a controller offers the choice"
+    assert word(d, 80 if JOINS else 76) == 0x0214, "a controller offers the choice"
     return d[38]
 
 

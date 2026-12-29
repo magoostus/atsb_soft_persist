@@ -8,6 +8,7 @@
  *   PUT /out/<1-8>/18, /24              full scale of an output in dBu
  *   PUT /identify                       the LEDs of the ports blink for 10 s
  *   PUT /clear                          web_clear(), web_state.h
+ *   PUT /forget?confirm=yes             web_forget(), web_state.h: only where BOX_KEEPS is defined
  *
  * Gain, 48 V and output go through the functions that the commands of LV1 use (sg_gain.h, sg.h): the last one wins, whoever sent
  * it, and the mute, the order of trims and relays, and the lock are the same. LV1 is not told, there is no way to: web_state.h shows

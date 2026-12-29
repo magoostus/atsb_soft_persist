@@ -53,7 +53,7 @@ it is fit for a live event.
 
 > [!WARNING]
 > **SoundGrid before 1.7.0: an output can jump to full level at the moment of a patch in LV1.** It was seen on a real DL32 with 1.6.1. The likely cause is closed in 1.7.0: shown in the simulation, not on a box. So with 1.7.0 too: no loudspeakers and no earphones when you patch for the
-> first time, and watch a meter. SoundGrid 1.4.0 of the SD16 has the fault. That of the S32 of revision B, 0.2.2, has other gateware without it.
+> first time, and watch a meter. SoundGrid 1.4.0 of the SD16 has the fault. That of the S32 of revision B, from 0.2.2 on, has other gateware without it.
 
 ### Which revision do I have?
 

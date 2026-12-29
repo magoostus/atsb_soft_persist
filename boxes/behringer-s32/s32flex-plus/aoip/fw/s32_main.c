@@ -7,7 +7,7 @@
  * What happens on the network is the program of the SD16 (boxes/behringer-sd16/aoip/fw): a turn of net_turn.h handles one received frame or one periodic job and sends one frame at most,
  * and audio_open.h opens the audio while the clock is locked. Special here: the registers are behind SPI (hal.h), the preamps hang on the GD32 itself (s32_preamp.c), and the analogue
  * outputs have a relay and a soft mute, both closed until a stream has settled under a locked clock. 48 V is off after every start. There is no OUT switch: the box starts at 48 kHz and
- * finds its address by itself. */
+ * finds its address by itself, or with what somebody has set (s32_save.h). */
 #include "address.h"
 #include "arc.h"
 #include "clock.h"
@@ -26,12 +26,15 @@
 #include "rx.h"
 #include "rxphase.h"
 #include "s32_board.h"
+#include "s32_chain.h"
 #include "s32_clocks.h"
 #include "s32_console.h"
 #include "s32_fault.h"
+#include "s32_flash.h"
 #include "s32_front.h"
 #include "s32_led.h"
 #include "s32_preamp.h"
+#include "s32_save.h"
 #include "settle.h"
 #include "side.h"
 #include "sg_gain.h"
@@ -41,6 +44,7 @@
 #include "web_state.h"
 
 static const int mode = MODE_NORMAL;     /* nothing here can put the box into another one */
+enum { CRASHES = 3 };                    /* since power came: then what is kept is not used, it may be the reason */
 
 /* ---- hardware access of the other modules */
 void con_putc(char c) { s32_console_putc(c); }
@@ -61,6 +65,7 @@ void web_hw(uint32_t w[WEB_HW])
     w[HW_PHASE] = s32_reg_read(R_RXPHASE) | (uint32_t)phase[SIDE_A].changes << 8;
     w[HW_CELL] = outputs_seen(); w[HW_ADC] = s32_reg_read(R_ADCLINK); w[HW_PORTS] = (s32_reg_read(R_STATUS) & ~4u) | (uint32_t)(!side_used(SIDE_A) && side_used(SIDE_B)) << 2;
     w[HW_CHECK_B] = 0;
+    if (s32_chain.state) w[HW_PORTS] = (w[HW_PORTS] & ~7u) | s32_chain.sockets;
     if (w[HW_PORTS] & 2) { look_at(SIDE_B); w[HW_CHECK_B] = s32_reg_read(R_RXCHECK); look_at(SIDE_A); }
 }
 
@@ -87,6 +92,10 @@ void net_send(const uint32_t *head, unsigned n, const uint32_t *rest, unsigned l
 
 static int silent;                       /* MUTE ALL is held */
 int web_mute_all(void) { return silent; }
+unsigned web_kept(void) { return s32_save_state(); }
+void web_forget(uint32_t ms) { s32_save_forget(ms); }
+unsigned web_chain(void) { return s32_chain.state; }
+unsigned web_closed(void) { return s32_chain.closed; }
 
 /* ---- preamps */
 static uint8_t pre_dirty;
@@ -108,6 +117,14 @@ static void preamp_send(void)
     }
     s32_board_preamp_write(settings);
     pre_dirty = 0;
+}
+
+/* What is asked for now is sent once more at 1, 2, 4 and 8 s: whatever the first message met in the preamps, which leaves some 300 ms after power-on, 48 V and the relays are as this program has
+ * them, and that is 48 V off unless somebody has switched it on since. The same bits move no relay. From Eq-Libre. */
+static void preamp_again(uint32_t ms)
+{
+    static uint8_t sent;
+    if (sent < 4 && ms >= 1000u << sent) { sent++; pre_dirty = 1; }
 }
 
 /* ---- clock and audio */
@@ -132,10 +149,53 @@ static void change_rate(uint32_t ms)
 /* ---- network */
 #include "net_turn.h"
 
+static int one_network(void) { return !(info_two & TWO_NOW); }
+
+/* One network or two: the choice of a controller comes into force with the restart that it orders, in the 2 s in which the network part takes the cables for out (address.h). The box itself goes on. */
+static void choose_ports(uint32_t ms)
+{
+    static uint8_t due;
+    if (!address_link(1, ms) && !(info_two & TWO_NOW) != !(info_two & TWO_NEXT)) {
+        info_two = info_two & TWO_NEXT ? TWO_NOW | TWO_NEXT : 0;
+        side_anew();
+        s32_chain_again();
+        due = 1;
+    }
+    if (due && s32_clocks_ports(dev.rate)) { due = 0; con_puts(one_network() ? "ports: one network\n" : "ports: two networks\n"); }
+    if (!leaving) s32_chain_step(ms, one_network() && !due, dev.mac);
+}
+
+/* The way to clear what is kept without a network: MUTE ALL held from power-on for HOLD_MS. Not behind the loader of the combined version, where the button chooses, and not while the program starts
+ * again after a crash, when somebody may hold it for the silence; but after the third one, when what is kept may be the reason and is not used any more. */
+static uint8_t clears;                   /* taken, and the flash still has it: the power must stay on */
+static void mute_all_clears(uint32_t ms)
+{
+    enum { HOLD_MS = 10000 };
+    static uint8_t over;
+    enum s32_save kept = s32_save_state();
+    if (kept == SAVE_DONE || kept == SAVE_NO_ROOM) clears = 0;
+    if (over) return;
+    if (!s32_board_mute_all() || !S32_KEEP_AT || (s32_faults() && s32_faults() < CRASHES)) { over = 1; return; }
+    if (ms < HOLD_MS) return;
+    over = 1;
+    s32_save_forget(ms);
+    clears = 1;
+    sg_identify(&dev, ms);               /* a box that keeps nothing shows too that the button was seen */
+}
+
+/* All four LEDs, and in place of what the ports have to say: steady when somebody looks for the box or it is being cleared, blinking when it cannot be cleared now, for the USB cable or for good. */
+static uint8_t leds_for_all(int identify, uint8_t ports, uint32_t ms)
+{
+    enum s32_save kept = s32_save_state();
+    if (clears && (kept == SAVE_USB || kept == SAVE_FAILED)) return ms & 512 ? 0x0f : 0;
+    return clears || identify ? 0x0f : ports;
+}
+
 /* ---- start-up and slow work */
 static void slow_tick(uint32_t ms, uint32_t links)
 {
     static uint32_t next, heard_last, active_until;
+    if (s32_chain.state) links = s32_chain.sockets;      /* the sampling instants are those of the sockets */
     if ((int32_t)(ms - next) < 0) return;
     next = ms + 50;
     for (unsigned side = 0; side < NET_PORTS; side++) {
@@ -149,16 +209,17 @@ static void slow_tick(uint32_t ms, uint32_t links)
     }
     look_at(SIDE_A);
     int identify = dev.identify_until != 0;
-    s32_led_in_t in = { mode, links & 3, identify, (int32_t)(active_until - ms) > 0, side_state(SIDE_B), side_told != 0 };
+    s32_led_in_t in = { mode, links & 3, identify, (int32_t)(active_until - ms) > 0, side_state(SIDE_B), s32_chain, side_told != 0 };
     unsigned led = s32_led_reg(&in, ms);
     s32_reg_write(R_LED, led);           /* the console shows it */
-    s32_board_leds(identify ? 0x0f : s32_led_pins(led));
+    s32_board_leds(leds_for_all(identify, s32_led_pins(led), ms));
 }
 
 int main(void)
 {
+    s32_flash_lock();                    /* from here on nothing can change the flash without its keys, which s32_flash_change() alone has */
     uint8_t mac[6];
-    s32_board_init();                    /* 48 V off, relays at the lowest step, outputs muted, before anything else */
+    s32_board_init();                    /* 48 V off, relays at the lowest step, outputs muted, before all that takes time */
     s32_board_systick_init();
     s32_usb_init();
     if (s32_fault_pause()) s32_wait_ms(3000);
@@ -175,6 +236,7 @@ int main(void)
     s32_board_uid_mac(mac);
     device_init(mac, OUT_1_8);           /* what that position of the switch means on an SD16: 48 kHz, address by itself */
     address_default();
+    s32_save_load(s32_faults() < CRASHES);
     net_init(&dev, tx_built, s32_board_uid_word(0));
     con_puts(dev.name); con_putc('\n');
     s32_clocks_start(dev.rate, mac);
@@ -192,9 +254,17 @@ int main(void)
         s32_board_outputs_mute(!(settled && clk.locked));
         sg_mute_tick(ms);
         sg_gain_tick(ms);
+        preamp_again(ms);
         preamp_send();
+        choose_ports(ms);
+        mute_all_clears(ms);
+        s32_save_step(ms, clk.locked, s32_usb_host());
         slow_tick(ms, links);
-        if (s32_clocks_verify(dev.rate, mac, ms)) for (unsigned ch = 0; ch < SG_NPRE; ch++) sg_level(ch, in_level[ch]);       /* with the others, if the start was not heard */
+        if (s32_clocks_verify(dev.rate, mac, ms)) {
+            for (unsigned ch = 0; ch < SG_NPRE; ch++) sg_level(ch, in_level[ch]);        /* with the others, if the start was not heard */
+            const rate_t *kept = s32_save_rate();
+            if (kept && !dev.next_rate) dev.next_rate = kept;    /* not earlier: the converters are released at 48 kHz until here */
+        }
         s32_console_poll(mode);
     }
 }

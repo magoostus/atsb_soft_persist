@@ -4,6 +4,8 @@
 // with two S32 additions in R_CLKCTL:
 //   bit 3: release AD_nRESET and DA_nRESET (converters), default 0
 //   bit 4: release phy_rst_n_out (PHY), default 0
+// and a register of its own, R_NETWORK (0x30, fw/hal.h): one network on both sockets, with s32_switch.v between them. Bit 0, default 0: so it is; bit 1: join the sockets; bit 2: every change
+// forgets a ring or a storm. Read also what the switch says. A write of it is a sign of life of the program: without one for a second the sockets are apart.
 // Word addresses on SPI:
 //   0x0000..0x003F  registers (byte offset / 4)
 //   0x0800..0x09FF  received frame words 0..511 (2048 bytes)
@@ -42,6 +44,15 @@ module s32_regs #(
     output reg tx_port = 0,          // the port that the frame leaves through
     input  tx_busy,
     input  tx_on,
+    // the switch between the sockets
+    output reg chain = 0,
+    output reg sw_join = 0,
+    output reg sw_clear = 0,
+    output sw_alive,
+    input  [1:0] sockets,            // a cable at 100 Mbit/s: A, B
+    input  [3:0] sw_state,
+    input  [1:0] sw_heard,
+    input  [15:0] sw_lost,
     // status
     input  [1:0] link,
     input  [5:0] speed,
@@ -113,6 +124,10 @@ module s32_regs #(
     wire [31:0] counters_w, rx_check_w; wire [7:0] twins_w;
     s32_whole #(32) whole_c (.clk(clk16), .d(counters), .q(counters_w));
     s32_whole #(32) whole_r (.clk(clk16), .d(rx_check), .q(rx_check_w));
+    wire [21:0] switch_w;
+    s32_whole #(22) whole_s (.clk(clk16), .d({sw_lost, sw_heard, sw_state}), .q(switch_w));
+    reg [9:0] silent = 10'd1000;     // ms since the last write of R_NETWORK
+    assign sw_alive = silent != 10'd1000;
     s32_whole #(8) whole_t (.clk(clk16), .d(rx_twins), .q(twins_w));
 
     sample_clock #(.CLK_HZ(CLK_HZ)) sc (
@@ -146,6 +161,7 @@ module s32_regs #(
             6'd9:  reg_rd_val = {23'b0, rx_tc};
             6'd10: reg_rd_val = tx_ts;
             6'd11: reg_rd_val = {23'b0, tx_tc};
+            6'd12: reg_rd_val = {switch_w[21:6], 5'b0, sw_alive, switch_w[5:4], sockets, switch_w[3:1], sw_clear, switch_w[0], chain};
             6'd13: reg_rd_val = counters_w;
             6'd15: reg_rd_val = {14'b0, rate};
             6'd16: reg_rd_val = {{8{trim[23]}}, trim};
@@ -171,6 +187,7 @@ module s32_regs #(
             burst_lat <= 0; wr_active <= 0; end_wait <= 0;
             rd_data_hold <= 0; addr_lat <= 0; rw_lat <= 0; rd_cnt <= 0;
             rate <= 18'd48000; trim <= 0; clkctl <= 5'b0; mcu_run <= 0;
+            chain <= 0; sw_join <= 0; sw_clear <= 0; silent <= 10'd1000;
             led <= 0; rxphase <= {2{RXPHASE[1:0]}}; {mdns_b, rx_port, tx_port, tx_b} <= 4'd0; adda_seat <= 0;
             mac <= 48'd0; pre_ok <= 0; ref_step <= 0;
             st <= 0; cyc <= 0; ms <= 0; msdiv <= 0;
@@ -186,7 +203,7 @@ module s32_regs #(
             if (tx_send && !tx_busy) tx_port <= tx_b;        // as eth_txq.v takes the length: a request that comes while a frame leaves changes nothing
             txn <= {txn[1:0], tx_on};
             if (txn[1] && !txn[2]) {tx_ts, tx_tc} <= {st, cyc};
-            if (msdiv == CLK_HZ / 1000 - 1) begin msdiv <= 0; ms <= ms + 1'b1; end
+            if (msdiv == CLK_HZ / 1000 - 1) begin msdiv <= 0; ms <= ms + 1'b1; if (sw_alive) silent <= silent + 1'b1; end
             else msdiv <= msdiv + 1'b1;
             if (tick) begin st <= st + 1'b1; cyc <= 0; end
             else cyc <= cyc + 1'b1;
@@ -245,6 +262,7 @@ module s32_regs #(
                         6'd6:  begin tx_send <= 1'b1; tx_len <= wr_data[10:0]; tx_b <= wr_data[16]; end
                         6'd7:  mac[31:0] <= wr_data;
                         6'd8:  mac[47:32] <= wr_data[15:0];
+                        6'd12: begin {sw_clear, sw_join, chain} <= wr_data[2:0]; silent <= 0; end
                         6'd16: trim <= wr_data[23:0];
                         6'd17: clkctl <= wr_data[4:0];
                         6'd19: {mdns_b, rx_port} <= wr_data[1:0];

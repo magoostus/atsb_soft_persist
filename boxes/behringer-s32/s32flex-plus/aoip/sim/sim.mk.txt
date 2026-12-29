@@ -12,6 +12,20 @@ sim-top: $(RTL) $(BENCH) sim/tb_s32.v sim/spi_tasks.v sim/s32_top_test.py
 	  $(IVERILOG) -DPORT_B=$$b -s tb_s32 -o $$d/tb.vvp sim/tb_s32.v $(BENCH) $(RTL); $(PYTHON) sim/s32_top_test.py prepare $$d; \
 	  (cd $$d && vvp -n tb.vvp > vvp.log 2>&1); $(PYTHON) sim/s32_top_test.py check $$d $$b; done
 
+## make sim-chain          the same gateware at its pins with one network on both sockets
+sim-chain: $(RTL) $(BENCH) sim/tb_s32.v sim/spi_tasks.v sim/s32_top_test.py
+	@set -e; d=$(B)/chain; mkdir -p $$d; $(IVERILOG) -DPORT_B=1 -DCHAIN -s tb_s32 -o $$d/tb.vvp sim/tb_s32.v $(BENCH) $(RTL); $(PYTHON) sim/s32_top_test.py chain-prepare $$d; \
+	  (cd $$d && vvp -n tb.vvp > vvp.log 2>&1); $(PYTHON) sim/s32_top_test.py chain-check $$d
+.PHONY: sim-chain
+
+## make sim-switch         the switch between the sockets alone: random traffic at its three sides; then a ring from the start, one that is closed later, a frame that goes round, cables that move, a program that stands still; two boxes across two networks; and a ring behind an outside switch with deep queues
+sim-switch: rtl/s32_switch.v $(BENCH) sim/tb_switch.v sim/tb_switch_ring.v sim/tb_switch_two.v sim/tb_switch_deep.v sim/s32_switch_test.py
+	@set -e; mkdir -p $(B)/ring; $(IVERILOG) -s tb_switch -o $(B)/switch.vvp sim/tb_switch.v rtl/s32_switch.v $(AOIP)/rtl/eth/eth_rx.v $(AOIP)/sim/rmii.v; \
+	for s in 1 2 3; do d=$(B)/switch$$s; $(PYTHON) sim/s32_switch_test.py prepare $$d $$s; (cd $$d && vvp -n ../switch.vvp > vvp.log 2>&1); $(PYTHON) sim/s32_switch_test.py check $$d; done; \
+	for t in ring two deep; do $(IVERILOG) -s tb_switch_$$t -o $(B)/ring/$$t.vvp sim/tb_switch_ring.v sim/tb_switch_two.v sim/tb_switch_deep.v rtl/s32_switch.v $(AOIP)/rtl/eth/eth_rx.v; \
+	  vvp -n $(B)/ring/$$t.vvp > $(B)/ring/$$t.log; cat $(B)/ring/$$t.log; grep -q '^OK' $(B)/ring/$$t.log; done
+.PHONY: sim-switch
+
 ## make sim-bridge         the SPI bridge when the program writes before its reset is over: no value goes into the register of another one
 sim-bridge: rtl/s32_regs.v rtl/s32_spi.v rtl/s32_whole.v sim/tb_s32_bridge.v sim/spi_tasks.v
 	@mkdir -p $(B)/bridge; $(IVERILOG) -s tb_s32_bridge -o $(B)/bridge/tb.vvp sim/tb_s32_bridge.v rtl/s32_regs.v rtl/s32_spi.v rtl/s32_whole.v $(AOIP)/base/sd16/rtl/audio/sample_clock.v
@@ -37,6 +51,11 @@ test-fw:
 test-two-networks:
 	$(SHARED) test-two-ports
 
+## make test-networks      what a controller sees and does with the finished program: Redundant or Switched, and what it has set after power-off
+test-networks:
+	$(MAKE) -C fw test-networks
+.PHONY: test-networks
+
 ## make captures           fetches the packets of real units that some tests read, then `make test-captures`
 captures:
 	sh $(AOIP)/tests/captures/fetch.sh
@@ -49,7 +68,7 @@ sim-network:
 	$(SHARED) $(SIM_NETWORK)
 
 ## make test               all of these, hours one after the other
-test: test-fw captures test-captures sim-top sim-bridge sim-audio sim-network
+test: test-fw test-networks captures test-captures sim-top sim-chain sim-switch sim-bridge sim-audio sim-network
 
 .PHONY: sim-top sim-bridge sim-audio test-fw test-two-networks captures test-captures sim-network test
 

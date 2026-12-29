@@ -72,7 +72,9 @@ def test_image_and_manifest_of_every_version(run, script, tmp_path, s32_services
     for licence, there in (("GPL-3.0-only", kind != "aoip"), ("PolyForm-Noncommercial-1.0.0", kind != "soundgrid")):
         assert (licence in d["licence"]) == there
     assert ("GPL-3.0-only" in d["redistribution"]) == (kind != "aoip") and ("side by side" in d["redistribution"]) == (kind == "combined")
-    assert any("48 V" in x for x in d["limitations"]) and any("MUTE ALL" in x for x in d["limitations"]) == (kind == "combined")
+    assert any("48 V" in x for x in d["limitations"]) and any("MUTE ALL" in x for x in d["limitations"]) == (kind != "soundgrid")
+    assert any("kept over power-off" in x for x in d["limitations"]) == any("Never both cables" in x for x in d["limitations"]) == (kind == "aoip")
+    assert d["minimum_manager_version"] == ("0.14.1" if kind == "aoip" else "0.13.0"), "older ones give a write no number"
     assert (kind == "combined") == ("Power on + MUTE ALL" in d.get("facts", {})), "how to change the mode, behind the (i)"
     programs = [x.data for x in s32.read(one[1][1]) if x.first < 0x1000]
     assert [x.data for x in s32.read(one[1][1]) if x.first >= 0x1000] == [s32.record(FILES[n]) for n in KINDS[kind] if n.endswith(".bit")]

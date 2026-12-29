@@ -7,8 +7,9 @@ from dataclasses import replace
 import pytest
 
 from atsb.flashing.backends import s32_image as s32
+from atsb.flashing.backends import s32_packing
 from atsb.platform.paths import SOURCE
-from s32_box import ORIGINAL_PROGRAM, bit, combined_parts, program, sent, single_parts
+from s32_box import ORIGINAL_PROGRAM, bit, combined_parts, keeping_program, program, sent, single_parts
 
 
 @pytest.mark.parametrize("make", [single_parts, combined_parts])
@@ -107,6 +108,12 @@ def test_the_places_are_those_of_the_loader_and_of_the_build():
     assert int(re.search(r"pub const LOADER_BASE: u32 = (0x\w+);", layout)[1].replace("_", ""), 16) == 0x08002000 == 0x08000000 + 4 * s32.PAGE
 
 
+def test_the_mark_of_a_program_that_keeps_settings_is_that_of_the_firmware():
+    header = (SOURCE / "boxes/behringer-s32/s32flex-plus/aoip/fw/s32_flash.h").read_text("utf-8")
+    word = int(re.search(r"#define S32_KEEP_WORD\s+(0x\w+)u", header)[1], 16)
+    assert keeping_program()[0x34:0x38] == word.to_bytes(4, "little") == b"KEEP"
+
+
 def test_what_is_inside_can_be_known_by_its_hash():
     assert s32.contents(s32.build(single_parts())) == [bit(), program()] and s32.contents(b"PK no image") == []
 
@@ -119,3 +126,13 @@ def test_a_program_goes_out_in_the_other_form_only():
         s32.check(combined_parts(), sending=True)
     with pytest.raises(ValueError, match="no whole program"):
         s32.build(ready)
+
+
+def test_every_write_is_another_one():
+    """The same file twice, of a program that keeps settings: it differs in its number and its check sum alone, the bitstream not at all."""
+    parts = s32.single(bit(), keeping_program())
+    first, second = (s32.for_sending(parts, ORIGINAL_PROGRAM) for _ in range(2))
+    s32.check(first, sending=True)
+    assert first[0] == second[0] == parts[0] and first[1].data != second[1].data
+    a, b = sent(first[1].data), sent(second[1].data)
+    assert {i for i in range(len(a)) if a[i] != b[i]} <= {*range(0x24, 0x28), *range(0x34, 0x38)}

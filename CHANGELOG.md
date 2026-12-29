@@ -14,6 +14,12 @@ the repository as a whole.
 | S32Flex+ SoundGrid and AoIP, sources for the Behringer S32 | [its changelog](boxes/behringer-s32/s32flex-plus/CHANGELOG.md) |
 | ATSB VSC, the virtual sound card for the Mac | [its page](mac-aoip/README.md) |
 
+## After ATSB Flasher 0.14.0
+
+- **Behringer S32 with the Lattice FPGA: AoIP 0.4.0 and SoundGrid 0.2.3, simulated only.** AoIP keeps what somebody has set over power-off, never 48 V, and has "Redundant" or "Switched" in Dante Controller: the rest of what Eq-Libre published
+  ([issue 3](https://github.com/riegergogi2001/atsb/issues/3)). [What is new](boxes/behringer-s32/s32flex-plus/aoip/CHANGELOG.md).
+  **A box that is Switched stays so over power-off and joins the networks at its two sockets: set Redundant again before it is used with two.** Settings are cleared on its page, or with MUTE ALL held from power-on. It needs ATSB Flasher 0.14.1.
+
 ## 2026-12-29
 
 - ATSB Flasher 0.14.0: [what is new](flasher/CHANGELOG.md). It writes every box of the lineup: Behringer SD8, SD16, S32 and S16, Midas DL8, DL16 and DL32, in both revisions where there are two.

@@ -27,6 +27,7 @@
 #define INTF_CTR    (1u << 15)
 #define INTF_RST    (1u << 10)
 #define INTF_EPNUM  0x0Fu
+#define INTF_SOF    (1u << 9)
 #define INTF_OTHERS 0x7B00u
 #define DADDR_USBEN 0x80u
 
@@ -90,6 +91,7 @@ static const uint8_t cfg_desc[CFG_LEN] = {
 
 static const char *const strings[] = { 0, "s32-aoip", "S32 AoIP console", 0, "S32-AoIP-01" };
 static int configured;
+static uint32_t frame_at;                /* when the last start of a frame came, ms; 0: none yet */
 static uint8_t setup[8];
 static const uint8_t *ep0_ptr;
 static uint32_t ep0_left;
@@ -279,6 +281,7 @@ static void usb_poll(void)
 {
     uint32_t f = R32(USBD_INTF);
     if (f & INTF_RST) { W32(USBD_INTF, (uint16_t)~INTF_RST); bus_reset(); }
+    if (f & INTF_SOF) frame_at = s32_millis() | 1;
     if (f & INTF_OTHERS) W32(USBD_INTF, (uint16_t)~(f & INTF_OTHERS));
     for (unsigned k = 0; k < 16u && (R32(USBD_INTF) & INTF_CTR); k++) {
         unsigned ep = R32(USBD_INTF) & INTF_EPNUM;
@@ -314,6 +317,8 @@ void s32_usb_init(void)
 }
 
 void s32_usb_poll(void) { usb_poll(); }
+
+int s32_usb_host(void) { return frame_at && (int32_t)(s32_millis() - frame_at) < 500; }
 
 void s32_usb_putc(uint8_t c)
 {

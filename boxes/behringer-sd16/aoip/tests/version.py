@@ -4,9 +4,10 @@ import re
 import subprocess
 from pathlib import Path
 
-from box import NAME
+from box import BOX, NAME
 
 FW = Path(__file__).resolve().parent.parent / 'fw'
+DESCRIPTION = FW.parents[2] / 'shared/lineup' / f'{BOX}.h'
 
 
 def version():
@@ -15,6 +16,7 @@ def version():
     v = {name: text or number for name, text, number in found}
     assert len(v) == 6 and v['MODEL'] == 'BOX_NAME', v
     v['MODEL'] = NAME                                        # by the box, fw/box.h
+    v.update(re.findall(r'^#define BOX_AOIP_(MINOR|PATCH)\s+(\d+)', DESCRIPTION.read_text(), re.M))         # a box that counts for itself
     v['VERSION'] = '%s.%s.%s' % (v['MAJOR'], v['MINOR'], v['PATCH'])
     return v
 

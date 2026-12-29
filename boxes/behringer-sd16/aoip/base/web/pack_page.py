@@ -78,7 +78,7 @@ def page(firmware, source=PAGE, box='SD16', also=None):
 
     def part(m):
         used.add(m[1])
-        return own.get(m[1], '')
+        return re.sub(r'\{\{(\w+)\}\}', part, own.get(m[1], ''))      # a part may have places too, for the box
     text = re.sub(r'\{\{(\w+)\}\}', part, joined(whole(source)))
     if placed - used:
         sys.exit('%s: no {{%s}} in the page' % (firmware, '}}, {{'.join(sorted(placed - used))))

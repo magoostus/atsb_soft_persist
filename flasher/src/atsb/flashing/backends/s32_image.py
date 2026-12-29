@@ -10,6 +10,7 @@ nothing of it is in our files. `for_sending` makes it, from the official update 
 """
 from __future__ import annotations
 
+import secrets
 import struct
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
@@ -70,9 +71,9 @@ def combined(loader: bytes, programs: tuple[bytes, bytes], bits: tuple[bytes, by
 
 
 def for_sending(parts: list[Part], official: bytes) -> list[Part]:
-    """The same with the programs in the form that the update mode takes. `official`: the controller program of the official update."""
-    found = s32_packing.pattern(official)
-    return [x if x.first >= FPGA_PAGE_BASE else replace(x, data=s32_packing.mask(x.data, found)) for x in parts]
+    """The same with the programs in the form that the update mode takes, and with the number of this write in one that asks for it. `official`: the controller program of the official update."""
+    found, number = s32_packing.pattern(official), secrets.randbelow(0xFFFFFFFF) + 1
+    return [x if x.first >= FPGA_PAGE_BASE else replace(x, data=s32_packing.mask(s32_packing.numbered(x.data, number), found)) for x in parts]
 
 
 def check(parts: list[Part], sending: bool = False) -> None:

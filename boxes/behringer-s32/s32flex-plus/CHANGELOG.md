@@ -2,6 +2,14 @@
 
 Copyright (c) 2026 xiaoyu and the S32Flex+ contributors.
 
+## 2026-12-29, SoundGrid 0.2.3: to see where a box stops
+
+Simulated, not on an S32 of either kind. The packages of Eq-Libre were compared with 0.2.2 once more. What was still missing is for a box that stays dark or silent; the audio and the gateware are those of 0.2.2.
+
+- **All four LEDs of the ports are lit from the start of the program until the gateware runs.** With the power LED alone the program has not started. Eq-Libre lit them for a second; here the start takes no longer.
+- The key `m` of the USB console says the peak of every input and output and the pins that silence the outputs. LV1 misses these peaks once.
+- Left out: their key `t`, which tries nine ways to start the output converters while something is connected, with the soft mute and the relay the wrong way round in two of them.
+
 ## 2026-12-29, SoundGrid 0.2.2 and the loader: for both kinds of the S32
 
 What the second kind of the S32 with the Lattice FPGA needs was found by [Eq-Libre](https://github.com/Eq-Libre) on a real one, with images of their own made from an earlier version of

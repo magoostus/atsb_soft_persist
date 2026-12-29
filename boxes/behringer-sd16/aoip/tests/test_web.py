@@ -113,9 +113,15 @@ def test_state():
     u.set(identify=u.ms + 10000)
     assert u.send(b'GET /s')[1]['identify'] == 1
     if BOX == 's32':                                    # the button MUTE ALL; no other box has the field
+        said = lambda line: u.ask(line)                 # and what becomes of its settings and of its ports: s32_save.h, s32_chain.h
+        assert (s['kept'], s['chain'], s['closed']) == (0, 0, 0) and said('M 3 4 2') is not False
+        assert [u.send(b'GET /s')[1][k] for k in ('kept', 'chain', 'closed')] == [3, 4, 2]
+        assert u.send(b'PUT /forget')[0] == 428 and u.send(b'PUT /forget?confirm=no')[0] == 428 and u.send(b'PUT /forget?confirm=yes')[0] == 200
+        said('M 0 0 0')
+        assert u.said == 'forgotten 1', 'only the confirmed one'
         assert s['muteall'] == 0 and u.ask('N 1') is not False and u.send(b'GET /s')[1]['muteall'] == 1
     else:
-        assert 'muteall' not in s
+        assert not {'muteall', 'kept', 'chain', 'closed'} & s.keys() and u.send(b'PUT /forget?confirm=yes')[0] == 404
     for pre in range(4):
         u.set(pre)
         s = u.send(b'GET /s')[1]
@@ -194,7 +200,7 @@ def test_lengths():
     for n in range(8):
         u.ask('W %d ffffffff' % n)
     # An input has 9 bytes of the state, an output 4, and 7 more if it is analogue or 4 if it is digital; a source of the details has 37.
-    state = 502 - 9 * (16 - INPUTS) - 4 * (12 - OUTPUTS) + 7 * (ANALOGUE - 8) - (0 if OUTPUTS > ANALOGUE else 15) + (12 if BOX == 's32' else 0) + len(BUILD) + len(V['LABEL'])
+    state = 502 - 9 * (16 - INPUTS) - 4 * (12 - OUTPUTS) + 7 * (ANALOGUE - 8) - (0 if OUTPUTS > ANALOGUE else 15) + (12 + 9 + 21 if BOX == 's32' else 0) + len(BUILD) + len(V['LABEL'])
     details = 1041 - 37 * (12 - OUTPUTS) + len(V['LABEL']) + len(V['VERSION']) + len(STAMP[0]) + len(STAMP[1])
     assert details <= 9999, 'web.c says a length in four digits'
     for name in ('N' * 31, 'x'):                         # the length does not depend on the name of the unit

@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import version
-from box import INPUTS, NAME as MODEL, OUTPUTS, RENAME
+from box import INPUTS, JOINS, NAME as MODEL, OUTPUTS, RENAME
 
 CAPTURES = Path(__file__).parent / "captures"
 NAME = MODEL + "-a00bff"
@@ -387,16 +387,19 @@ def test_records(unit):
     for d in others:
         assert d[:2] == b"\xff\xff" and d[24:26] == b"\x07\x2a" and d[28:32] == bytes(4)
         kinds.setdefault(word(d, 26), []).append(d[32:])
+    # A box that can have one network or two, and has two, names both: so much longer are the records then, those of any box with a cable in B, and
+    # so much later in that of the clock come the mute and the addresses in their longer form.
+    face, clocks, port, rest = (52, 24, 4, 20) if JOINS else (0, 0, 0, 0)
     assert {k: (len(v[0]), len(v) in (4, 5, 6)) for k, v in kinds.items()} == \
-        {k: (n, True) for k, n in ((0x60, 200), (0xC0, 336), (0x11, 64), (0x20, 148), (0x80, 32), (0x82, 20), (0x84, 60), (0x1009, 16))}
+        {k: (n, True) for k, n in ((0x60, 200), (0xC0, 336), (0x11, 64 + face), (0x20, 148 + clocks), (0x80, 32), (0x82, 20), (0x84, 60), (0x1009, 16))}
     board, product, network, clock = (kinds[k][-1] for k in (0x60, 0xC0, 0x11, 0x20))
-    assert board[12:20] == MODEL_BYTES and board[0x14:0x18].hex() == "0000504b" and board[0x38:0x40] == MODEL_BYTES and board[0xBB] == 0x1F
+    assert board[12:20] == MODEL_BYTES and board[0x14:0x18].hex() == ("0000704b" if JOINS else "0000504b") and board[0x38:0x40] == MODEL_BYTES and board[0xBB] == 0x1F
     assert product[:16] == b"ATSB\0\0\0\0" + MODEL_BYTES and product[0x2C:0x31] == b"ATSB\0" and product[0xAC:0xB4] == MODEL_BYTES
     assert product[0x12C:0x130] == struct.pack(">BBH", *(int(version.version()[part]) for part in ("MAJOR", "MINOR", "PATCH")))
     assert network[6:32].hex() == "0064" "0001" "02533da00bff" "a9fe0709" "ffffff00" "00000000" "c6336401"
     us, lead = "02533da00bff0000", "001dc1a1723c0000"
-    assert clock[:12].hex() == "00030003" "000000ff" "fffffc19" and clock[12:36].hex() == us + lead * 2 and word(clock, 40) == 9 and word(clock, 72) == 0
-    assert clock[120:144].hex() == "02533dfffea00bff" + "001dc1fffea1723c" * 2
+    assert clock[:12].hex() == "00030003" "000000ff" "fffffc19" and clock[12:36].hex() == us + lead * 2 and word(clock, 40) == 9 and word(clock, 72 + port) == 0
+    assert clock[120 + rest:144 + rest].hex() == "02533dfffea00bff" + "001dc1fffea1723c" * 2
 
     for role, locked, expected in ((2, 1, (0x30003, 6, 0, None, us)), (0, 0, (0x20001, 4, 1, 0xFF, "00" * 8)), (1, 0, (0x20002, 9, 1, 0xFF, lead))):
         unit.line(f"clock {role} {locked}")
@@ -405,7 +408,7 @@ def test_records(unit):
         assert len(got) >= 1
         c = got[0]
         stratum = c[7] if role != 2 else None    # the one that we lead with is chosen in ptp1.h
-        assert (struct.unpack(">I", c[:4])[0], word(c, 40), word(c, 72), stratum, c[20:28].hex()) == expected and (role != 2 or c[7] < 0xFF)
+        assert (struct.unpack(">I", c[:4])[0], word(c, 40), word(c, 72 + port), stratum, c[20:28].hex()) == expected and (role != 2 or c[7] < 0xFF)
 
 
 def main():

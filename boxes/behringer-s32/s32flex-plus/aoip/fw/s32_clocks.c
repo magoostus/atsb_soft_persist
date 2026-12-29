@@ -8,6 +8,7 @@
  *  - the CS5368 finds its speed when its reset rises, so the converters are in reset while the clocks change, and for 500 ms more, until the CS2000 has settled. */
 #include "s32_clocks.h"
 #include "hal.h"
+#include "info.h"
 #include "s32_board.h"
 #include "s32_conv.h"
 #include "util.h"
@@ -20,17 +21,20 @@ void s32_wait_ms(uint32_t ms)
     while (s32_millis() - start < ms) s32_usb_poll();
 }
 
+static uint32_t network(void) { return info_two & TWO_NOW ? 0 : S32_NET_ONE; }
+
 /* Gains and 48 V are locked in the gateware until PRE_KEY: released here and nowhere else. */
 static void write_identity(const uint8_t mac[6])
 {
     s32_reg_write(R_PRE, PRE_KEY);
     s32_reg_write(R_MAC_LO, get32(mac));
     s32_reg_write(R_MAC_HI, get16(mac + 4));
+    s32_reg_write(R_NETWORK, network());
 }
 
 static int identity_right(const uint8_t mac[6])
 {
-    return (s32_reg_read(R_PRE) & 1) && s32_reg_read(R_MAC_LO) == get32(mac) && s32_reg_read(R_MAC_HI) == get16(mac + 4);
+    return (s32_reg_read(R_PRE) & 1) && s32_reg_read(R_MAC_LO) == get32(mac) && s32_reg_read(R_MAC_HI) == get16(mac + 4) && (s32_reg_read(R_NETWORK) & S32_NET_ONE) == network();
 }
 
 static void release(const rate_t *r)
@@ -96,6 +100,16 @@ uint32_t s32_clocks_change(const rate_t *from, const rate_t *to, uint32_t ms)
     conv = IN_RESET;
     conv_at = ms + S32_CONV_RESET_HOLD_MS;
     return st;
+}
+
+int s32_clocks_ports(const rate_t *r)
+{
+    if (conv != SETTLED) return 0;
+    s32_reg_write(R_CLKCTL, speed(r) | S32_CLK_CONV);
+    s32_reg_write(R_NETWORK, network());
+    s32_wait_ms(10);                     /* the PHYs ask for 0.5 ms of reset */
+    s32_reg_write(R_CLKCTL, speed(r) | S32_CLK_CONV | S32_CLK_PHY);
+    return 1;
 }
 
 void s32_clocks_tick(const rate_t *r, uint32_t ms)

@@ -75,6 +75,8 @@ SECTIONS
 }
 
 ASSERT(ADDR(.vector_table) == ORIGIN(FLASH), "vector table must sit at the app base")
+/* The settings lie behind the program and never in it (s32_flash.h), and nowhere if KEEP_AT is 0. */
+ASSERT(KEEP_AT == 0 || ORIGIN(FLASH) + LENGTH(FLASH) <= KEEP_AT, "the program reaches into the place of the settings")
 ASSERT(SIZEOF(.vector_table) == 84 * 4, "vector table must hold 16 + 68 entries")
 /* How deep the stack can get is worked out by check_stack.py for each program: some 800 bytes. */
 ASSERT(_ebss + _min_stack <= _estack, "less than 4 KB RAM left for the stack")

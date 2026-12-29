@@ -2,6 +2,21 @@
 
 Copyright (c) 2026 S32 AoIP port contributors.
 
+## 0.4.0
+
+**Simulated, not on an S32 yet.** The rest of what Eq-Libre published for their unit ([issue 3](https://github.com/riegergogi2001/atsb/issues/3)) is taken over, some of it in another form.
+
+- **What is set outlives the power:** names, subscriptions, multicast flows, latency, rate, preferred leader, fixed addresses, gain, full scale of the outputs, Redundant or Switched. Never 48 V. [What is kept, how it is cleared, and why it
+  cannot reach the update mode](README.md#what-is-kept-over-power-off).
+- **Redundant or Switched** can be chosen in Dante Controller. [Switched](README.md#redundant-or-switched) puts a switch between the sockets, for boxes in a row. It looks for a ring before it joins them, and a ring, any frame that goes
+  round or a storm parts them until a cable is moved. A new box is Redundant, as before. **The choice is kept: set Redundant again before a box is used with two networks**, or it joins them. The port LEDs of a box that is Switched go dark for a moment in every second, but only with a cable in.
+- In Redundant the box always names both networks to a controller, also before B had a cable, and its clock record is laid out as a WING with two networks sends it.
+- What is asked of the preamps at that moment is sent again 1, 2, 4 and 8 s after the start: 48 V off, unless somebody has switched it on since.
+- The page says what is kept, which port is closed and why, and has "Forget settings". MUTE ALL held for 10 s from power-on clears too, with the power on until the port LEDs are back to normal. Console: `s` says `chain`, `closed` and `kept`, `d` the register of the switch, `c` what became of the requests to the leader of the clock.
+- `make fw LOG=1`: a program with a log of the requests for flows, to look for a fault.
+- The program may take 65,536 bytes in place of 57,344: so much ran on the second kind.
+- Every program of the other boxes is the same byte for byte.
+
 ## 0.3.4
 
 Not on an S32 yet. The program is that of the [SD16 0.3.4](../../../behringer-sd16/aoip/CHANGELOG.md).

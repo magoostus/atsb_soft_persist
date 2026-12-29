@@ -23,6 +23,10 @@ int names_unit(const char *name);
 struct names_list { unsigned base, at, n, size, channel; };
 int names_list(const struct names_list *l, const uint8_t *req, unsigned len);
 
+#ifdef BOX_KEEPS
+/* All of them as they lie in the RAM, NAME_MAX_LEN bytes each, inputs first, empty for the default: for a box that keeps them over power-off. */
+char *names_all(void);
+#endif
 /* All names are the defaults again. */
 void names_clear(void);
 

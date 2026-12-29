@@ -5,6 +5,7 @@
  * 0 green, 1 or 2 red, 3 off. In place of led.h of the SD16, whose LEDs hang on another controller. */
 #ifndef S32_LED_H
 #define S32_LED_H
+#include "s32_chain.h"
 #include <stdint.h>
 
 /* What there is to show. */
@@ -14,6 +15,7 @@ typedef struct {
     int      identify;                   /* somebody wants to see which box this is */
     int      activity;                   /* port A has received something in the last 100 ms */
     unsigned b;                          /* side_state() of port B (side.h) */
+    s32_chain_t chain;                   /* one network on both sockets (s32_chain.h): then `links`, `b` and `two` say nothing */
     int      two;                        /* B has been in use since power-on: without its cable something is missing now */
 } s32_led_in_t;
 

@@ -22,6 +22,10 @@ void address_now(address_t *a);          /* on the port in `net` */
  * between /8 and /30, the first or last address of the net, a router outside of it (0: none), the address of the
  * other port. */
 int address_fix(unsigned side, uint32_t ip, uint32_t mask, uint32_t router);
+#ifdef BOX_KEEPS
+/* Address, mask and router that address_fix() has set for a port, zeros if none are: for a box that keeps them over power-off. */
+void address_fixed(unsigned side, uint32_t v[3]);
+#endif
 /* A controller wants the address to be found by itself. */
 void address_free(unsigned side);
 /* What the OUT switch said at power-up (dev.position), at the start and after "clear": on 17-24 the fixed address of address.c, else one that is

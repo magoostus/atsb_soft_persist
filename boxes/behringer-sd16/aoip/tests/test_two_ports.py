@@ -247,8 +247,9 @@ def kinds(frames):
 
 
 def speaks_of_two(w):
-    """Something that has left through A since quiet() says that the unit has two networks: the records of the channels, or that of the interfaces."""
-    return any(b'nred=1' in f or f[36:38] == b'\x21\xfe' and f[68:70] == b'\0\x11' and len(f) > 42 + 96 for _, f in w.frames[0])
+    """Something that has left through A since quiet() says that the unit has two networks: the records of the channels, or that of the interfaces, with an address of the second one: a box with
+    BOX_JOINS_PORTS always names both (info.c)."""
+    return any(b'nred=1' in f or f[36:38] == b'\x21\xfe' and f[68:70] == b'\0\x11' and len(f) > 42 + 96 and any(f[118:122]) for _, f in w.frames[0])
 
 
 def with_audio(build, **k):
@@ -497,7 +498,8 @@ def test_address_of_b(build):
     assert not w.mutes and all(v & 3 == 3 for _, v in w.controls), 'A plays on'
     order(1, 0)
     w.wait(40000, 2)
-    assert interfaces(w) == [a, (0, own, mask, router, 100)] and w.state(48020)['nets'] == [2, 2], interfaces(w)
+    itself = 1 if BOX == 's32' else 0                        # as real units say it, and as the others did on a real unit
+    assert interfaces(w) == [a, (itself, own, mask, router, 100)] and w.state(48020)['nets'] == [2, 2], interfaces(w)
     print('two ports: a fixed address for B, and automatic again, while A plays')
 
 

@@ -18,4 +18,11 @@ int info_tick(uint32_t ms);
 void info_order(unsigned type, const uint8_t *d, unsigned len, uint32_t ms);
 extern uint8_t info_cleared;             /* what the last request to clear did, for its record: 0 only asked, 1 all, 2 all but the address */
 
+#ifdef BOX_JOINS_PORTS
+/* What the two ports carry: two networks ("Redundant"), or one with a switch between them ("Switched"). A controller chooses, and as with real units the choice is in force after the restart that
+ * it orders next, or after power-on: the main program of the box sees to that. How it asks was found by Eq-Libre with Dante Controller (public issue 3 of ATSB). */
+enum { TWO_NOW = 1, TWO_NEXT = 2 };      /* as record 0x11 says it: two networks now, and after the restart */
+extern uint8_t info_two;
+#endif
+
 #endif

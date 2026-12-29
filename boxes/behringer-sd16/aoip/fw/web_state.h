@@ -25,6 +25,10 @@
  *              nothing)
  *   muteall    1: the button MUTE ALL is held, the outputs are silent. A box with that button only (BOX_MUTE_ALL)
  *
+ *   kept       whether what is set outlives the power: enum s32_save of the S32. A box that keeps it only (BOX_KEEPS)
+ *   chain, closed   one network on both ports: enum s32_chain of the S32, 0 two networks; the port that is closed, 1 A, 2 B, 0 none. A box that can only (BOX_JOINS_PORTS); then `nets` speaks
+ *              of the network as if it was on A
+ *
  * The details, for GET /d:
  *   name       of the unit on the network
  *   label, version, built, commit   version.h: what this firmware is called, its version, and the commit of git that it was built
@@ -62,7 +66,17 @@
 #else
 #define WEB_MUTE_ALL_LEN   0
 #endif
-#define WEB_STATE_LEN      (236 + WEB_MUTE_ALL_LEN + 9 * BOX_INPUTS + 4 * BOX_OUTPUTS + 7 * BOX_ANALOGUE + (BOX_OUTPUTS > BOX_ANALOGUE ? 4 * (BOX_OUTPUTS - BOX_ANALOGUE) : 1) + sizeof FW_BUILD + sizeof FW_LABEL)
+#ifdef BOX_KEEPS
+#define WEB_KEPT_LEN       9
+#else
+#define WEB_KEPT_LEN       0
+#endif
+#ifdef BOX_JOINS_PORTS
+#define WEB_CHAIN_LEN      21
+#else
+#define WEB_CHAIN_LEN      0
+#endif
+#define WEB_STATE_LEN      (236 + WEB_MUTE_ALL_LEN + WEB_KEPT_LEN + WEB_CHAIN_LEN + 9 * BOX_INPUTS + 4 * BOX_OUTPUTS + 7 * BOX_ANALOGUE + (BOX_OUTPUTS > BOX_ANALOGUE ? 4 * (BOX_OUTPUTS - BOX_ANALOGUE) : 1) + sizeof FW_BUILD + sizeof FW_LABEL)
 #define WEB_DETAILS_PARTS  4
 #define WEB_FROM_LEN       34            /* characters of a source: see web_state.c */
 #define WEB_DETAILS_LEN    (593 + (WEB_FROM_LEN + 3) * BOX_OUTPUTS + sizeof FW_LABEL + sizeof FW_VERSION + sizeof FW_DATE + sizeof FW_COMMIT)
@@ -81,6 +95,15 @@ int web_gain(unsigned ch);
 #ifdef BOX_MUTE_ALL
 /* Provided by the main file of the box: the button MUTE ALL is held. */
 int web_mute_all(void);
+#endif
+#ifdef BOX_KEEPS
+/* The same: what is kept, and an order to clear it. */
+unsigned web_kept(void);
+void web_forget(uint32_t ms);
+#endif
+#ifdef BOX_JOINS_PORTS
+unsigned web_chain(void);
+unsigned web_closed(void);
 #endif
 /* The counters start again from here, for every reader of the page. */
 void web_clear(void);

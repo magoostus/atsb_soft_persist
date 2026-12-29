@@ -12,6 +12,7 @@ GATE_OUTPUTS = max(OUTPUTS, 12)
 # How the gateware goes through a sample (audio.v, and audio_s32.v with 32 inputs), in cycles of 16 MHz: when the outputs are read, and when it rests. The boxes with fewer have the gateware of the SD16.
 READS, RESTS = (64, 112) if INPUTS == 32 else (128, 152)
 SAFE_FIRST = 16 if BOX == 's32' else INPUTS                 # inputs from here on begin at the lowest step, not at 0 dB
+JOINS = BOX == 's32'                                      # a controller may choose one network on both ports or two: BOX_JOINS_PORTS
 RENAME = BOX == 's32'                                         # it says that a controller may rename the unit
 SWITCH = BOX not in ('dl32', 's32a')                          # the page speaks of an OUT switch
 DIGITAL = OUTPUTS > ANALOGUE                                  # digital outputs behind the others

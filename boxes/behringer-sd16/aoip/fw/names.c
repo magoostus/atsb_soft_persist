@@ -9,6 +9,9 @@
 
 static char label[TX_CHANNELS + RX_CHANNELS][NAME_MAX_LEN];              /* empty: the default */
 
+#ifdef BOX_KEEPS
+char *names_all(void) { return label[0]; }
+#endif
 int names_given(unsigned ch) { return label[ch][0] != 0; }
 
 const char *names_label(unsigned ch, char *own)
