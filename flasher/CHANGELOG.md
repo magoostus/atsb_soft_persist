@@ -1,6 +1,6 @@
 # Changelog of ATSB Flasher
 
-## 0.14.1, not released yet
+## 0.14.1, 2026-12-29
 
 - S32 with the Lattice FPGA: each write of ATSB for AoIP 0.4.0 puts a number of its own into its controller program, so that it forgets the settings of before with every write, also with that of the same file:
   [how](../boxes/behringer-s32/docs/usb-image.md). SoundGrid and the original go out as they are in their files, and all files and their SHA-256 stay as they are. Tested with a simulated S32 only. AoIP 0.4.0 asks for this version.

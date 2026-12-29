@@ -201,7 +201,7 @@ Flasher says so before it writes. [How](#restoring-the-original-firmware).
 - 88.2 and 96 kHz on all boxes but the SD8 and SD16 of revision A and the S32 of revision B.
 - The four digital outputs of the SD16 (AES3): they are in its ULTRANET sockets, which carry a supply that nobody has measured. Plug nothing in there.
 - AES50 beside our firmware: its sockets are the network then.
-- **The box forgets its settings at power-off.** With SoundGrid, LV1 brings gain back from its session. With AoIP patches, names and gain have to be set again. [Planned](docs/saved-settings.md).
+- **Every box but the S32 of revision B forgets its settings at power-off.** With SoundGrid, LV1 brings gain back from its session. With AoIP patches, names and gain have to be set again. [Planned](docs/saved-settings.md).
 - Two SD8, SD16, S16, DL8, DL16 or DL32 of revision B, of one model and with the same file, cannot be in one network: both would have the same address.
 
 What we are working on, without a promise or a date: first runs on real boxes, more of revision B, and the older DL32 with all 32 inputs at 96 kHz.

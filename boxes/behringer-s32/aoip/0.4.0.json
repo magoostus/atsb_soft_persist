@@ -1,6 +1,6 @@
 {
   "kind": "firmware",
-  "id": "behringer-s32-aoip-0.3.4",
+  "id": "behringer-s32-aoip-0.4.0",
   "name": "ATSB for AoIP",
   "short": "AoIP",
   "purpose": "Dante compatible",
@@ -10,7 +10,7 @@
     "Kinds of this S32": "both, simulated only",
     "Live use": "not recommended yet"
   },
-  "version": "0.3.4",
+  "version": "0.4.0",
   "note": "First write the original once and check that the box works",
   "level": "simulated",
   "device": "behringer-s32",
@@ -19,14 +19,14 @@
   ],
   "format": "atsb-s32-image",
   "backend": "s32-usb-hid",
-  "path": "behringer-s32-aoip-0.3.4.s32image",
-  "size": 387132,
-  "sha256": "3b6d93815bd9b5d0a19fa187c0104c06d9964d74615224112602fbb715b5dddf",
-  "payload_sha256": "3b6d93815bd9b5d0a19fa187c0104c06d9964d74615224112602fbb715b5dddf",
-  "minimum_manager_version": "0.13.0",
+  "path": "behringer-s32-aoip-0.4.0.s32image",
+  "size": 471100,
+  "sha256": "b6e86492dc87baf9b0a8418980dacdd8685774116fb020056a55df0e63e3ec02",
+  "payload_sha256": "b6e86492dc87baf9b0a8418980dacdd8685774116fb020056a55df0e63e3ec02",
+  "minimum_manager_version": "0.14.1",
   "build": {
     "name": "aoip",
-    "commit": "103cce452d0a7264f1222ad8ee54d43793b67bc7",
+    "commit": "f7e2a33cd0da90df27dacdb6d299d3746f90a85a",
     "date": "2026-12-29"
   },
   "authors": [
@@ -38,13 +38,14 @@
     "Eq-Libre (second kind of the S32)"
   ],
   "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0 AND MIT",
-  "source": "boxes/behringer-s32/s32flex-plus and boxes/behringer-sd16 of https://github.com/riegergogi2001/atsb at the tag flasher-0.14.0. The build was made from the same files before they were published there, state 103cce452d0a7264f1222ad8ee54d43793b67bc7.",
+  "source": "boxes/behringer-s32/s32flex-plus and boxes/behringer-sd16 of https://github.com/riegergogi2001/atsb at commit f7e2a33cd0da90df27dacdb6d299d3746f90a85a.",
   "redistribution": "The image is not in this repository. AoIP program and gateware: PolyForm Noncommercial 1.0.0, not for commercial use. Whoever passes the image on adds that licence with its Required Notice lines, the Apache 2.0 licence, the notice for Inferno-FPGA and the MIT text of RadioFoundry.",
-  "validation": "Not written to any S32 with ATSB Flasher. Simulated: the audio from pin to pin at 44.1, 48, 88.2 and 96 kHz on both sets of output lines, and the program in tests on the computer. Eq-Libre ran a build of their own on an S32 of the second kind: not this file.",
+  "validation": "Not written to any S32 with ATSB Flasher. Simulated: the audio from pin to pin on both sets of output lines, the switch between the sockets with rings and storms, and the program in tests on the computer, with the power cut at every step of a save. The clock and the audio through the switch are not simulated. Eq-Libre ran a build of their own on an S32 of the second kind: not this file.",
   "limitations": [
     "Made for both kinds of the S32 with the Lattice FPGA. Simulated only: this file has not been on a real S32 of either kind.",
     "If it stays dark, disconnect everything, bring it into update mode again and write the original firmware.",
-    "Patches and names are lost at power-off.",
+    "What is set is kept over power-off: patches, names, gain, addresses, Redundant or Switched. Never 48 V. To clear it: \"Forget settings\" on the page, or MUTE ALL held from power-on until all four port LEDs light up, after 10 s; then leave the power on until they are back to normal, some 20 s after power-on.",
+    "\"Switched\" in Dante Controller is kept over power-off: a box that was left in it joins the networks at its two sockets again at every power-on. The port LEDs show it only with a cable in, dark for a moment in every second. Set Redundant again before a box is used with two networks. Never both cables into one network.",
     "ATSB Flasher has never written a real S32.",
     "First write the official update once with ATSB Flasher and check that the S32 works. It shows that the program can write this unit, not yet the return from this firmware.",
     "Unplug every source before the write, then check that 48 V is off at every input. Outputs disconnected at the first start.",
