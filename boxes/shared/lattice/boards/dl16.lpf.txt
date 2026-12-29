@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # Balls of the Midas DL16, new revision (LFE5U-25F-8CABGA381): nearly every one is another than on the other Lattice boxes. Read from the official 3.1 image, not measured on a box.
-# Only likely: that phy0 is the socket A (its receive balls are those of port A of the S32), and that adc_d0 has the inputs 1 to 8. Not known, and no matter up to 48 kHz: which of
+# Only likely: that phy0 is the socket A (its receive balls are those of port A of the S32), and that L2 has the inputs 1 to 8. For the headphones the original picks one of 14 groups of 8 channels
+# by a number of the controller: 0 is L2, 1 is K1, then six groups of each AES50 port. On the SD8, L1 before K1 is measured, so the order is not that of the letters. Not known, and no matter up to 48 kHz: which of
 # mclk, bclk, dac_mclk, dac_bclk and phone_mclk, and which of fsync and dac_fsync, belongs to which converter; each group is one signal, as in the original.
 # Balls that are not here are inputs with a pull-down, which is what the original image has on every ball that it does not use; it has no pull resistor on any ball that it uses,
 # and so have we. Not here although the original uses them: the AES50 sockets, the two pairs of the ULTRANET sockets (C2, B1, D2, C1), E2, D1 and P20.
@@ -75,9 +76,9 @@ LOCATE COMP "pll_din" SITE "L19" ;
 IOBUF PORT "pll_din" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=4 SLEWRATE=SLOW ;
 LOCATE COMP "pll_out" SITE "J19" ;
 IOBUF PORT "pll_out" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
-LOCATE COMP "adc_d0" SITE "K1" ;
+LOCATE COMP "adc_d0" SITE "L2" ;
 IOBUF PORT "adc_d0" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
-LOCATE COMP "adc_d1" SITE "L2" ;
+LOCATE COMP "adc_d1" SITE "K1" ;
 IOBUF PORT "adc_d1" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
 LOCATE COMP "dac_d0" SITE "M19" ;
 IOBUF PORT "dac_d0" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8 SLEWRATE=SLOW ;

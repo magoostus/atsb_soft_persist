@@ -1,10 +1,10 @@
 {
   "kind": "firmware",
-  "id": "behringer-sd8-b-soundgrid-1.7.0",
+  "id": "midas-dl8-b-soundgrid-1.7.1",
   "name": "ATSB for SoundGrid",
   "short": "SoundGrid",
   "purpose": "For Waves LV1",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "note": "Simulated only, never on a real one of this type",
   "facts": {
     "Sample rate": "44.1 and 48 kHz",
@@ -13,23 +13,20 @@
     "Live use": "no"
   },
   "level": "simulated",
-  "device": "behringer-sd8",
+  "device": "midas-dl8",
   "revisions": [
     "B"
   ],
-  "controller_versions": [
-    "03.00"
-  ],
   "format": "lattice-bit",
   "backend": "lattice-usb-hid",
-  "path": "behringer-sd8-b-soundgrid-1.7.0.bit",
-  "size": 356661,
-  "sha256": "dd0c10b1bbddfabaef59f29a50c3e62fb89c5d77152af3b5e17e12dfa0523aab",
-  "payload_sha256": "dd0c10b1bbddfabaef59f29a50c3e62fb89c5d77152af3b5e17e12dfa0523aab",
+  "path": "midas-dl8-b-soundgrid-1.7.1.bit",
+  "size": 349635,
+  "sha256": "9b27b1a050590ca5d880e46133a8ce9f1f66ee041f6acc4eb1c1839513f69db7",
+  "payload_sha256": "9b27b1a050590ca5d880e46133a8ce9f1f66ee041f6acc4eb1c1839513f69db7",
   "minimum_manager_version": "0.14.0",
   "build": {
     "name": "top",
-    "commit": "b986b84",
+    "commit": "c91d6c0",
     "date": "2026-12-29"
   },
   "authors": [
@@ -38,9 +35,9 @@
     "shaneyake (WavesProtocol)"
   ],
   "licence": "PolyForm-Noncommercial-1.0.0 AND MIT",
-  "source": "boxes/shared and boxes/behringer-sd16/soundgrid of this repository, built for this box from the state b986b84 before it was published here.",
+  "source": "boxes/shared and boxes/behringer-sd16/soundgrid of this repository, built for this box from the state c91d6c0 before it was published here.",
   "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence and the MIT text of WavesProtocol.",
-  "validation": "Never written to a real box. 175 pages; the original has 285. Simulated: what 1.7.0 changes, with every way in which a frame may end and a patch while sound plays. The other scenes of the whole box beside LV1 and a recorder ran with 1.6.0.",
+  "validation": "This version was never written to a real box. 171 pages; the original has 285. Simulated from its sources: the search for the network chips in 18 cases, also with a chip that wakes late or starts again alone, the whole box with its locks and audio both ways at 48 kHz. The finished circuit of this file does what its sources do, from the start to an answered ping; with audio it was not compared, simulated.",
   "limitations": [
     "With 1.6.1 of the same sources an output of a real DL32 jumped to full level at the moment of a patch. The likely cause is closed in 1.7.0, shown in the simulation, not on a box: keep loudspeakers and earphones off when you patch for the first time, and watch a meter.",
     "Write the original firmware once with ATSB Flasher before this one, and check that the box works.",

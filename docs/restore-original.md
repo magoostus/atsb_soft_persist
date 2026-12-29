@@ -100,7 +100,7 @@ On one real unit, 2026-12-28, from macOS with ATSB Flasher: the complete officia
 
 ### All other boxes
 
-Revision B of the SD8 and SD16, the old S32, the newer DL32, the DL8, and both types of the S16 and DL16: **simulated only.** The original goes to the box in the blocks that its [official updater](original-updates.md) sends. Take the official update 3.1 of exactly your model, from midasconsoles.com for a DL box; there the row is called **Original Midas**.
+Revision B of the SD8: written on two real ones by their owners, also after a firmware of ours or their own build, and it works. Revision B of the SD16, the old S32, the newer DL32, the DL8, and both types of the S16 and DL16: **simulated only.** The original goes to the box in the blocks that its [official updater](original-updates.md) sends. Take the official update 3.1 of exactly your model, from midasconsoles.com for a DL box; there the row is called **Original Midas**.
 The S16 and DL16 come into the update mode with **CONFIG held while you switch them on**, the others with USB connected at power-on. They stay there after the write: disconnect USB, then switch off and on.
 The official updater for Windows does the same job: have it at hand.
 

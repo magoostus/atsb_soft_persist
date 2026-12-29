@@ -37,7 +37,7 @@
 // LOCK_CELLS: 3 bytes: the 1st, 2nd and 3rd time that "normal operation" is off, 3 ms later, the converter
 // frame is put where the DAC samples arrive in that cell, as if the PLL had locked there. tb_adda_seat with NOSEAT gives the
 // cells that spoil the samples: 255 and 0 the outputs, 4 (48 kHz) and 8 (96 kHz) the inputs.
-// PLL_OFF: the PLL never settles, it runs faster than its reference by this factor.
+// PLL_OFF: the PLL never settles, it runs faster than its reference by this factor. PLL_DEAD: it gives no clock at all.
 // mute.txt: each digital level written for an input: time, input from 0, level; time, -1, 0 when the controller has taken a message;
 // then, last, the lowest level that input 16 had.
 // NET: 0 for the program built with NET=0. Otherwise cycles.txt: for each frame of IPv4 or ARP, its protocol (1, 6, 17; 255 ARP; 256
@@ -137,13 +137,19 @@ module tb_top;
     wire mdio; pullup (mdio);
     // Cables of ports A and B: both plugged in at the start if CABLES is not given; two_ports.v pulls them. `to`: ports that get the frame on the wire.
     reg [1:0] cable = `CABLES, to = 2'b01;
+    // KSZ_PHYS: a board that must cope with two KSZ8081, which both answer at address 0 at first. The LAN8720A and other addresses: boxes/shared/lattice/sim/mdio_poll_tb.v.
 `ifdef KSZ_PHYS
 `define PHY_B 3
+`define PHY_KIND 2
 `else
 `define PHY_B 1
+`define PHY_KIND 0
 `endif
-    phy_model #(.ADDR(0)) phy_a (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(cable[0]));
-    phy_model #(.ADDR(`PHY_B)) phy_b (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(cable[1]));
+    phy_model #(.ADDR(0), .KIND(`PHY_KIND)) phy_a (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(cable[0]));
+    phy_model #(.ADDR(`PHY_B), .KIND(`PHY_KIND)) phy_b (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(cable[1]));
+`ifdef KSZ_PHYS
+    defparam `TOP.mp.QUICK = 1;           // the search takes 0.9 ms, and what these benches ask and measure begins sooner
+`endif
     wire [1023:0] dbg;
 
     // Model of the PLL: 512 times the word clock received.
@@ -164,6 +170,9 @@ module tb_top;
             if (cut || p > 1.05 * avg || p < 0.95 * avg) begin cut = !cut; avg = p; nout = 0; end
             else begin avg = avg + (p - avg) / 32.0; nout = nout - 1024; end
             per = avg / 1024.0 * (1.0 + nout / 65536.0);
+`ifdef PLL_DEAD
+            per = 0;
+`endif
 `ifdef PLL_OFF
             per = avg / 1024.0 / `PLL_OFF;
 `endif

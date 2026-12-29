@@ -33,4 +33,6 @@ SOUNDGRID = str(Path(__file__).resolve().parent.parent / 'soundgrid/fw/web/sound
 for box, digital in (('SD16', True), ('SD8', True), ('DL8', False), ('DL16', False), ('DL32', False)):
     also = str(Path(__file__).resolve().parents[2] / 'behringer-sd8/soundgrid/web.txt') if box == 'SD8' else None
     assert ('AES' in pack_page.page(SOUNDGRID, box=box, also=also)) == digital, box + ': digital outputs on the page of a box without them, or none where they are'
+text = pack_page.page(SOUNDGRID)
+assert 'no converter clock' not in text and "m.pll?m.pll+' Hz':'no converter clock, no sound'" in pack_page.page_says_no_clock(text), 'the row of the PLL'
 print('OK pack_page: parts of a firmware, no digital outputs where a box has none')

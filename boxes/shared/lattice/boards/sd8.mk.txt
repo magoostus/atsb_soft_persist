@@ -1,3 +1,4 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # The SD8 revision B, for ../Makefile: a board that both share.
+BOX_NUMBER := 2
 include boards/sd_rev_b.mk.txt

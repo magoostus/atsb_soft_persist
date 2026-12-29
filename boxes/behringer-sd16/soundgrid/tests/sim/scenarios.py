@@ -5,6 +5,7 @@ import struct
 
 import aes_lines
 import as_built
+import no_clock
 import patch
 import ports
 import rates
@@ -34,6 +35,7 @@ SCENARIOS = {
     'phases': ('-DSEL_POS=0 -DSIM_DNA_ABSENT=1 -DTAIL_NS=3000000 -DPHASES', None, None),
     'hears-nothing': ('-DSEL_POS=0 -DPHY_NS=15 -DTAIL_NS=45000000', 'IONIC', 0x3b),
     'drift': ('-DSEL_POS=0 -DSIM_DNA_ABSENT=1 -DTAIL_NS=%d -DPLL_OFF=1.01' % (15000000 if WIDE else 3000000), None, None),
+    'no-clock': (no_clock.DEFINES, 'IONIC', 0x3b),
     'config-switch': ('-DSEL_POS=0 -DTAIL_NS=3000000', 'IONIC', 0x3b),
     'clock-stream': ('-DSEL_POS=0 -DTAIL_NS=3000000', 'IONIC', 0x3b),
     'restart': ('-DSEL_POS=0 -DTAIL_NS=3000000', 'IONIC', 0x3b),
@@ -81,6 +83,8 @@ def frames(sc, mac=None):
     mac = mac or dna_mac(mb or 0x3b)
     if sc in ports.DEFINES:
         return list(outlast(ports.frames(sc, PAUSE, switch_frames(mac)[:3], frames('ionic', mac)[0]))), mac
+    if sc == 'no-clock':
+        return no_clock.frames(mac), mac
     if sc in STREAMING:
         fl = STREAMING[sc][0](mac)
         return fl if sc in ('rates', 'recorder') else list(outlast(fl)), mac             # those two have their own

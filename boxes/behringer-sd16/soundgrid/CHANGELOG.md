@@ -5,6 +5,22 @@ Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
 The port of the SD8 firmware of OpenStagebox began on its commit `2a363a0`. "Simulated only" means never looked at on a real
 SD16. What was seen there, and with which version: [validation](docs/validation.md).
 
+## 1.7.1, revision B only, test release, 2026-12-29
+
+Simulated only. For the newer boxes with the Lattice FPGA; revision A stays at 1.7.0, whose images do not change. The first real SD8 of revision B have shown what was wrong in 1.7.0
+([issue 4](https://github.com/riegergogi2001/atsb/issues/4), a run of 1.7.0; [issue 6](https://github.com/riegergogi2001/atsb/issues/6), a build of its owner from our files).
+
+- **Port A had no link, so no IP address and no web page, and its LED blinked red**, while LV1 worked with the box all the same. The box has two network chips that both answer at one address after a start; 1.7.0 took them for another type. Now it
+  [looks for them](../../../docs/lineup.md#the-network-chips-of-the-lattice-boards).
+- **SD8 and SD16: inputs 1 to 8 were at 9 to 16.** The two lines from the converters were the wrong way round: seen on the SD8, and for the SD16 it follows from the same board. DL16 and S16: the same change, read from the original image and not measured.
+- SD8: inputs 9 to 16, which it does not have, stand still in LV1. An open line moved their meters.
+- **A box whose converters have no clock says so:** the web page in the row PLL, and LV1 by a temperature of 0.0. It looked healthy to LV1 before, without sound.
+- The clock of the network now has the numbers of the original images: the ones before were outside of the limits of the chip.
+- Boxes of different models no longer have the same Ethernet address, and neither have SoundGrid and AoIP on one model. Two of the same model with the same file still do.
+- 3.3 V for the bank of the crystal, the latch of the preamps at rest as in the original, T1 of the DL8 held low as in the original.
+- DL32: its memories of 4 bits no longer use a mode that the FPGA has for wider ones only.
+- **Open:** another owner of an SD8 heard nothing at the outputs with 1.7.0, saw no routes in LV1 with the box as clock master, and rising errors with another master. That may come from the missing link: without one the box never looks for a better instant to read the network, and its original controller hears "no link". The simulation cannot answer it, because it has neither the real network chip nor the real controller.
+
 ## 1.7.0, test release, 2026-12-29
 
 Simulated, not on a box yet. The gateware has changed: every box needs a new image. Which boxes have one: [table](../../README.md). **Until a box has shown it: no loudspeakers and no earphones when you patch for the first time, and watch a meter.**

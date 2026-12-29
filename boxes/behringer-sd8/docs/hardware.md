@@ -21,6 +21,7 @@ All hardware results come from **one** revision A unit. Unit-to-unit and tempera
 | OpenStagebox support | yes | **no**. ATSB has test versions: [test list](test-list-rev-b.md) |
 | FPGA | Xilinx XC3S1400A, FT256 package, speed grade 4 (**Verified** by JTAG) | Lattice LFE5U-25F (**Inferred**: from the official update, and seen on a photo of one board) |
 | USB update mode identifier | VID `0x1397`, PID `0x00D5` (**Verified**) | VID `0x1397`, PID `0x00F5`, product string `SD8  03.00` (read on one unit by its owner, [issue 4](https://github.com/riegergogi2001/atsb/issues/4)) |
+| Ethernet PHYs, ports A and B | 2 x LAN8720A at MDIO addresses 0 and 1 (**Verified**) | 2 x KSZ8081 (seen on a photo of one board). The chip of port B answers at address 0 too, until it is told not to, and has another one of its own (seen on a real one by its owner, [issue 6](https://github.com/riegergogi2001/atsb/issues/6)); which one was not said. The original image writes to address 0 only and never reads |
 | Port A LED in USB update mode | red | red (the same owner) |
 | Units tested | 1 | 0. One was recognised in update mode, never written |
 

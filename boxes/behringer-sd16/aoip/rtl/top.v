@@ -28,7 +28,11 @@
 `endif
 // WIDE_AUDIO: 32 inputs on four lines and 16 outputs on two, with the audio block of the S32 (boxes/behringer-s32/s32flex-plus/aoip/rtl: audio_s32.v, adda_s32.v and the two rings), whose modules
 // have the names of ours. LARGE_MEMORY, FEW_BLOCK_RAMS: soc.v. FAULT_MUTES: mcu_bus.v. NO_JTAG: nothing for a JTAG adapter, on a board whose gateware leaves no room for it.
-// KSZ_PHYS: two KSZ8081 at the addresses 0 and 3, as on the S32, whose two files take the place of mdio_poll.v (s32_mdio_init.v says why the first one writes).
+// NO_AUDIO: a first image for a box whose converters nobody has measured (boxes/shared/first-test): network, processor, PLL and the bus of the controller, nothing else. In the gateware,
+// whatever the program does: both converter resets low, no other line of the converter side, the controller told for good that it has to stay muted and that no message with gain or 48 V
+// waits for it. The place of the audio block at 0x80 is taken by five words that the program only reads (`look`). init_b: a ball of the old DL32 and S32 that is only looked at over JTAG,
+// so that it gets the pull-up of the constraints.
+// KSZ_PHYS: network chips that may be KSZ8081, at addresses that are looked for: boxes/shared/lattice/rtl/mdio_init.v and mdio_poll.v take the place of mdio_poll.v.
 `ifdef KSZ_PHYS
 `define SPEED_AT 0
 `else
@@ -56,10 +60,14 @@ module top #(
     input u1tx, input u1rx,
     // audio PLL CS2000: word clock supplied, configuration port, recovered clock
     output pll_in, output pll_cs_n, output pll_din, output pll_sck, input pll_out,
+`ifdef NO_AUDIO
+    output adc_rst_n, output dac_rst_n, input init_b
+`else
     // ADDA board: converters (TDM), control ports and preamp chain (74HCT595)
     output mclk, output bclk, output fsync, input adc_d0, input adc_d1, output dac_d0,
     output ada_sclk, output ada_sdout, output ada_slat, output ada_soen_n,
     output cs_ad_n, output cs_da_n, output adda_rst_n
+`endif
 `ifndef AES_PINS_OFF
     // ULTRANET sockets: pair A carries outputs 9 and 10, pair B 11 and 12 (aes3_tx.v)
     , output aes_a_p, output aes_a_n, output aes_b_p, output aes_b_n
@@ -222,7 +230,7 @@ module top #(
     mdio_init mi (
 `endif
         .clk(clk), .run(n_phyrst), .done(smi_set), .mdc(set_mdc), .mdo(set_mdo), .mdoe(set_mdoe));
-    mdio_poll #(.PHY0_ADDR(5'd0), .PHY1_ADDR(5'd3)) mp (.clk(clk), .enable(smi_set), .mdc(ask_mdc), .mdo(ask_mdo), .mdoe(ask_mdoe), .mdi(mdi),
+    mdio_poll mp (.clk(clk), .enable(smi_set), .mdc(ask_mdc), .mdo(ask_mdo), .mdoe(ask_mdoe), .mdi(mdi),
                   .regs(regs), .rounds(rounds), .link(phy_link));
     assign phymdc = smi_set ? ask_mdc : set_mdc, mdo = smi_set ? ask_mdo : set_mdo, mdoe = smi_set ? ask_mdoe : set_mdoe;
     assign phymdio = mdoe ? mdo : 1'bz;
@@ -297,17 +305,36 @@ module top #(
     // The preamps are driven from the release by the firmware until the processor starts again, whatever the OUT switch does. The program
     // then stands at 48 V off, and what the relays hold is forgotten: `latched` below falls with the key, and mcu_bus.v takes no word that
     // may still come from before.
+`ifdef NO_AUDIO
+    wire pre_en = 1'b0, run = 1'b0;
+    wire [7:0] chain_len;
+`else
     wire pre_en = pre_ok & (NO_PREAMPS == 0);
     wire run = mcu_run & adda_alive;
+`endif
     mcu_bus #(.CHAIN(CHAIN)) mb (.clk(clk16), .sck(spi_clk), .sel0_n(sel0_n), .sel1_n(sel1_n), .mosi(spi_mosi),
                 .miso(miso), .miso_oe(miso_oe), .run(run), .link(link0 | link1),
-                .led(led), .r0e(r0e), .r0b(r0b), .r0e_n(r0e_n),
+`ifdef NO_AUDIO
+                .led(4'hF),                              // no link at either port, both faulty: never that something is in order here
+`else
+                .led(led),
+`endif
+                .r0e(r0e), .r0b(r0b), .r0e_n(r0e_n),
                 .last_addr(last_addr), .last_data(last_data), .last_raddr(last_raddr),
                 .last_rval(last_rval), .wcount(wcount), .rcount(rcount), .nframes(nframes),
                 .nbad(nbad), .nspi(nspi), .minlo(), .minhi(), .fptr(), .wptr(), .sptr(),
                 .fra(7'd0), .frd(), .wra(6'd0), .wrd(), .sra(8'd0), .srd(),
+`ifdef NO_AUDIO
+                .mb_we(mb_we), .mb_a(mb_a), .mb_wd(32'd0), .mb_go(1'b0),                 // never a message, and nothing in it
+`else
                 .mb_we(mb_we), .mb_a(mb_a), .mb_wd(`MCU_MAIL), .mb_go(mb_go),
-                .mb_full(mb_full), .mb_acks(mb_acks), .mb_reads(mb_reads), .pre_ok(pre_en), .restart(~resetn), .ada_busy(ds_act), .rp_busy(rp_busy), .slat(slat), .nlat(), .chain_len(),
+`endif
+                .mb_full(mb_full), .mb_acks(mb_acks), .mb_reads(mb_reads), .pre_ok(pre_en), .restart(~resetn), .ada_busy(ds_act), .rp_busy(rp_busy), .slat(slat), .nlat(),
+`ifdef NO_AUDIO
+                .chain_len(chain_len),
+`else
+                .chain_len(),
+`endif
                 .rp_act(rp_act), .rp_sclk(rp_sclk), .rp_sdo(rp_sdo));
     assign spi_miso = miso_oe ? miso : 1'bz;
 
@@ -320,6 +347,11 @@ module top #(
     assign pll_sck = pll_sel & spi_clk;
     assign pll_din = pll_sel & spi_mosi;
 
+`ifdef NO_AUDIO
+    assign adc_rst_n = 1'b0, dac_rst_n = 1'b0;
+    wire adda_rst_n = 1'b0, ada_soen_n = 1'b1;
+    assign ds_act = 1'b0;
+`else
     // ADDA board: 0x0B = 1 preamp chain, 2 ADC (CS5368), 3 DAC (CS4385). SCLK and SDIN are common to the three;
     // only the selections differ. The latch pulse of the 74HCT595s is given at the end of a selection with 0x0B = 1
     // (mcu_bus). Preamp outputs off until the MCU has set bit 27 of 0x0E (first value sent), converters in reset
@@ -347,6 +379,7 @@ module top #(
     always @(posedge clk16) drst_q <= r0e[27];
     assign dac_rst_n = drst_q;
 `endif
+`endif
 
     wire wclk, pll_clk;
     wire [23:0] trim;
@@ -362,9 +395,11 @@ module top #(
     BUFG bgp (.I(pll_i), .O(pll_clk));
 `endif
     pll_mon #(.GATE(GATE)) pm (.clk(clk16), .pll_out(pll_clk), .wclk(wclk), .mon(pll_m));
+`ifndef NO_AUDIO
     dac_speed #(.IDLEW(DAC_IDLEW)) ds (.clk(clk16), .dbl(clkctl[2]), .run(run), .rst_n(adda_rst_n),
         .sel0_n(sel0_n), .sel1_n(sel1_n), .dest_dac(r0b[2:0] == 3'd3), .rp_busy(rp_busy),
         .act(ds_act), .cs_n(ds_cs_n), .sclk(ds_sclk), .sdo(ds_sdo));
+`endif
 
     // Console of the MCU (T11); R11 is listened to as well, which keeps it as an input without a pull resistor.
     wire drck, shift, tdi, tdo;            // BSCAN, USER1 chain (below)
@@ -413,6 +448,28 @@ module top #(
              .mcu_r0e(r0e), .dbg(cdbg), .con_count(con_count), .con_clk(drck), .con_ra(con_a), .con_rd(con_rd));
 
     // ---------------------------------------------------------------- audio
+`ifdef NO_AUDIO
+    assign adc_new = 1'b0, adda_frames = 16'd0, adc_spare = 16'd0, dac_cell = 8'd0;
+    assign a_hold = 1'b0, a_txen = 1'b0, b_txen = 1'b0, a_txd = 2'b00, b_txd = 2'b00;
+    // What the test page shows of the board, read only (boxes/shared/first-test/fw/look.h). `chosen`: the values of register 0x0B that the controller has written since the configuration, a bit
+    // each for 0 to 7, bit 8 for any other. `last_addr` still names the register one cycle after `wcount` has counted the write.
+    reg [8:0] chosen = 0; reg [15:0] wcount_d = 0;
+    always @(posedge clk16) begin
+        wcount_d <= wcount;
+        if (wcount != wcount_d && last_addr[30:0] == 31'h0B) chosen[r0b[31:3] ? 4'd8 : {1'b0, r0b[2:0]}] <= 1'b1;
+    end
+    // Of each PHY its registers 3 and 2, and slot 6 of mdio_poll. From the 100 MHz domain: they stand still but for the moment of a change, and the program reads them twice.
+    reg [31:0] look = 0;
+    always @(posedge clk16) case (aud_a)
+        5'd0: look <= regs[16*2 +: 32];
+        5'd1: look <= {16'd0, regs[16*6 +: 16]};
+        5'd2: look <= regs[16*10 +: 32];
+        5'd3: look <= {16'd0, regs[16*14 +: 16]};
+        5'd4: look <= {15'd0, chosen, chain_len};
+        default: look <= 32'd0;
+    endcase
+    assign aud_rd = look;
+`else
     wire aud_busy;
     reg tick_d = 0;                      // the outputs change with the tick
     always @(posedge clk16) tick_d <= tick;
@@ -449,6 +506,7 @@ module top #(
               .rx_start(f_start), .rx_stb(f_stb), .rx_at(f_at), .rx_b(f_b), .rx_end(f_end), .rx_ok(f_ok), .rx_len(f_len),
               .rx_us(us), .rx_group(group), .rx_udp(udp), .rx_port(uport),
               .tx_en(tgl), .txq_idle(q_idle), .tx_hold(a_hold), .txen(a_txen), .txd(a_txd), .txen_b(b_txen), .txd_b(b_txd));
+`endif
 
 `ifndef AES_PINS_OFF                      // not offered on an SD8, whose ULTRANET sockets nobody has measured: these balls are left alone, and the logic is gone with them
     aes3_tx ax (.aclk(pll_clk), .on(aes_on), .rate(aes_rate), .c16(clk16), .pcm(aud_aes), .upd(tick_d), .mon(),
@@ -460,7 +518,13 @@ module top #(
         pll_m,                                                       // [1023:992]
         trim,                                                        // [991:968]
         xc1, dc1, ec1, ec0,                                          // [967:936]
-        ferr1, ferr0, 7'h0, u1ptr, 7'h0, u0ptr,                      // [935:888]
+        ferr1, ferr0,
+`ifdef NO_AUDIO
+        {6'h0, init_b},
+`else
+        7'h0,
+`endif
+        u1ptr, 7'h0, u0ptr,                                          // [935:888]
         nspi, nbad, nframes, rcount, wcount,                         // [887:808]
         last_rval, last_raddr, last_data, last_addr, r0b, r0e,       // [807:616]
         regs,                                                        // [615:360]

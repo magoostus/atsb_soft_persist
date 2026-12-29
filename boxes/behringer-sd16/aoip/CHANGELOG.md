@@ -2,6 +2,13 @@
 
 Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
 
+## 0.3.5, revision B only, test release, 2026-12-29
+
+Simulated only. For the newer boxes with the Lattice FPGA; revision A stays at 0.3.4, whose images do not change. The program is that of 0.3.4 but for one row of the web page; the gateware has the changes of
+[SoundGrid 1.7.1](../soundgrid/CHANGELOG.md): the network chips are looked for, inputs 1 to 8 are on the right line, the clock of the network has the numbers of the original, and boxes of different models have different addresses.
+
+- **A box whose converters have no clock says so** on its web page, in the row PLL.
+
 ## 0.3.4, test release, 2026-12-29
 
 Not on a box yet: simulated and tested with software. The gateware is that of 0.3.2, on the boxes with 32 inputs with one change. 0.3.3 was a version of the S32 and of the old S32 and DL32 only, and never released.

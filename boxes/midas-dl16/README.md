@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Rieger Gergő and the ATSB contributors.
 
-**Level Test: simulated only, no real DL16 has run it.** ATSB Flasher writes it, and the original firmware of Midas or Behringer too, and says before every write that it is not tested. Write the original once first, and check that the box works. For both revisions there is firmware of ours, ATSB for SoundGrid 1.7.0 and ATSB for AoIP 0.3.4: **simulated only, no DL16 has run them.** The old revision has it for the first time in ATSB Flasher 0.14.0. Which image is ready stands in the [table](../README.md). The box exists in two revisions with
+**Level Test: simulated only, no real DL16 has run it.** ATSB Flasher writes it, and the original firmware of Midas or Behringer too, and says before every write that it is not tested. Write the original once first, and check that the box works. For both revisions there is firmware of ours, ATSB for SoundGrid and ATSB for AoIP, 1.7.0 and 0.3.4 for revision A, 1.7.1 and 0.3.5 for revision B: **simulated only, no DL16 has run them.** The old revision has it for the first time in ATSB Flasher 0.14.0. Which image is ready stands in the [table](../README.md). The box exists in two revisions with
 different FPGAs, and an image for the one must never go into the other.
 
 | | Old revision | New revision | How known |
@@ -68,7 +68,9 @@ The module of the board, the settings and the locks are those of the old revisio
   AES50 receivers of the original fill. A DL32 sets gain and 48 V by such a message and starts with all of it off; a DL16 likely does the same. Our program sends one that asks for nothing, and the gateware
   puts zeros in the place of every word that could ask for something.
 - Headphones (with the reset of their converter) and ADAT are held low. AES50 and ULTRANET are not used; their balls are inputs.
-- Which socket is port A is only likely.
+- Which socket is port A is only likely. The network chips are not known; the image [looks for them at every start](../../docs/lineup.md#the-network-chips-of-the-lattice-boards).
+  If the page says `up` without a speed at both ports, with a cable in one only, it has not found two: then use port A, because with SoundGrid a cable in B alone gives no network.
+  If there is no network with a cable in one socket only, plug in both: which network chip is port A is not known on this box.
 
 ```sh
 make image BOX=dl16 REVISION=b KIND=aoip                                 # program, gateware, image, and the check of the finished image; KIND=soundgrid the same
@@ -88,10 +90,10 @@ data of the output converters. Nobody has measured it. The image plays there; P2
 | T3, W2, V2, U1, U2 | bus of the controller: clock, data in and out, select of the registers, select of the peripherals |
 | B15, B18, R3 | copies of T3, U1, U2, passed on as they are; purpose open |
 | R1 to L1 and N19; K2 and N20 to W1 | serial line of the controller to both boards; their answers, low if one is low |
-| B6, A8, A7 | reset of the PHYs, MDC, MDIO |
+| B6, A8, A7 | reset of the network chips, MDC, MDIO |
 | A16, A17, A18, B13, A13, B12, A14; A4, B4, A5, A3, B2, A2, B3 | Ethernet, likely port A; port B |
 | A6, B5 | 50 MHz to the PHYs |
-| K1, L2; J1 | inputs, two lines of 8 channels, which is 1 to 8 is open; reset of their converters, bit 28 |
+| L2, K1; J1 | inputs 1 to 8, inputs 9 to 16: read, not measured. For the headphones the original image picks one of 14 groups of 8 channels by a number, and L2 is number 0, K1 number 1, before the twelve groups of the two AES50 ports. Up to 1.7.0 and 0.3.4 our images had the two the other way round. Reset of their converters, bit 28 |
 | N2, R20; M1, N1, T20, U20, F2 | frame clocks; five times 256 x Fs, one signal, so which one is a master clock cannot be told: 48 kHz at most |
 | M20 | bit 27, likely the reset of the output converters |
 | held low: E1, G1, F1, H1; P1, P2 | headphones; ADAT |

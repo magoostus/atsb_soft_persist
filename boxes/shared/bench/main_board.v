@@ -6,9 +6,9 @@
 // BOARD_FILE (../lattice/Makefile): the board files give NO_PREAMPS = 1, the preamp chain has no balls (its clock and data are those of the converters, latch and enable stand still), and which
 // ball is a master clock is not known.
 //
-// Watched all the time, from the first ps on: gain and 48 V off at the balls, latch low. The copies of a clock agree at every edge. And no rate above 48 kHz.
+// Watched all the time, from the first ps on: gain and 48 V off at the balls, latch high, where the original images rest it. The copies of a clock agree at every edge. And no rate above 48 kHz.
 `include "board_wrong.v"
-    initial begin #0.001; forever begin if ({preamp_off, preamp_latch} !== 2'b10) board_wrong("preamp_off is not high, or preamp_latch not low"); @(preamp_off or preamp_latch); end end
+    initial begin #0.001; forever begin if ({preamp_off, preamp_latch} !== 2'b11) board_wrong("preamp_off or preamp_latch is not high"); @(preamp_off or preamp_latch); end end
     always @(bit_clocks) #0.1 if (bit_clocks !== {BIT_CLOCKS{bit_clocks[0]}}) board_wrong("the copies of the bit clock differ");
     always @(frames) #0.1 if (frames !== {FRAMES{frames[0]}}) board_wrong("the copies of the frame clock differ");
     // The balls have the bit clock of `top`. Its master clock has the same 256 x Fs up to 48 kHz, a quarter of a period earlier, and half of that in double speed.

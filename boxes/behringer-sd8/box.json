@@ -35,14 +35,14 @@
       "fpga": "LFE5U-25F",
       "fpga_idcode": "0x41111043",
       "max_pages": 285,
-      "note": "One real unit was recognised by its owner, none has been written.",
+      "note": "Two real units were written by their owners, with the original firmware before and after another one: one of ours, and their own build.",
       "backend": "lattice-usb-hid",
       "original": {
         "update": "behringer-sdx-b-3.1",
         "level": "simulated",
-        "validation": "Simulated only. The official update was read and recognised, and how its updater writes was read from its machine code. ATSB Flasher has not written it to a real SD8 of this type.",
-        "note": "Not tried on a real one with ATSB Flasher",
-        "caution": "ATSB Flasher has never written a real SD8 of this type. The official updater of Behringer, for Windows, does the same job: have it at hand.",
+        "validation": "Two owners wrote it to a real SD8 of this type with ATSB Flasher 0.14.0, all 285 blocks, one after a firmware of ours and one after their own build: the box works, with sound at a WING. Public issues 4 and 6. Not tried by us.",
+        "note": "Works on two real ones, by the word of their owners",
+        "caution": "Two owners have written it to an SD8 of this type, we have not. The official updater of Behringer, for Windows, does the same job: have it at hand.",
         "startup_checks": [
           "Connect your console to AES50 port A, with the outputs still disconnected, and check that it finds the stagebox."
         ]

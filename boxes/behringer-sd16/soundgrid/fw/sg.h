@@ -199,7 +199,7 @@ int sg_preamp_taken(void);                      /* the original controller has t
 void sg_level(unsigned ch, unsigned level);
 uint32_t sg_rx_losses(unsigned slot);           /* received stream `slot`, since the last call: gaps [31:16],
                                                  * packets lost, damaged or late [15:0] (rtl/audio/rx_stat.v) */
-unsigned sg_chain_len(void);                    /* bits of the last preamp word of the original controller, 0: none seen */
+unsigned sg_chain_len(void);                    /* bits of the last preamp word of the original controller, 0: none seen, or no converter clock (BOX_SAYS_NO_CLOCK) */
 /* Fine adjustment of the local sample rate, in 1/16384 Hz (0 when we are the master). */
 void sg_clock_trim(int32_t trim);
 /* Sends an Ethernet frame, given without its check sequence. `word` > 0: the hardware replaces the 32-bit word of that index,

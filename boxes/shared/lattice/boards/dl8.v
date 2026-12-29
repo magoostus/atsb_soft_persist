@@ -5,6 +5,11 @@
 //
 // Gain and 48 V are locked off here: `preamp_off` (ball D1) stands high whatever happens, and top is built with NO_PREAMPS. Which level of that ball lets 48 V on was
 // only read from the original image; the lock goes when somebody has measured it on a box.
+// `preamp_latch` (ball D2) stands high for good, the level at which the original image rests it: there it goes low when a word for the preamps begins and high again behind its last bit, no more.
+// Whoever opens the lock has to give the ball that waveform. `ada_slat` of top is another one, low at rest with a short high pulse behind the word.
+// `held_low` (ball T1) is low for good, as in the original. What it switches is not known.
+// That the PLL gives 512 x Fs back for our word clock is taken over from revision A of the SD8: in the original of this board it runs at 1024 x Fs, and what its controller sets with our image
+// nobody has seen. The page of the box shows the rate: 48000 Hz at 48 kHz, or the outputs stay silent.
 // The original drives the four clocks of 256 x Fs from one flip-flop, so its image does not tell the master clock from the bit clock of the ADC. At 44.1 and 48 kHz they are the same
 // signal, above that not (adda.v): the box offers only the lower two rates (dl8.mk.txt).
 module board #(parameter CHAIN = 72)(
@@ -17,12 +22,13 @@ module board #(parameter CHAIN = 72)(
     input adc_d, output adc_frame, output [3:0] bit_clock,
     output [3:0] dac_d, output dac_frame, output dac_bit_clock,                          // which outputs a line has: STEREO_ORDER, ../../lineup/dl8.h
     output adc_cs_n, output dac_cs_n, output converter_rst_n, output control_sck, output control_sdo,
-    output preamp_latch, output preamp_off);
+    output preamp_latch, output preamp_off, output held_low);
 
     wire bc;
     assign bit_clock = {4{bc}};
     assign preamp_off = 1'b1;
-    assign preamp_latch = 1'b0;
+    assign preamp_latch = 1'b1;
+    assign held_low = 1'b0;
     top #(.CHAIN(CHAIN), .NO_PREAMPS(1)) unit (.fpgaclk(clk16),
         .phy0_rclk(a_clk), .phy0_txen(a_txen), .phy0_txd(a_txd), .phy0_dv(a_dv), .phy0_err(a_err), .phy0_rxd(a_rxd),
         .phy1_rclk(b_clk), .phy1_txen(b_txen), .phy1_txd(b_txd), .phy1_dv(b_dv), .phy1_err(b_err), .phy1_rxd(b_rxd),

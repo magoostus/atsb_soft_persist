@@ -5,6 +5,11 @@ Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
 Its sources are those of the SD16: [their changelog](../../behringer-sd16/soundgrid/CHANGELOG.md). This page lists what concerns the images of the DL32, and those of the Behringer S32 with the
 Xilinx FPGA, which has the same gateware. Which of them have an image: [table](../../README.md).
 
+## 1.7.1, revision B only, test release, 2026-12-29
+
+**Simulated only, never written to a real one.** The network chips are looked for at every start, whichever type and address they have; the clock of the network has the numbers of the original image; memories of 4 bits no longer
+use a mode that the FPGA has for wider ones only, parts of the program lie in them; an Ethernet address of its own; the web page says when the converters have no clock. [All changes](../../behringer-sd16/soundgrid/CHANGELOG.md). Revision A stays at 1.7.0.
+
 ## 1.7.0, test release, 2026-12-29
 
 Simulated only: 1.6.2 ran on a real DL32, this version has not. For both revisions, and for the S32 with the Xilinx FPGA.

@@ -1,5 +1,13 @@
 # Changelog of ATSB Flasher
 
+## 0.14.2, 2026-12-29
+
+- **Every box of revision B but the S32 (Behringer SD8, SD16 and S16, Midas DL8, DL16 and DL32) gets ATSB for SoundGrid 1.7.1 and ATSB for AoIP 0.3.5, simulated only.** They take the place of 1.7.0 and 0.3.4, with which two real SD8 showed faults of ours: no link at port A, so no IP address and no
+  web page, and inputs 1 to 8 at 9 to 16. Do not use those on revision B any more ([issue 7](https://github.com/riegergogi2001/atsb/issues/7)). Nobody has run the new ones on a real box yet: [what is new](../boxes/behringer-sd16/soundgrid/CHANGELOG.md), [test list](../boxes/behringer-sd8/docs/test-list-rev-b.md).
+  Gain and 48 V are meant to be locked off on SD8, SD16 and DL8, not measured with these versions: measure before you connect anything.
+- SD8 of revision B: the program says that two owners have written the original firmware to a real one, one after a firmware of ours and one after their own build, and that it works.
+- Revision A of all boxes and the S32 of revision B have the same firmware as before.
+
 ## 0.14.1, 2026-12-29
 
 - S32 with the Lattice FPGA: each write of ATSB for AoIP 0.4.0 puts a number of its own into its controller program, so that it forgets the settings of before with every write, also with that of the same file:

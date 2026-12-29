@@ -1,10 +1,10 @@
 {
   "kind": "firmware",
-  "id": "midas-dl32-b-aoip-0.3.4",
+  "id": "midas-dl32-b-aoip-0.3.5",
   "name": "ATSB for AoIP",
   "short": "AoIP",
   "purpose": "Dante compatible",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "note": "Simulated only, never on a real one of this type",
   "facts": {
     "Sample rate": "44.1 and 48 kHz",
@@ -19,14 +19,14 @@
   ],
   "format": "lattice-bit",
   "backend": "lattice-usb-hid",
-  "path": "midas-dl32-b-aoip-0.3.4.bit",
-  "size": 423239,
-  "sha256": "24dd7bdd56ba67333518845ca33d9a6b0dcec97ee9a30fad71aa5b4c043bf300",
-  "payload_sha256": "24dd7bdd56ba67333518845ca33d9a6b0dcec97ee9a30fad71aa5b4c043bf300",
+  "path": "midas-dl32-b-aoip-0.3.5.bit",
+  "size": 423864,
+  "sha256": "83aa4e0a1ba3c1918a46dcffa9e7d87254505d9c2926e20c68460130b3d68ac0",
+  "payload_sha256": "83aa4e0a1ba3c1918a46dcffa9e7d87254505d9c2926e20c68460130b3d68ac0",
   "minimum_manager_version": "0.14.0",
   "build": {
     "name": "top",
-    "commit": "103cce4",
+    "commit": "c91d6c0",
     "date": "2026-12-29"
   },
   "authors": [
@@ -35,15 +35,16 @@
     "Nick (Inferno-FPGA)"
   ],
   "licence": "PolyForm-Noncommercial-1.0.0 AND Apache-2.0",
-  "source": "boxes/shared and boxes/behringer-sd16/aoip of this repository, built for this box from the state 103cce4 before it was published here.",
+  "source": "boxes/shared and boxes/behringer-sd16/aoip of this repository, built for this box from the state c91d6c0 before it was published here.",
   "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence, the Apache 2.0 licence and the notice for Inferno-FPGA.",
-  "validation": "Never written to a real box. 207 pages; the original has 285. Simulated: what 0.3.4 changes, each fault by a test that fails with 0.3.2. The whole box, with a network, a clock leader and a better one and both directions of the audio, was simulated with 0.3.2.",
+  "validation": "This version was never written to a real box. 207 pages; the original has 285. Simulated from its sources: the search for the network chips in 18 cases, also with a chip that wakes late or starts again alone, the whole box with its locks and audio both ways at 48 kHz. The finished circuit of this file does what its sources do, from the start to an answered ping, and with audio both ways, simulated.",
   "limitations": [
     "Nobody has heard this version on a real box: keep loudspeakers and earphones off at the first start and the first patch, and watch a meter.",
     "Write the original firmware once with ATSB Flasher before this one, and check that the box works.",
     "Nothing was measured on a DL32 of this type. The pins were read from the original firmware; the order of the outputs is that of a real S32 with the same original FPGA image. Check every input and every output by itself.",
     "Gain and 48 V are switched by the original controller. Which input gets 48 V was never measured: unplug all sources and check every input first.",
     "Without a password: whoever is on the network can switch on 48 V.",
+    "Which network chip is port A is not known: if there is no network with one cable, plug in both sockets.",
     "44.1 and 48 kHz only.",
     "Only one box of this model with this file on one network: two would have the same address.",
     "Not for live use."

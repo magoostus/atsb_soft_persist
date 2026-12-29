@@ -29,7 +29,7 @@
 // (boxes/behringer-s32/s32flex-plus/aoip/rtl/adda_s32.v), whose converter board it has. DAC_SINGLE: the converters on those two lines have been set up for 44.1 and 48 kHz by the
 // original controller, and no line of the FPGA reaches their registers: at 88.2 and 96 kHz they get zeros (adda_s32.v).
 // NO_SWITCH: the box has no OUT switch, and what its controller puts into the two bits of register 0x0E that say its position on an SD16 locks nothing.
-// KSZ_PHYS: two KSZ8081 at the addresses 0 and 3, as on the S32, whose two files take the place of mdio_poll.v (s32_mdio_init.v says why the first one writes). FAULT_MUTES: mcu_bus.v.
+// KSZ_PHYS: network chips that may be KSZ8081, at addresses that are looked for: boxes/shared/lattice/rtl/mdio_init.v and mdio_poll.v take the place of mdio_poll.v. FAULT_MUTES: mcu_bus.v.
 `ifdef NO_SWITCH
 `define ON_17_24 1'b0
 `else
@@ -254,7 +254,7 @@ module top #(
     mdio_init mi (
 `endif
         .clk(clk), .run(n_phyrst), .done(smi_set), .mdc(set_mdc), .mdo(set_mdo), .mdoe(set_mdoe));
-    mdio_poll #(.PHY0_ADDR(5'd0), .PHY1_ADDR(5'd3)) mp (.clk(clk), .enable(smi_set), .mdc(ask_mdc), .mdo(ask_mdo), .mdoe(ask_mdoe), .mdi(mdi),
+    mdio_poll mp (.clk(clk), .enable(smi_set), .mdc(ask_mdc), .mdo(ask_mdo), .mdoe(ask_mdoe), .mdi(mdi),
                   .regs(regs), .rounds(rounds), .link(phy_link));
     assign phymdc = smi_set ? ask_mdc : set_mdc, mdo = smi_set ? ask_mdo : set_mdo, mdoe = smi_set ? ask_mdoe : set_mdoe;
     assign phymdio = mdoe ? mdo : 1'bz;

@@ -61,7 +61,7 @@ all: $(B)/fw.hex
 # The web page, compressed: the one of every firmware of the SD16, with our parts. PAGE_BESIDE words of it lie beside the program,
 # what is left of it goes into the header and so into the program.
 PAGE := ../base/web
-PAGE_ARGS := $(call box_page,AOIP) $(if $(filter -DBOX_RATES=2,$(BOARD_FWDEFS)),--at-48)
+PAGE_ARGS := $(call box_page,AOIP) $(if $(filter -DBOX_RATES=2,$(BOARD_FWDEFS)),--at-48) $(if $(filter -DBOX_SAYS_NO_CLOCK=1,$(BOARD_FWDEFS)),--says-no-clock)
 $(B)/web_page.h: $(PAGE)/pack_page.py ../../web/deflate.py web/aoip.txt $(PAGE)/page.txt $(PAGE)/style.txt $(PAGE)/script.txt $(call box_page_file,AOIP) $(LINEUP)/lineup.py $(LINEUP)/$(BOX).h shadow.h Makefile $(B)/built_with.txt
 	@mkdir -p $(B)
 	python3 $< $(PAGE_ARGS) web/aoip.txt $@ $(B)/web_page.bin $(PAGE_BESIDE)

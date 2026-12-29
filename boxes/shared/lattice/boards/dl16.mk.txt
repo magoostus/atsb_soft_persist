@@ -1,6 +1,10 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # Main board of the Midas DL16, new revision, for ../Makefile. What each line means is said there. Module, settings and locks are those of the old revision: the image of this one was read as
 # well and answers its controller with the same version, 0x80030002, and selects the PLL with the same number.
+# The S16 has this file too, and gives its own number before it. Only that one counts: a BOX_NUMBER from the environment would change the address of the box without a word.
+ifneq ($(origin BOX_NUMBER),file)
+BOX_NUMBER := 4
+endif
 include ../xilinx/boards/dl16.mk.txt
 BOARD := dl16
 BOARD_V := ../xilinx/boards/dl16.v
@@ -11,3 +15,4 @@ BOARD_V := ../xilinx/boards/dl16.v
 BOARD_DEFINES := $(filter-out SMI_OFF,$(BOARD_DEFINES)) DL16_B
 # E1 low keeps the headphone converter in reset; the others are the lines of headphones and ADAT.
 BOARD_LEVELS := E1=0 G1=0 F1=0 H1=0 P1=0 P2=0
+include boards/lattice_board.mk.txt

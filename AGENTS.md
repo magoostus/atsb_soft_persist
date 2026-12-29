@@ -13,7 +13,8 @@ The repository must build and make sense alone, for someone who has nothing else
 | `docs/box-template/` | what a new box and a new firmware start from. The checks accept it as it is, also in place |
 | `boxes/originals/` | SHA-256 of the official updates, nothing else of them |
 | `boxes/shared/lineup/<box>.h` | what a box is: channels, names, way to its preamps. No copy of a source for a box: [lineup](docs/lineup.md) |
-| `boxes/shared/lattice/` | boards with the Lattice FPGA, and the check that every image for them must pass |
+| `boxes/shared/lattice/` | boards with the Lattice FPGA, the check that every image for them must pass, and in `netlist/` the comparison of a finished image with its sources |
+| `boxes/shared/first-test/` | the small image without audio, for the first start of a type of box that nobody has run yet |
 | `boxes/behringer-sd16/soundgrid/` | the only SD16 firmware. `fw/identity.h`: network identities. `constraints/sd16.ucf`: pins |
 | `boxes/behringer-sd16/web/` | the only web page of the SD16, for every firmware of it. A firmware keeps what only it shows in its own `fw/web/` |
 | `mac-aoip/` | the AoIP program for the Mac. Its answers to a controller are those of the SD16 firmware: change both, or name the difference in `tests/against_firmware.py` |

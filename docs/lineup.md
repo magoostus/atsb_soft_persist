@@ -15,7 +15,7 @@ make -C boxes/shared/lineup                 # more commands
 
 | Box | Description | Board, Xilinx (a) | Board, Lattice (b) | Kinds |
 |---|---|---|---|---|
-| SD16, SD8 | `sd16.h`, `sd8.h` | `boxes/behringer-sd16/*/rtl/top.v` itself. In use | `sd_rev_b`, one for both. **Simulated only** | AoIP, SoundGrid |
+| SD16, SD8 | `sd16.h`, `sd8.h` | `boxes/behringer-sd16/*/rtl/top.v` itself. In use | `sd_rev_b`, one for both. Earlier builds ran on real SD8, [with faults](../boxes/behringer-sd8/docs/test-list-rev-b.md); what is here now is **simulated only** | AoIP, SoundGrid |
 | DL8 | `dl8.h` | does not exist | `dl8`. **Simulated only** | AoIP, SoundGrid |
 | DL16 | `dl16.h` | [`dl16`](../boxes/midas-dl16/README.md). **Simulated only** | [`dl16`](../boxes/midas-dl16/README.md#new-revision-what-the-image-does), the same module at other balls. **Simulated only** | AoIP, SoundGrid |
 | DL32 | `dl32.h` | [`dl32`](../boxes/midas-dl32/README.md#old-revision-what-the-images-do), the same board file on other balls. SoundGrid 1.6.2 ran on one real DL32, all else **simulated only** | [`dl32`](../boxes/midas-dl32/README.md). **Simulated only** | AoIP, [SoundGrid](../boxes/midas-dl32/soundgrid/README.md) |
@@ -38,9 +38,10 @@ A description without a board builds and tests nothing on its own.
 | `.../<board>.original.txt` | which balls the original image uses, and how | one a board |
 | `boxes/shared/xilinx/boards/<box>.v`, `.ucf`, `.pads.txt`, `.mk.txt` | the same for an older board that is not that of the SD16: pads, balls, pads with a checked delay, settings and locks. `on_board.py` beside them puts them around the gateware of either firmware. No `.v` where the new revision has the same lines: `BOARD_FILE` names that one. `BOARD`: the box whose board this one has; then the `.mk.txt` is all | one a box |
 | `boxes/behringer-sd16/aoip`, `soundgrid` | program and gateware of every box, and their tests | one a kind |
-| `boxes/shared/lattice/rtl` | what the ECP5 does in another way than the Spartan-3A; each file is tested against the one it replaces | one a chip |
+| `.../lattice_board.mk.txt` | what all of these boards have: the search for the network chips, and the number of the box in its Ethernet address | one |
+| `boxes/shared/lattice/rtl` | what the ECP5 does in another way than the Spartan-3A, each file tested against the one it replaces; and the [search for the network chips](#the-network-chips-of-the-lattice-boards) | one a chip |
 | `boxes/shared/xilinx/rtl` | memories of the Spartan-3A for `FEW_BLOCK_RAMS`: single bytes written in a block RAM, and the RAM of the processor half in LUTs | one a chip |
-| `boxes/shared/bench/<board>_lines.v` | the board in the simulation of the whole box: its module around `top`, and what is watched at its lines. Both kinds and both revisions use the same; `main_board.v` has what SD8, SD16 and DL8 share | one a board |
+| `boxes/shared/bench/<board>_lines.v` | the board in the simulation of the whole box: its module around `top`, and what is watched at its lines. Both kinds and both revisions use the same; `main_board.v` has what SD8, SD16 and DL8 share, `phy_model.v` is the network chip of every bench | one a board |
 | `boxes/shared/audio/stereo_out.v` | lines to stereo converters, for the boxes that have them; both chips | one |
 
 ### The lines of a description
@@ -60,7 +61,7 @@ the same one. `BOX_NO_SWITCH`: no OUT switch at the front, so the box begins lik
 where bit 0 mutes the box and bit 2 keeps it from our messages. `BOX_FOLDER`: its folder in `boxes/`, and the first part of the name of its image. The others say what they are in the file.
 
 `BOX_NO_ANSWER_MS`, `BOX_LIFE_ON_BOTH`, `BOX_RENAME`: what the AoIP program of a box has before the others. Today the new S32 alone: the old boxes with 32 inputs have no room for it. `BOX_KEEPS` (settings over power-off), `BOX_JOINS_PORTS` (one network on both ports, with a
-switch between them) and `BOX_COUNTS_ANSWERS` are of the same kind; the first two need a processor and a gateware of our own. `BOX_AOIP_MINOR` and `BOX_AOIP_PATCH`: the version of a box that has more than the others. They go away when
+switch between them) and `BOX_COUNTS_ANSWERS` are of the same kind; the first two need a processor and a gateware of our own. `BOX_AOIP_MINOR` and `BOX_AOIP_PATCH`: the version of a box that has more than the others; `lattice_board.mk.txt` gives them to the boards of revision B. They go away when
 the program of all boxes has it: [what each does](../boxes/shared/lineup/s32.h).
 
 32 inputs (`BOX_INPUTS`) make the wide gateware: `WIDE_AUDIO` and `LARGE_MEMORY` for Verilog, `BOX_WIDE` for the SoundGrid program. SoundGrid has one audio block for both sizes, AoIP two.
@@ -74,6 +75,7 @@ What nobody has measured is locked by the board, not by the box, and goes away i
 |---|---|---|
 | `-DBOX_RATES=2` | 44.1 and 48 kHz only: no other rate is announced or taken, and the page says so. On a SoundGrid network at 88.2 or 96 kHz the box follows the clock and stays silent | SD8 and SD16 revision B, DL8: which of three or four balls is the master clock is not known. Old DL16: the FPGA has no line to the control port of the DACs. New DL16: both. DL32: the converters need another setting above 48 kHz, and only the controller reaches them |
 | `-DBOX_PREAMPS_OFF=1` | no message to the controller ever asks for gain or 48 V. The gateware of the board has a lock of its own beside it (`NO_PREAMPS`, the enable ball at a fixed level; `MAIL_LOCKED` where the controller alone switches them) | the same |
+| `-DBOX_SAYS_NO_CLOCK=1` | locks nothing: a box whose converters have no clock says so, on its page in the row PLL, and to LV1 by a temperature of 0.0 (IONIC 16 only; a DL32 has no such field that LV1 shows). To the network such a box looks healthy | every Lattice board. Older revisions do not have it: their programs stay as they are |
 | `OUTPUTS_OFF`, in `BOARD_DEFINES` | the data of the output converters has no ball: the outputs are silent, whatever the network plays | no box. The new DL16 plays on M19, which is likely and not measured |
 | `DAC_SINGLE`, in `BOARD_DEFINES` | zeros above 48 kHz on the lines to converters that only the controller can set up | DL32 |
 
@@ -87,7 +89,7 @@ What nobody has measured is locked by the board, not by the box, and goes away i
 
 The sources of SD16 and SD8 revision A are in use on real units. A change that is meant for another box only must leave their preprocessed text as it was: put it behind a definition that they do not have, as
 `STEREO_LINES` and `BUS_VERSION` are. The gateware knows these: `BUS_VERSION` and `MCU_PLL` (what the controller expects in register 0x10, and with what it selects the PLL),
-`MAIL_LOCKED`, `DAC_CARD` (a second board of converters with clocks and a reset of its own), `SMI_OFF`, `STEREO_LINES`, `AES_PINS_OFF`, `WIDE_AUDIO` (32 inputs, 16 outputs), `LARGE_MEMORY`, `FAULT_MUTES`, `KSZ_PHYS`.
+`MAIL_LOCKED`, `DAC_CARD` (a second board of converters with clocks and a reset of its own), `SMI_OFF`, `STEREO_LINES`, `AES_PINS_OFF`, `WIDE_AUDIO` (32 inputs, 16 outputs), `LARGE_MEMORY`, `FAULT_MUTES`, `KSZ_PHYS` (network chips that may be KSZ8081: every Lattice board).
 For the old DL32: `FEW_BLOCK_RAMS` (32 inputs with 32 block RAMs; the program knows it too), `SPARTAN_PADS` (`adda_s32.v` with the pads of Xilinx), `NO_JTAG`.
 
 Two pairs of files are not one, and a fix has to go into both: `boxes/behringer-sd16/aoip/base` is a snapshot of the SoundGrid sources that the AoIP firmware was built on, with
@@ -111,7 +113,7 @@ The bench of a firmware, `sim/tb_top.v`, is the same for every box: controller, 
 
 | Board | Watched all the time |
 |---|---|
-| SD8 and SD16 revision B, DL8 | `preamp_off` high and `preamp_latch` low from the first ps; all copies of the bit clock and of the frame clock alike; no rate above 48 kHz |
+| SD8 and SD16 revision B, DL8 | `preamp_off` and `preamp_latch` high from the first ps, on the DL8 `held_low` (T1) low; all copies of the bit clock and of the frame clock alike; no rate above 48 kHz |
 | DL16 | the serial lines of the controller come out at once; both boards of converters have the same clocks. New revision: the bus copies, five equal fast clocks, six balls low |
 | DL32 | both boards of converters have the same bit and frame clock, and up to 48 kHz the same master clock |
 
@@ -122,19 +124,57 @@ The bench of a firmware, `sim/tb_top.v`, is the same for every box: controller, 
 
 SD8 and SD16 revision A are tested by the Makefiles of the firmware, without a board file.
 
+## The network chips of the Lattice boards
+
+Two chips (PHYs) share one management bus. Which ones a box has is known for the SD8 of revision B only: a photo shows two KSZ8081, and its owner found on another one that the chip of port B answers at address 0 beside an address of its own
+([issue 6](https://github.com/riegergogi2001/atsb/issues/6)). The older boxes have two LAN8720A at the
+addresses 0 and 1. The original images never read, and send one frame, simulated from all four: `0x2100` into register 0 of address 0, which is 100 Mbit/s, full duplex, no auto-negotiation, without the 32 ones that
+usually come first. That one address is enough for both chips, and that the ones may be missing, stands in the data sheet of the KSZ8081 and not in that of the LAN8720A: a hint, no proof. The frame begins within
+a microsecond after the end of the reset, and the KSZ8081 wants 100 of them before it is spoken to, so whether the chips take it is not known. `boxes/shared/lattice/rtl/mdio_poll.v` looks for them at every start:
+
+1. 20 ms after their reset it reads who is at address 0. Two KSZ8081 both answer there, with the same number.
+2. Only if that is a KSZ8081 it writes the one bit that ends this (register `0x16`, B-CAST_OFF). A LAN8720A is never written.
+3. It asks the addresses 0 to 7. The first chip is port A, the second port B; so it is on the S32, and it fits what was found on the SD8. On the other boxes nobody has looked. If it is the other way round there, the box sends to the socket without a cable: **no network with one cable in A or B: plug in both.**
+   Then it writes that bit once more, and again after every round of reading, 1.5 ms: a chip that wakes late or starts again by itself answers at address 0 as well, and would speak against the other one for as long as the box runs.
+4. If there are not two answers, it searches seven times more, 7 ms in all. Then both ports count as plugged in, so that the box goes on the network at port A all the same.
+
+**The price of step 4.** SoundGrid stays on port A for good, because it changes only when A has no link: a cable in B alone gives no network. AoIP has a network of its own on each port and goes on using both, but takes a missing
+cable for one without anybody on it (read from the program, not simulated). How it shows: the web page says `up` without a speed for both ports, with or without a cable; slot 6 of port B, its address, is `FFFF`, which only the
+test image and the simulation show. One chip that answers may be two at the same address, so it is asked for nothing but its identity: two answers that differ would make both drive the line against each other.
+
+**Open, for the first real box: how the chips are strapped.** Our gateware never writes register 0, so they run as their straps say, and it needs auto-negotiation or the same fixed setting at the other end. The originals
+ask for a fixed 100 Mbit/s, so a board may have auto-negotiation off without anybody noticing. In a KSZ8081RNA or RND that strap means 10 Mbit/s too, which our gateware does not speak; in any chip a switch then takes half
+duplex. It was the same up to 0.14.0. To read with a cable to a switch, for both ports: register 0, bit 12 (slot 0 of `mdio_poll.v`), and the speed (slot 7). The web page shows the speed; register 0 no image shows yet.
+No write is added before that is known: a LAN8720A is never written.
+
+Up to SoundGrid 1.7.0 and AoIP 0.3.4 all of them but the DL32 asked the addresses 0 and 1 for ever. With two KSZ8081 that gives port B no link, and port A one that depends on both cables. **Seen on two real SD8** by their owners: a build of these files had no link with a cable in A alone, and with SoundGrid 1.7.0 the LED
+of port A blinked red and the web page never came, while LV1 worked with the box ([issue 4](https://github.com/riegergogi2001/atsb/issues/4)). **What a missing link does:** IPv4 never starts; the LED says so; the program never tries another
+instant at which the network inputs are taken (`fw/rxphase.c`), so 1.7.0 stayed on the first one, right or not; and the original controller hears "no link" (`mcu_bus.v`). In the simulation audio goes on both ways all the same. That
+settles nothing for a real box: the simulated network chip suits the first instant, and the simulated controller opens the outputs whatever it hears of the link. So silent outputs, rising errors and missing routes, which another owner of an SD8
+saw with 1.7.0, **may come from the missing link, and the simulation cannot answer it.** One good frame is enough to stay on an instant for good, so a poor one shows by the wrong checks on the page, not by a change. The search as it is now is **simulated only**, with models of both chips at the
+addresses 0/3, 0/1 and 1/3, one chip alone, none, two at the same address, a chip that wakes late at any moment of the search, falls silent or starts again alone, and a line without a strong pull-up: `make -C boxes/shared/lattice test-phys`. What a KSZ8081
+does was compared with its data sheet (Microchip DS00002199A, the RNA and RND, which have 0 or 3); which letter stands on the chips of an SD8 is not known.
+
+**The clock of the network** is made from the 16 MHz crystal, and every reset of the box waits until that PLL has locked. Up to those versions its phase detector ran at 4 MHz, and the data sheet of the ECP5 (FPGA-DS-02012-3.4, table 3.23) asks for
+at least 10. Now it has the numbers of the original images: 16 MHz there, 800 in the oscillator. The old numbers ran on real S32 boxes, by the word of others, and the S32 keeps them; they ran on two real SD8 too, one with SoundGrid 1.7.0. The new ones
+have run on no box with our gateware: a box that stays dark with 1.7.1 or 0.3.5 and did not with the version before points here.
+The first test of a type of box that nobody has run yet is a [small image without audio](../boxes/shared/first-test/README.md) (`KIND=first-test`), not one of the full ones.
+
 ## The way back
 
 The original firmware must always be restorable over USB, whatever our image does. The update mode belongs to the controller, which writes the flash of the FPGA by itself. So an image of ours is an FPGA image in the place
 of the original one, no more. `boxes/shared/lattice/check/image_check.py` reads every finished Lattice image back and refuses it, and it gets no name, unless
 
 - every ball has the direction of its board file, all others do nothing, and none is driven that the original only reads or does not use;
-- the balls that keep 48 V off stand at a fixed level;
+- the balls that keep 48 V off stand at a fixed level, that of the original at rest;
 - nothing is in it that reaches the flash, the configuration or JTAG or starts another image, and the settings of the flash ports are those of the original;
 - the pull resistors are those of the original: none on a ball in use, pull-down on all others;
+- every bank of balls is set to 3.3 V, as in the original; the tools leave one out, and the Makefile puts it back;
+- no memory of less than 9 bits is in a mode that the chip has for wider ones only;
 - it is not larger than the original, 582,690 bytes, with the same start.
 
 It is compressed, which the original is not: the FPGA reads both, and with the program in its memories a plain one would be larger than the original.
-**Not tried on a box:** that the controller takes and starts such an image, and the way back afterwards. With the Xilinx FPGA both were done on one real DL32, with SoundGrid 1.6.2.
+That the controller takes and starts such an image, and the way back afterwards, was seen on two real SD8 of revision B by their owners. With the Xilinx FPGA both were done on one real DL32, with SoundGrid 1.6.2. **Not tried** on the other boxes with a Lattice FPGA.
 
 ## Whose image is it
 
@@ -152,10 +192,12 @@ The controller has a mark of its own, register 0x10: `80020000` in the original 
 ## The network address
 
 The Ethernet address comes from the number of the Spartan-3A in the older boxes. The ECP5 has none that its gateware can read, and the other places for one are no use: the flash is part of the way back and stays
-untouched, the controller never says its number, and an address drawn at every start would make the box a stranger to the controller each time. So **every Lattice image has the same address, unless it is built with a number**:
+untouched, the controller never says its number, and an address drawn at every start would make the box a stranger to the controller each time. So **the address is made when the image is built**, from the box, the kind of firmware
+(`BOX_NUMBER` in `boards/<box>.mk.txt`) and the number of the unit. Boxes of different models, and AoIP beside SoundGrid, never have the same one. Two of the same model with the same file do, unless one is built with a number:
 
 ```sh
 make -C boxes/shared/lattice image BOX=sd16 KIND=aoip UNIT=2     # 1 to 255. 1 without it. The name of the image says it
 ```
 
-Two such boxes in one network need two images. With the same number they disturb each other, whatever box they are.
+Two such boxes in one network need two images. With the same number they disturb each other. `test-numbers`, beside `test-phys`, works out all 3,060 addresses with the program's own code and compares them.
+Up to SoundGrid 1.7.0 and AoIP 0.3.4 the box had no part in it: there any two of these boxes with the same kind of firmware have the same address, whatever the model, and a DL32 with SoundGrid has that of every AoIP box.

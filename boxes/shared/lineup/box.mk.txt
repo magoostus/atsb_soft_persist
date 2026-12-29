@@ -41,8 +41,8 @@ BOX_SIM_MORE := $(if $(filter-out 0,$(BOX_STEREO_LINES)),$(LINEUP)/../audio/ster
 # firmware includes the lines of that board by this name (../bench). Without a BOARD_FILE `top` is tested alone; a box with 32 inputs has no such bench.
 BOARD_BENCH = $(if $(BOARD_FILE),-I$(LINEUP)/../bench '-DBOARD_LINES="$(basename $(notdir $(BOARD_FILE)))_lines.v"' $(foreach d,$(BOARD_DEFINES),"$(d)"),$(if \
   $(BOX_WIDE),$(error a $(BOX) is tested on its board: make -C boxes/shared/lattice test-box BOX=$(BOX), or boxes/shared/xilinx)))
-# The SoundGrid scenes of a box as the image has it. `locked` asks for everything that a board with BOX_PREAMPS_OFF must refuse.
-LOCKED_SCENARIOS = $(if $(filter -DBOX_PREAMPS_OFF=1,$(BOARD_FWDEFS)),locked) as-built
+# The SoundGrid scenes of a box as the image has it. `locked` asks for everything that a board with BOX_PREAMPS_OFF must refuse, `no-clock` for the sign of BOX_SAYS_NO_CLOCK, which an IONIC 16 alone has.
+LOCKED_SCENARIOS = $(if $(filter -DBOX_PREAMPS_OFF=1,$(BOARD_FWDEFS)),locked) as-built $(if $(BOX_WIDE),,$(if $(filter -DBOX_SAYS_NO_CLOCK=1,$(BOARD_FWDEFS)),no-clock))
 # The arguments of pack_page.py, and the file that they name. $(call box_page,AOIP) or SOUNDGRID
 box_page_file = $(if $(call box,PAGE_$(1)),$(LINEUP)/../../$(call box,PAGE_$(1)))
 box_page = $(if $(filter-out sd16,$(BOX)),--box $(BOX) $(if $(call box_page_file,$(1)),--also $(call box_page_file,$(1))))

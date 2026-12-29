@@ -24,7 +24,7 @@ flags field is a sub-command.
 |---:|---|---|
 | 3 | d0 to d11: full scale of line outputs 1 to 12, 1 = +24 dBu, 0 = +18 dBu. All 12 in each frame | lines 1 to 8: +18 is 6.02 dB lower, digital. Lines 9 to 12: no effect |
 | 5 | reply: d0 to d3 hardware version, d4, d5 firmware version, d6, d7 protocol versions, both 1 or LV1 refuses the device (**Verified**) | fixed values |
-| 6 | reply: d0, d1 temperature in tenths of a degree, d2 power supplies, see below | no sensor: length of the preamp chain. INT on, EXT off |
+| 6 | reply: d0, d1 temperature in tenths of a degree, d2 power supplies, see below | no sensor: length of the preamp chain, 0 without a converter clock on the boxes with the Lattice FPGA. INT on, EXT off |
 | 7 | d0 channel from 0, d1 gain in dB + 3 (0 to 63), d2 = 1 on the change out of line mode. Line mode sends d1 = 3 | relay step and digital trim; d2 ignored |
 | 8 | d0 channel, d1 = 1: 48 V on | relay |
 | 9 | d0 channel, d1 = 1 or 0: HMX, the harmonic enhancer | none, returned unchanged |

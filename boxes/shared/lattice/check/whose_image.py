@@ -5,7 +5,7 @@ only what the image says of itself does. Two things must say the same, and no ot
   - the program inside, read out of the block RAMs of the finished image: the name that it gives itself on the network.
 
     whose_image.py <image>                                   what it says
-    whose_image.py <image> <box> <aoip|soundgrid> <unit>     refused if it is not that one. ../Makefile, before an image gets its name
+    whose_image.py <image> <box> <aoip|soundgrid|first-test> <unit>   refused if it is not that one. ../Makefile, before an image gets its name
     whose_image.py <image> <manifest>.json                   refused if the manifest is for another box, revision or kind of firmware"""
 import json
 import re
@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lineup'))
 import lineup  # noqa: E402
 
 BOXES = [b for b in lineup.BOXES if lineup.read(b).get('REVISION', 'B') == 'B']          # those that exist with this FPGA
-MARK = re.compile(r'^\.comment ATSB (\S+) revision (\w) (aoip|soundgrid) unit (\d+)$', re.M)
+MARK = re.compile(r'^\.comment ATSB (\S+) revision (\w) (aoip|soundgrid|first-test) unit (\d+)$', re.M)
 
 
 def mark(box, kind, unit):
@@ -39,11 +39,13 @@ def programs(text):
 
 
 def names(text):
-    """{(box, kind)} of every box of the lineup that the program inside names as itself: "DL8-", with the end of its address behind it (AoIP), or "dl8-soundgrid"."""
+    """{(box, kind)} of every box of the lineup that the program inside names as itself: "DL8-", with the end of its address behind it (AoIP), "dl8-soundgrid", or "DL8-B-TEST" for the test
+    image without audio, which is no name of an AoIP program: that one has no letters behind the box."""
     found = set()
     for program in programs(text):
         for box in BOXES:
-            for kind, name in (('aoip', lineup.read(box)['NAME'] + '-'), ('soundgrid', lineup.read(box)['SHORT_NAME'] + '-soundgrid')):
+            for kind, name in (('aoip', lineup.read(box)['NAME'] + '-(?!B-TEST)'), ('soundgrid', lineup.read(box)['SHORT_NAME'] + '-soundgrid'),
+                               ('first-test', lineup.read(box)['NAME'] + '-B-TEST')):
                 if re.search(rb'(?<![A-Za-z0-9])' + name.encode(), program):
                     found.add((box, kind))
     return found

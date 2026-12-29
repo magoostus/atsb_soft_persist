@@ -106,7 +106,7 @@ Software (`make test-mode`) and Simulated.
 | Outputs +18 / +24 dBu | +24, the default, is the level of the converters; +18 is 6.02 dB lower, digital. The meters show the level below the full scale chosen, so they do not move |
 | Input and output meters | peaks after the trim, so what LV1 receives |
 | PSU | INT on, EXT off, always |
-| Temperature | no sensor: a tenth of the length of the preamp chain, 14.4 |
+| Temperature | no sensor: a tenth of the length of the preamp chain, 14.4, on an SD8 7.2. On the boxes with the Lattice FPGA 0.0 when the converters have no clock: then there is no sound, and nothing else in LV1 says so |
 | Errors, in the routing view | row from the server to the IONIC: packets lost, damaged or late. The other row is counted by the server. With several LV1 systems, each one sees only a part: every poll clears the counters |
 | HMX, 2 kohm impedance | accepted, **no effect**: analog circuits that the SD16 does not have |
 

@@ -86,7 +86,7 @@ Numbers have a fixed width, with spaces in front. Lists begin with channel 1.
 | `ipset` | what became of an address set over the web: 0 none was set, 1 being tried, 2 in use, 3 another device has it, 4 nobody came within 60 s, so the one before is back |
 | `switch` | OUT switch: 0 1-8, 1 9-16 with the [fixed address](web-page.md#open-it) 192.168.10.100, 2 17-24 |
 | `preamps` | 1 released by the program, + 2 driven, + 4 locked until power-off |
-| `pll` | rate of the audio PLL, Hz |
+| `pll` | rate of the audio PLL, Hz. 0: the converters have no clock, and there is no sound |
 | `cell` | smallest and largest place of the samples in the converter frame since the outputs opened, about 128 |
 | `adc` | converter frames misread, wraps at 65,536 |
 | `phase`, `phases` | receive phase of the port in use; changes of it since start-up |

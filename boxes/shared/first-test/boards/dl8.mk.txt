@@ -1,0 +1,4 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# What the test image holds at a fixed level on a DL8, for ../../lattice/Makefile: every ball towards converters and preamps, and T1. An image that does not is refused.
+# In this order: preamps off, latch, reset of the converters, T1; their selects, control clock and data; frame and four bit clocks; four lines of audio data, their frame and bit clock.
+BOARD_LEVELS := D1=1 D2=1 E2=0 T1=0 C1=1 C2=1 E1=1 F2=0 M1=0 L2=0 N1=0 N2=0 V1=0 J1=0 G1=0 H1=0 F1=0 K1=0 K2=0

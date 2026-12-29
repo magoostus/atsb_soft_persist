@@ -34,6 +34,15 @@ def page_at_48(text):
     return text.replace(rate, "S.rate/1e3+' kHz (highest here: 48)'").replace('address, 96 kHz', 'address, 48 kHz')
 
 
+def page_says_no_clock(text):
+    """The web page `text` for a board on which the clock of the converters has been seen by few or by nobody (BOX_SAYS_NO_CLOCK, docs/lineup.md): without that clock the row of the PLL says what it means,
+    because the network and a controller at the other end look healthy all the same."""
+    row = "'PLL',m.pll+' Hz'"
+    if text.count(row) != 1:
+        raise ValueError('the page has changed: where is the PLL?')
+    return text.replace(row, "'PLL',m.pll?m.pll+' Hz':'no converter clock, no sound'")
+
+
 def page_without_digital(text, box):
     """The web page `text`, its numbers filled in, for the box called `box`, whose page counts no digital outputs: without what the script and the style say of them."""
     inputs, analogue, _, _ = page_numbers(box)

@@ -4,6 +4,10 @@ Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
 
 Its sources are those of the SD16, and so are its versions: [their changelog](../../behringer-sd16/soundgrid/CHANGELOG.md).
 
+## 1.7.1, revision B only, test release, 2026-12-29
+
+**Simulated only.** Two faults that owners of a real SD8 revision B found: no link and no web page, and input 1 at input 9. A box without a converter clock says so. [All changes](../../behringer-sd16/soundgrid/CHANGELOG.md). Revision A stays at 1.7.0.
+
 ## 1.7.0, test release, 2026-12-29
 
 **Simulated only, never run on a real SD8.** The changes are those of the SD16.

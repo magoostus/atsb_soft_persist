@@ -60,7 +60,7 @@ all: $(B)/fw.hex
 # The web page, compressed: web_page.bin beside the program, the rest of it in the header. The page is the one of every firmware of the
 # SD16 (boxes/behringer-sd16/web); web/soundgrid.txt has what only this firmware shows.
 PAGE := ../../web
-PAGE_BOX := $(call box_page,SOUNDGRID) $(if $(filter -DBOX_RATES=2,$(BOARD_FWDEFS)),--at-48)
+PAGE_BOX := $(call box_page,SOUNDGRID) $(if $(filter -DBOX_RATES=2,$(BOARD_FWDEFS)),--at-48) $(if $(filter -DBOX_SAYS_NO_CLOCK=1,$(BOARD_FWDEFS)),--says-no-clock)
 $(B)/web_page.h: $(PAGE)/pack_page.py $(PAGE)/deflate.py web/soundgrid.txt $(PAGE)/page.txt $(PAGE)/style.txt $(PAGE)/script.txt $(call box_page_file,SOUNDGRID) $(LINEUP)/lineup.py $(LINEUP)/$(BOX).h
 	@mkdir -p $(B)
 	python3 $< $(PAGE_BOX) web/soundgrid.txt $@ $(B)/web_page.bin $(PAGE_BESIDE)

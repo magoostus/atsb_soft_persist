@@ -1,0 +1,41 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Read behind ../Makefile: benches of parts of ../rtl that take the place of nothing, or of a part of the chip, so the Makefile's own `test-%`, one source against the other, does not fit them.
+#   make -f Makefile -f sim/parts_test.mk.txt test-phys
+# Read once only: the Makefile may include it too.
+ifndef PARTS_TESTS
+PARTS_TESTS := test-phys test-pll test-numbers
+PHY_MODEL := ../bench/phy_model.v
+SD16_RTL := ../../behringer-sd16/soundgrid/rtl
+
+## make test-phys          the search for the network chips and what is read of them, for either type at the addresses that they can have
+# Kind and address of the first chip, then of the second (sim/mdio_poll_tb.v), then more definitions. 0: no chip. Then both at one
+# address; the second one there only 2.5 ms later; between the write and the first question of the search, so that three addresses answer (1 and 3, and 0 for a chip that has not seen the write); a line
+# without a strong pull-up; and the pace of the search in the benches of the whole box.
+PHYS := "2 0 2 3" "2 0 2 1" "2 1 2 3" "1 0 1 1" "2 0 0 7" "0 7 2 3" "1 0 0 7" "0 7 1 1" "0 7 0 7" "2 0 2 0" "1 0 1 0" "2 0 2 3 -DLATE_NS=2500000" "1 0 1 1 -DLATE_NS=2500000" "2 1 2 3 -DLATE_NS=140000" "2 0 2 3 -DLATE_NS=200000" "2 0 2 3 -DSLOW_NS=2000" "2 0 2 3 -DQUICK" "1 0 1 1 -DQUICK"
+PHYS_RTL := rtl/mdio_init.v rtl/mdio_poll.v
+test-phys:
+	@mkdir -p build/test
+	@set -e; for v in $(PHYS); do set -- $$v; echo "--- $$v"; \
+	  iverilog -g2005 -DA_KIND=$$1 -DA_ADDR=$$2 -DB_KIND=$$3 -DB_ADDR=$$4 $$5 -s tb -o build/test/phys sim/mdio_poll_tb.v $(PHYS_RTL) $(PHY_MODEL); \
+	  vvp -n build/test/phys > build/test/phys.txt; grep -v finish build/test/phys.txt; grep -q '^OK' build/test/phys.txt; done
+
+## make test-pll           the clock of the network: the numbers of its PLL against the limits of the data sheet
+test-pll:
+	@mkdir -p build/test
+	iverilog -g2005 -s tb -o build/test/pll sim/pll_tb.v rtl/xilinx_parts.v
+	vvp -n build/test/pll | tee build/test/pll.txt; grep -q '^OK' build/test/pll.txt
+
+## make test-numbers       the Ethernet address of every box, kind of firmware and unit, by the program's own mode_mac(), both of them: no two alike
+NUMBERS := build/test/numbers
+FW_OF := ../../behringer-sd16/soundgrid/fw ../../behringer-sd16/aoip/base/sd16/fw
+test-numbers:
+	@mkdir -p $(NUMBERS)
+	@rm -f $(NUMBERS)/list.txt
+	@set -e; for b in $(BOARDS); do for k in aoip soundgrid; do $(MAKE) -s -f Makefile -f sim/parts_test.mk.txt BOX=$$b KIND=$$k numbers-of-box; done; done
+	@set -e; for f in $(FW_OF); do cc -O1 -Wall -Wextra -I$$f -o $(NUMBERS)/addresses sim/unit_numbers.c $$f/mode.c $$f/crc32.c; \
+	  $(NUMBERS)/addresses < $(NUMBERS)/list.txt > $(NUMBERS)/addresses.txt || { cat $(NUMBERS)/addresses.txt; exit 1; }; tail -n 1 $(NUMBERS)/addresses.txt; done
+numbers-of-box:
+	@set -e; for u in 1 2 255; do iverilog -g2005 -DWHO='"$(BOX)-$(KIND)"' -DUNIT=$$u $(addprefix -D,$(filter ADDRESS_GROUP=%,$(BOARD_DEFINES))) -s tb -o $(NUMBERS)/tb \
+	  sim/unit_number_tb.v rtl/xilinx_parts.v $(SD16_RTL)/dna.v 2> $(NUMBERS)/warnings.txt || { cat $(NUMBERS)/warnings.txt; exit 1; }; vvp -n $(NUMBERS)/tb | grep '^$(BOX)' >> $(NUMBERS)/list.txt; done
+.PHONY: $(PARTS_TESTS) numbers-of-box
+endif

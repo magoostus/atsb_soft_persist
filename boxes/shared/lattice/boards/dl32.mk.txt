@@ -1,11 +1,10 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # Main board of the Midas DL32 with the Lattice FPGA, for ../Makefile. What each line means is said there and at the head of top.v.
+BOX_NUMBER := 6
 BOARD := dl32
 # MCU_PLL is read from the original image: it passes the bus on to the PLL while register 0x0B holds 2.
-# DAC_CARD: the output converters have clocks and a reset of their own. KSZ_PHYS: the PHYs of the S32, which has the same image.
-BOARD_DEFINES := MCU_PLL=3'd2 DAC_CARD KSZ_PHYS DAC_SINGLE
-BOARD_RTL := $(addprefix $(WIDE_RTL)/,s32_mdio_init.v s32_mdio_poll.v)
-BOARD_WITHOUT := mdio_poll.v
+# DAC_CARD: the output converters have clocks and a reset of their own.
+BOARD_DEFINES := MCU_PLL=3'd2 DAC_CARD DAC_SINGLE
 # Only 44.1 and 48 kHz: above them the converters need another setting, and the controller, which alone reaches them, knows these two only. Gain and 48 V are not locked: the
 # controller has them, off at start, and moves them on our message alone.
 # SoundGrid can do more, and its tests do: that the ADCs find their speed from the clock that they get (ADC_FINDS_SPEED in adda_s32.v), as on the SD16, and that the stereo converters do so too.
@@ -13,3 +12,4 @@ BOARD_WITHOUT := mdio_poll.v
 BOARD_FWDEFS := -DBOX_RATES=2
 # What the original holds high, whatever these lines switch (dl32.lpf.txt).
 BOARD_LEVELS := D2=1 E2=1 F2=1 E19=1
+include boards/lattice_board.mk.txt

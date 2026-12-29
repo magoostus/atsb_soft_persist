@@ -32,6 +32,8 @@ Scenarios (https://github.com/normanalie/OpenStagebox/blob/2a363a0091e49d613119c
                      says so, then the firmware goes to phase 3 by itself and the unit answers
   drift              Device DNA unreadable, and an audio PLL that never settles: "normal operation" is reported all the
                      same after the time allowed for it
+  no-clock           an audio PLL without any clock: audio packets leave all the same, the controller is told, and LV1 where the board has to say it
+                     (no_clock.py)
   config-switch      clock master, two configurations one after the other (github.com/normanalie/OpenStagebox/issues/5):
                      the audio packets of the first one go on without a gap until the switch date returned by
                      activate_config, the first packet of the second one carries exactly that date
@@ -78,6 +80,7 @@ import os, struct, subprocess, sys, zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, '..', '..', '..', 'tools', 'diagnostics'))
 import aes_lines
+import no_clock
 import patch
 import ports
 import rates
@@ -123,6 +126,10 @@ def check(d, sc, bench):
     fl, mac = frames(sc)
     if sc in ports.DEFINES:
         errors = ports.check(d, sc, fl, mac, MODE.get(sc, 2), DNA, bench)
+        print('%s : %s' % (sc, 'FAILED' if errors else 'OK'))
+        sys.exit(1 if errors else 0)
+    if sc == 'no-clock':
+        errors = no_clock.check(d, mac)
         print('%s : %s' % (sc, 'FAILED' if errors else 'OK'))
         sys.exit(1 if errors else 0)
     if sc == 'setup':

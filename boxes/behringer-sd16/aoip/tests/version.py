@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 """fw/version.h and the stamp of a build, as the tests read them: what every place that shows a label, a name or a version has to say."""
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -17,6 +18,7 @@ def version():
     assert len(v) == 6 and v['MODEL'] == 'BOX_NAME', v
     v['MODEL'] = NAME                                        # by the box, fw/box.h
     v.update(re.findall(r'^#define BOX_AOIP_(MINOR|PATCH)\s+(\d+)', DESCRIPTION.read_text(), re.M))         # a box that counts for itself
+    v.update(re.findall(r'-DBOX_AOIP_(MINOR|PATCH)=(\d+)', os.environ.get('BOARD_FWDEFS', '')))                  # or its board
     v['VERSION'] = '%s.%s.%s' % (v['MAJOR'], v['MINOR'], v['PATCH'])
     return v
 

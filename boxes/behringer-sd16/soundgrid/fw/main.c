@@ -117,7 +117,8 @@ uint32_t sg_rx_losses(unsigned slot)
 #endif
     return v;
 }
-unsigned sg_chain_len(void) { return R_CHAIN; }
+/* 0 also without a clock at the converters, on a board that has to say so: LV1 has no other field for it, and shows such a unit as healthy. */
+unsigned sg_chain_len(void) { return !BOX_SAYS_NO_CLOCK || R_PLL & 0x3ffff ? R_CHAIN : 0; }
 
 /* Message of type 1 put into the mailbox of the MCU as soon as it is free (the MCU reads it about every 40 ms, with
  * a link on the port in use). */

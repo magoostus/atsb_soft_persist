@@ -29,5 +29,8 @@
 #ifndef BOX_PREAMPS_OFF
 #define BOX_PREAMPS_OFF 0                /* 1: no message ever asks for gain or 48 V. The gateware of such a board has its own lock */
 #endif
+#ifndef BOX_SAYS_NO_CLOCK
+#define BOX_SAYS_NO_CLOCK 0              /* 1: a board on which the converter clock is not proven. Without it the page says so, and LV1 shows 0.0 as the temperature */
+#endif
 
 #endif

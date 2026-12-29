@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# What every Lattice board has, for its file here to include last, behind its BOARD_DEFINES.
+# The two network chips: found when the box starts, whichever type they are and whichever addresses they have (../rtl/mdio_poll.v). The type is known for the SD8 only, from a photo and by what the owner of one saw, and the
+# addresses for none. The new S32, a box of its own, keeps its two files.
+BOARD_RTL := rtl/mdio_init.v rtl/mdio_poll.v
+BOARD_WITHOUT := mdio_poll.v
+# The clock of the converters is seen on the SD8 only, and nobody has looked at it with an instrument: without it the box says so (docs/lineup.md). The version of the AoIP program (version.h):
+# these images have changed since 0.3.4, those of the older revisions have not.
+BOARD_FWDEFS += -DBOX_SAYS_NO_CLOCK=1 -DBOX_AOIP_MINOR=3 -DBOX_AOIP_PATCH=5
+# BOX_NUMBER: 1 to 9, another one in each <box>.mk.txt, for the Ethernet address. With a digit for the kind of firmware behind it, it is ADDRESS_GROUP in the gateware
+# (../rtl/xilinx_parts.v, DNA_PORT). Never change one: the address of every unit hangs on it.
+ifeq ($(BOX_NUMBER),)
+$(error boards/$(BOX).mk.txt has no BOX_NUMBER)
+endif
+BOARD_DEFINES := $(BOARD_DEFINES) KSZ_PHYS ADDRESS_GROUP=$(BOX_NUMBER)$(if $(filter soundgrid,$(KIND)),1,0)

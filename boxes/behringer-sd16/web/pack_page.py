@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 """Packs the web page of the SD16 for one firmware: the whole HTTP answer, headers included, with the page compressed.
 
-    pack_page.py [--box <name>] [--also <parts>] [--at-48] <firmware> <header> <beside> [<words beside>]
+    pack_page.py [--box <name>] [--also <parts>] [--at-48] [--says-no-clock] <firmware> <header> <beside> [<words beside>]
 
 There is one page, for every firmware that shows it: page.txt next to this file, which names its style and its script. What only one
 firmware has is not in them. Where such a part belongs they say {{name}}, and <firmware> is the file of the firmware that is being
@@ -14,6 +14,7 @@ The page is written for the SD16. For another box --box puts its name in the pla
 more parts, those of the box. The numbers of its sockets, {{n_...}}, come from its description (boxes/shared/lineup), and what it does not have goes (without()).
 
 --at-48: the page for a board without rates above 48 kHz (page_at_48() of boxes/shared/lineup/lineup.py).
+--says-no-clock: the page for a board that has to say when its converters have no clock (page_says_no_clock(), there).
 
 Lines are joined and their indentation goes: the page must not depend on it (no // comments in its script). <!-- --> and /* */
 comments are left out. The bytes start in the middle of the first word, as fw/web.h asks. The first words go to the file <beside>,
@@ -30,7 +31,7 @@ from deflate import gzip
 
 sys.dont_write_bytecode = True            # nothing of a build ends up in that folder
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../shared/lineup'))
-from lineup import page_at_48, page_numbers, page_without_digital, page_without_switch, read  # noqa: E402
+from lineup import page_at_48, page_numbers, page_says_no_clock, page_without_digital, page_without_switch, read  # noqa: E402
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.txt')
 BESIDE = 896                              # PAGE_BESIDE in fw/page_rom.h
@@ -117,12 +118,15 @@ def main():
     a.add_argument('--box', default='SD16')
     a.add_argument('--also')
     a.add_argument('--at-48', action='store_true', help='the board has no rate above 48 kHz')
+    a.add_argument('--says-no-clock', action='store_true', help='the page says when the converters have no clock')
     for name in ('firmware', 'header', 'beside'):
         a.add_argument(name)
     a.add_argument('words', nargs='?', type=int, default=BESIDE)
     a = a.parse_args()
     beside = 4 * a.words
     text = page(a.firmware, box=a.box, also=a.also)
+    if a.says_no_clock:
+        text = page_says_no_clock(text)
     answer = pack(page_at_48(text) if a.at_48 else text)
     data = bytes(2) + answer
     data += bytes(-len(data) % 4)

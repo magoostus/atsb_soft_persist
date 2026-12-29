@@ -59,4 +59,5 @@ Connect your console to AES50 port A. On an SD8 or SD16 of revision A the light 
 | SD16, rev A | works, done by its owner, also after an ATSB firmware |
 | S32, rev B | only simulated. Write the original once **before** the first ATSB firmware. It shows that ATSB Flasher can write your box and that the box works after it, not yet the return from an ATSB firmware |
 | DL32, rev A | works, done once by its owner, after ATSB for SoundGrid 1.6.2. ATSB for AoIP is larger, and nobody has gone back from it: the program warns once more |
-| All others: SD8 and SD16 rev B, S32 rev A, S16, DL8, DL16, DL32 rev B | only simulated, as for the S32. For S32, S16 and DL16 of rev A, our files are larger than the original: the program warns once more |
+| SD8, rev B | written on two real ones by their owners, and back after a firmware of ours or their own build, with sound at a console |
+| All others: SD16 rev B, S32 rev A, S16, DL8, DL16, DL32 rev B | only simulated, as for the S32. For S32, S16 and DL16 of rev A, our files are larger than the original: the program warns once more |

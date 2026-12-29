@@ -1,0 +1,4 @@
+# Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+# Read behind a Makefile of the repository with a second -f: make print-NAME says what a variable of it is, for the Makefile of this folder.
+print-%:
+	@echo '$($*)'

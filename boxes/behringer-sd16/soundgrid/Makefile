@@ -453,8 +453,10 @@ RTL := rtl/top.v rtl/soc.v $(CPU) rtl/eth/rmii_in.v rtl/eth/port_select.v rtl/et
        rtl/mcu/mcu_bus.v rtl/mcu/dac_speed.v rtl/mcu/uart_log.v rtl/dna.v rtl/audio/sample_clock.v rtl/audio/pll_mon.v $(AUDIO) rtl/audio/adda.v rtl/audio/aes3_tx.v
 RTL := $(filter-out $(addprefix %/,$(BOX_RTL_WITHOUT_SOUNDGRID)),$(RTL)) $(BOX_RTL_MORE_SOUNDGRID)
 # Behind the pads of a board: BOARD_FILE, BOARD_DEFINES and RTL come from boxes/shared/lattice or xilinx (make test-box KIND=soundgrid).
-TOPSIM := sim/tb_top.v sim/two_ports.v sim/converters.v sim/phy_model.v $(BOX_SIM_MORE) $(BOARD_FILE)
-TB_DEFINES = -Isim $(BOARD_BENCH) $(if $(BOX_WIDE),-DECP5_CELLS)
+TOPSIM := sim/tb_top.v sim/two_ports.v sim/converters.v ../../shared/bench/phy_model.v $(BOX_SIM_MORE) $(BOARD_FILE)
+# A list of sources with an mdio_init.v is that of a board whose network chips are searched for: `top` alone has to know it too, without the other settings of the board.
+SEARCHES_PHYS = $(if $(filter %/mdio_init.v,$(RTL)),-DKSZ_PHYS)
+TB_DEFINES = -Isim $(BOARD_BENCH) $(if $(BOX_WIDE),-DECP5_CELLS) $(SEARCHES_PHYS)
 # PHY_NS=6.5: another delay of the RMII clock to the PHY, 8.3 ns if not given. TOP_DEFS: more definitions for the bench.
 # BOX=sd8 or another one of docs/lineup.md: program and gateware of that box, for an SD8 8 inputs and a chain of 72 bits; not for the scenarios of web.py and ports.py, which name inputs above 8.
 # NET=0: program and gateware without the web page, and without its scenarios. AES_PINS=0: without the pads of the digital outputs.
@@ -467,7 +469,7 @@ BOARD_FWDEFS ?=
 export BOARD_FWDEFS
 TOP := top$(if $(filter-out sd16,$(BOX)),-$(BOX))$(if $(NET),,-no-net)
 # With 8 inputs: every scenario in which the inputs, the preamps, their locks, the ports or the clock play a part, and the digital outputs.
-SCENARIOS_8 := ionic ionic-9-16 locked switch-safe late-safe moved-safe bumped patch role rates rates-short recorder aes phases hears-nothing drift ports ports-settle ports-slave ports-foreign ports-b restart clock-stream resume
+SCENARIOS_8 := ionic ionic-9-16 locked switch-safe late-safe moved-safe bumped patch role rates rates-short recorder aes phases hears-nothing drift no-clock ports ports-settle ports-slave ports-foreign ports-b restart clock-stream resume
 TOP_SCENARIOS ?= $(if $(filter 8,$(INPUTS)),$(SCENARIOS_8),$(if $(BOX_WIDE),$(SCENARIOS_32),$(SCENARIOS_16)))
 # A DL32 has no OUT switch, no digital outputs and no line to the preamps: the scenarios about them have nothing to look at.
 SCENARIOS_32 := web web-far ionic controller-silent no-dna phases hears-nothing drift ports ports-settle ports-slave ports-foreign ports-b config-switch role restart clock-stream resume patch rates rates-short recorder
@@ -481,7 +483,7 @@ SCENARIOS_16 := $(if $(NET),web web-far setup) ionic ionic-9-16 locked late-safe
 # Until a stream may be heard, in ms: 3,000 on the unit. The checks of rates.py and aes_lines.py read it too.
 SETTLE_MS := 24
 export SETTLE_MS
-TOP_ENV = BOARD_DEFINES="$(BOARD_DEFINES)" BOX=$(BOX) INPUTS=$(INPUTS) KSZ=$(findstring KSZ_PHYS,$(BOARD_DEFINES)) NETTEST=$(abspath $(B))/$(if $(BOX_WIDE),wide,$(TOP))/nettest
+TOP_ENV = BOARD_DEFINES="$(BOARD_DEFINES)" BOX=$(BOX) INPUTS=$(INPUTS) KSZ=$(findstring KSZ_PHYS,$(BOARD_DEFINES) $(SEARCHES_PHYS)) NETTEST=$(abspath $(B))/$(if $(BOX_WIDE),wide,$(TOP))/nettest
 TOP_FWDEFS := -DMCU_TIMEOUT_MS=6 -DSEL_STABLE_MS=2 -DMODE_FLASH_MS=2 -DACTIVATE_LEAD=$(if $(BOX_WIDE),2048,512) -DPAUSE_MS=4 -DSEAT_STILL_MS=4 -DSEAT_MAX_MS=$(if $(BOX_WIDE),24,12) -DSETTLE_MS=$(SETTLE_MS) -DSTOP_MS=8 -DDEAF_MS=40 -DRXPHASE_MS=90 -DMUTE_MS=14 -DRETIME_STILL=480
 # SIMULATOR=verilator: the bench as a program made by Verilator, many times faster. It knows no X, so it does not replace the other one.
 SIMULATOR ?= iverilog

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # Converters and preamps of the DL8, another connector than that of the SD8 on the same main board; the other balls are in main_board.lpf.txt. Read from the official 3.1 image, not
-# measured on a box. Not here and so an input: T1, which the original holds low, for a reason that nobody knows. Our pull-down leaves it low too, but weakly.
+# measured on a box. T1, held_low, is low for good in the original, for a reason that nobody knows; so it is here, as an output and not by the weak pull-down of an unused ball.
 LOCATE COMP "adc_d" SITE "L1" ;
 IOBUF PORT "adc_d" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
 LOCATE COMP "adc_frame" SITE "M1" ;
@@ -39,3 +39,5 @@ LOCATE COMP "preamp_latch" SITE "D2" ;
 IOBUF PORT "preamp_latch" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8 SLEWRATE=SLOW ;
 LOCATE COMP "preamp_off" SITE "D1" ;
 IOBUF PORT "preamp_off" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8 SLEWRATE=SLOW ;
+LOCATE COMP "held_low" SITE "T1" ;
+IOBUF PORT "held_low" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8 SLEWRATE=SLOW ;

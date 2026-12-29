@@ -10,8 +10,9 @@
 // two cycles of its PLL clock behind the rising edge and not at the falling one: either is right for a converter that reads at the rising edge. In the image of the DL32 the
 // clocks are the same, cycle for cycle; its data was not followed.
 //
-// Which outputs share a line is a matter of the board, and it need not be 1 and 2: the DL8 has 1 and 3 on its first one, 2 and 4 on the next (sure: its image writes the
-// eight slots of the frame of an SD8 into four memories, one a line, and that was followed address by address). ORDER says it, a hexadecimal digit for each half: output from 0,
+// Which outputs share a line is a matter of the board, and it need not be 1 and 2: the DL8 has 1 and 3 on its first one, 2 and 4 on the next. Simulated, not measured: its image writes the
+// eight slots of a frame into four memories, one a line, and that was followed address by address. That slot n is output n + 1 is taken over from the SD8; on the S32 the same assumption was
+// two slots off, which showed on a real box only. ORDER says it, a hexadecimal digit for each half: output from 0,
 // the digit on the right being the left channel of line 0. It comes from the description of the box (STEREO_ORDER); without it 1 and 2, 3 and 4 ...
 //
 // Silence is the business of the audio block, as for the TDM line: its samples are zero while the outputs are closed. `mute` (normal operation withdrawn) makes the

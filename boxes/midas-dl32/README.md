@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors.
 
-**Level Test.** For both revisions there are an AoIP and a [SoundGrid](soundgrid/README.md) firmware of ours. **One real DL32 of the old revision ran an earlier SoundGrid, 1.6.2, with LV1. What is offered now, SoundGrid 1.7.0 and AoIP 0.3.4, is simulated only, for both revisions.** Which of them this version of ATSB Flasher has: [table](../README.md). ATSB Flasher writes them and the original firmware of Midas, and says before every write what is not tested. Write the original once first, and check that the box works. The box exists in two revisions with
+**Level Test.** For both revisions there are an AoIP and a [SoundGrid](soundgrid/README.md) firmware of ours. **One real DL32 of the old revision ran an earlier SoundGrid, 1.6.2, with LV1. What is offered now, SoundGrid 1.7.0 and AoIP 0.3.4 for revision A, 1.7.1 and 0.3.5 for revision B, is simulated only.** Which of them this version of ATSB Flasher has: [table](../README.md). ATSB Flasher writes them and the original firmware of Midas, and says before every write what is not tested. Write the original once first, and check that the box works. The box exists in two revisions with
 different FPGAs, and an image for the one must never go into the other, nor into an SD16 or SD8: there one of the outputs of this board switches 48 V on.
 
 | | Old revision | New revision |
@@ -36,8 +36,9 @@ What was read from the official image of the new revision by simulating its netl
 converters, bit 27 the output converters; the frame clock is one bit long. For the eight lines this method said R18, T19, T20, R20, N20, P20, P19, N19, which is wrong by one
 place in each half: it does not see where the counters start. The same method gives the known version of the SD16, `0x80020000`.
 
-**Before the first image goes to a real one**, the [steps](../../docs/midas-dl-plan.md#steps), and look first at: the way back; the ratio of the PLL on the web page (512); whether port B has a link, because the network
-chips are taken over from the S32; which input is which; 0 V on all inputs.
+**Before the first image goes to a real one**, the [steps](../../docs/midas-dl-plan.md#steps), and look first at: the way back; the ratio of the PLL on the web page (512); whether both ports show their link rightly, because the network
+chips of a DL32 are not known and [looked for at every start](../../docs/lineup.md#the-network-chips-of-the-lattice-boards) (`up` without a speed at both, with a cable in one only: two were not found, and with SoundGrid a cable in B
+alone gives no network). If there is no network with a cable in one socket only, plug in both: which network chip is port A is not known on this box. Then: which input is which; 0 V on all inputs.
 
 ## Old revision: what the images do
 
@@ -51,7 +52,7 @@ make -C boxes/shared/xilinx test-board BOX=dl32 KIND=aoip   # the pads from the 
 make -C boxes/shared/xilinx test-box test-box-locked BOX=dl32 KIND=aoip SIMULATOR=verilator   # the whole box with a model of its controller, with every rate and as built
 ```
 
-Versions: [SoundGrid](soundgrid/CHANGELOG.md) 1.7.0 and [AoIP](aoip/CHANGELOG.md) 0.3.4. **Images of earlier builds, SoundGrid 1.6.0 and AoIP 0.3.2 of this revision, must not be used:** the compiler had built a memory of the processor wrongly, and a real DL32 stayed dark with
+Versions: [SoundGrid](soundgrid/CHANGELOG.md) 1.7.1 and [AoIP](aoip/CHANGELOG.md) 0.3.5. **Images of earlier builds, SoundGrid 1.6.0 and AoIP 0.3.2 of this revision, must not be used:** the compiler had built a memory of the processor wrongly, and a real DL32 stayed dark with
 that SoundGrid. No released ATSB Flasher ever had them. Since then the block RAMs are [named one by one](../shared/xilinx/rtl/byte_ram.v).
 
 **How it fits.** This FPGA has 32 block RAMs, all in use on the SD16 with half of the inputs. As built for the new revision AoIP would need 45 and SoundGrid 53. Nothing was taken away for it, neither a function nor time in a buffer:

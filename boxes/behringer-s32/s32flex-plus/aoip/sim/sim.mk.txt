@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
 # Tests and simulations. Those of the network come from the SD16 and run with the numbers of the S32 (BOX=s32).
 IVERILOG := iverilog -g2005 -DSIM -I$(AOIP)/rtl/eth -Isim
-BENCH := $(AOIP)/sim/rmii.v $(AOIP)/base/sd16/sim/phy_model.v
+BENCH := $(AOIP)/sim/rmii.v ../../../shared/bench/phy_model.v
 STEREO := ../../../shared/audio/stereo_dac_model.v
 SHARED := $(MAKE) -C $(AOIP) BOX=s32
 

@@ -8,17 +8,26 @@ module IBUF(input I, output O); assign O = I; endmodule
 module BUFG(input I, output O); assign O = I; endmodule
 
 // 100 MHz from the 16 MHz crystal, the only use of it here: the numbers of the instance must say so.
+// Divided and filtered as in the original images of all four boards: 16 MHz at the phase detector, 400 MHz fed back (CLKOP), 800 MHz in the VCO; they take 50 MHz from CLKOS, we 100. The data sheet
+// (FPGA-DS-02012-3.4, table 3.23) asks for 10 to 400 MHz at the phase detector and 400 to 800 in the VCO. Up to 0.14.0 it was 4 MHz and 600: below that table, though it ran on real S32
+// boxes, by the word of others. A CPHASE of the divider less one is the edge without a delay. Every reset of the box waits for LOCK.
 module DCM_SP #(parameter CLKIN_PERIOD = 62.5, parameter CLKFX_MULTIPLY = 25, parameter CLKFX_DIVIDE = 4, parameter CLK_FEEDBACK = "NONE",
                 parameter STARTUP_WAIT = "FALSE")(
     input CLKIN, input CLKFB, input RST, input PSEN, input PSCLK, input PSINCDEC, input DSSEN, output CLKFX, output LOCKED);
     generate if (CLKFX_MULTIPLY != 25 || CLKFX_DIVIDE != 4) begin : refused
         only_100_MHz_from_16 stop();
     end endgenerate
-    (* FREQUENCY_PIN_CLKI = "16" *) (* FREQUENCY_PIN_CLKOP = "100" *) (* ICP_CURRENT = "12" *) (* LPF_RESISTOR = "8" *)
+    // The way back to the PLL is a global clock line, as in the originals: without the DCCA nextpnr takes ordinary wires, which nobody specifies for 400 MHz.
+    // The data sheet promises 370 MHz for a global line in the fastest grade and 257 in the slowest, and which grade these chips are is not known. The originals run it at 400 all the same, and what is
+    // proven in every box is worth more here than another set of numbers.
+    wire back, around;
+    DCCA line (.CLKI(back), .CLKO(around), .CE(1'b1));
+    (* FREQUENCY_PIN_CLKI = "16" *) (* FREQUENCY_PIN_CLKOP = "400" *) (* FREQUENCY_PIN_CLKOS = "100" *) (* ICP_CURRENT = "7" *) (* LPF_RESISTOR = "16" *)
     (* MFG_ENABLE_FILTEROPAMP = "1" *) (* MFG_GMCREF_SEL = "2" *)
     EHXPLLL #(.PLLRST_ENA("DISABLED"), .INTFB_WAKE("DISABLED"), .STDBY_ENABLE("DISABLED"), .DPHASE_SOURCE("DISABLED"), .OUTDIVIDER_MUXA("DIVA"),
-              .CLKI_DIV(4), .CLKOP_ENABLE("ENABLED"), .CLKOP_DIV(6), .CLKOP_CPHASE(2), .CLKOP_FPHASE(0), .FEEDBK_PATH("CLKOP"), .CLKFB_DIV(25))
-        pll (.RST(1'b0), .STDBY(1'b0), .CLKI(CLKIN), .CLKOP(CLKFX), .CLKFB(CLKFX), .LOCK(LOCKED), .PHASESEL0(1'b0), .PHASESEL1(1'b0), .PHASEDIR(1'b1),
+              .CLKI_DIV(1), .CLKOP_ENABLE("ENABLED"), .CLKOP_DIV(2), .CLKOP_CPHASE(1), .CLKOP_FPHASE(0), .FEEDBK_PATH("CLKOP"), .CLKFB_DIV(25),
+              .CLKOS_ENABLE("ENABLED"), .CLKOS_DIV(8), .CLKOS_CPHASE(7), .CLKOS_FPHASE(0), .CLKOS2_ENABLE("DISABLED"), .CLKOS3_ENABLE("DISABLED"))
+        pll (.RST(1'b0), .STDBY(1'b0), .CLKI(CLKIN), .CLKOP(back), .CLKFB(around), .CLKOS(CLKFX), .LOCK(LOCKED), .PHASESEL0(1'b0), .PHASESEL1(1'b0), .PHASEDIR(1'b1),
              .PHASESTEP(1'b1), .PHASELOADREG(1'b1), .PLLWAKESYNC(1'b0), .ENCLKOP(1'b0));
 endmodule
 
@@ -40,12 +49,18 @@ endmodule
 
 // The ECP5 has no number of its own that the gateware can read: its factory number (TraceID) answers over JTAG only. The original controller has one and never says it. The
 // flash beside the FPGA may have one too, and stays untouched: it is the way back to the original firmware. An address drawn at every start would make the box
-// another device for a controller each time. So the number is given when the image is built: UNIT, 1 to 255, one for each unit of a network (../Makefile). Two units with
-// the same one disturb each other. docs/lineup.md, "The network address".
+// another device for a controller each time. So the number is given when the image is built: ADDRESS_GROUP, which each box and each kind of firmware has for itself (../boards/lattice_board.mk.txt; no
+// image without one), and UNIT, 1 to 255, one for each unit of such a box in a network (../Makefile). Two units with the same two disturb each other. docs/lineup.md, "The network address".
 `ifndef UNIT
 `define UNIT 1
 `endif
-module DNA_PORT #(parameter [56:0] NUMBER = 57'h0A75B0000000000 + `UNIT)(input CLK, input READ, input SHIFT, input DIN, output DOUT);
+`ifndef ADDRESS_GROUP
+`define ADDRESS_GROUP 0
+`endif
+module DNA_PORT #(parameter [56:0] NUMBER = 57'h0A75B0000000000 + 256 * `ADDRESS_GROUP + `UNIT)(input CLK, input READ, input SHIFT, input DIN, output DOUT);
+    generate if (`ADDRESS_GROUP == 0) begin : refused
+        a_board_without_an_ADDRESS_GROUP stop();
+    end endgenerate
     reg [56:0] m = 0;
     always @(posedge CLK) if (READ) m <= NUMBER; else if (SHIFT) m <= {m[55:0], DIN};
     assign DOUT = m[56];

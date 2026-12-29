@@ -5,6 +5,8 @@
 
   - every ball of the board file has its direction, and no other ball does anything; none is driven that the original only reads, or that it does not use;
   - the balls named behind stand at that level, whatever the logic does: D1 of an SD8 or SD16 above all, which lets 48 V on;
+  - all seven banks of balls are set to 3.3 V, as in the original;
+  - no port of a block RAM with less than 9 bits is in the mode READBEFOREWRITE, which the chip does not have there;
   - THE WAY BACK. The original controller must be able to write the flash of the FPGA whatever this image does. So: no part that reaches the flash, the configuration or JTAG, none
     that starts another image; the flash ports closed as in the original; pull resistors and strength of the drivers as in the original; size and format those of the original."""
 import json
@@ -19,6 +21,8 @@ FORMAT = [(0x3b, 0), (0xe2, 0x41111043), (0x22, 0x40000000), (0x46, 0)]      # I
 FRAMES = 7562
 # What may be in the gateware. Everything else is refused: USRMCLK (clock of the flash), JTAGG, SEDGA, DTR, EXTREFB, DCUA and what nobody has thought of.
 PARTS = {'LUT4', 'TRELLIS_FF', 'PFUMX', 'L6MUX21', 'CCU2C', 'TRELLIS_DPR16X4', 'DP16KD', 'MULT18X18D', 'ALU54B', 'EHXPLLL', 'IDDRX1F', 'ODDRX1F', 'TRELLIS_IO', 'DCCA', '$_TBUF_', '$buf', '$scopeinfo'}
+# Every bank of balls is set to 3.3 V in the originals. The tools leave out one without outputs, that of the crystal and of the clock of the PLL; ../Makefile puts it back.
+BANKS = {'BANKREF0', 'BANKREF1', 'BANKREF2A', 'BANKREF3', 'BANKREF6', 'BANKREF7A', 'BANKREF8'}
 DIRECTIONS = {'input': 'input', 'output': 'output', 'inout': 'bidir'}
 
 
@@ -45,12 +49,25 @@ def ports(design):
         for i, bit in enumerate(port['bits']):
             found[f'{name}[{i + port.get("offset", 0)}]' if len(port['bits']) > 1 else name] = (port['direction'], int(bit) if bit in ('0', '1') else None)
     parts, open_, seen = set(), ['board'], set()
-    while open_:                         # modules that yosys has left standing have parts of their own
+    # Modules of ours that yosys has left standing have parts of their own, or none: a program memory of zeros is empty. A part of the chip is a module in the netlist as well, some with cells
+    # inside that stand for nothing (JTAGG has ten), and yosys marks it as a black box: such a one is always a part, whatever it seems to hold.
+    while open_:
         module = open_.pop()
         for kind in {cell['type'] for cell in design['modules'][module]['cells'].values()} - seen:
             seen.add(kind)
-            (open_.append if design['modules'].get(kind, {}).get('cells') else parts.add)(kind)
+            (open_.append if 'blackbox' not in design['modules'].get(kind, {'attributes': {'blackbox': 1}}).get('attributes', {}) else parts.add)(kind)
     return found, parts
+
+
+def narrow_rams(design):
+    """The block RAMs with a port of 1, 2 or 4 bits in the mode READBEFOREWRITE: the guide of the chip (FPGA-TN-02204, A.4) has it for 9, 18 and 36 bits only."""
+    return sorted(name for module in design['modules'].values() for name, cell in module['cells'].items() if cell['type'] == 'DP16KD' for p in (cell.get('parameters', {}),)
+                  if any(int(p.get(f'DATA_WIDTH_{port}', '0'), 2) in (1, 2, 4) and p.get(f'WRITEMODE_{port}') == 'READBEFOREWRITE' for port in 'AB'))
+
+
+def banks(text):
+    """{bank: voltage} of the text of an image, for the banks that have one."""
+    return dict(re.findall(r'^\.tile \S+:(BANKREF\w+)\n(?:(?!\.).*\n)*?enum: BANK\.VCCIO (\S+)', text, re.M))
 
 
 def check(text, same_again, data, design, lpf, original, levels, places):
@@ -79,6 +96,8 @@ def check(text, same_again, data, design, lpf, original, levels, places):
         port = board.get(ball)
         say(port is None or declared.get(port) != ('output', level) or used.get(ball, ('',))[0] != 'output', f'{ball} ({port}): not held at {level}')
 
+    say(banks(text) != dict.fromkeys(BANKS, '3V3'), f'not every bank at 3.3 V as in the original: {sorted(BANKS ^ {b for b, v in banks(text).items() if v == "3V3"})}')
+    say(narrow_rams(design), f'block RAMs of less than 9 bits in READBEFOREWRITE: {narrow_rams(design)}')
     say(parts - PARTS, f'parts that may not be here: {sorted(parts - PARTS)}')
     say(any(not s.endswith('GSR.GSRMODE ACTIVE_HIGH') for s in special), f'settings of the configuration or of the flash ports: {special}')
     say(not same_again, 'more in the file than its settings')
@@ -97,7 +116,7 @@ def main():
     if wrong:
         print('REFUSED', *wrong, sep='\n  ')
         return 1
-    print(f'image checked: {len(of_board(lpf.read_text()))} balls as the board file says, {" ".join(sys.argv[5:]) or "none"} held; {len(data)} of {LARGEST} bytes, nothing that reaches the flash')
+    print(f'image checked: {len(of_board(lpf.read_text()))} balls as the board file says, {" ".join(sys.argv[5:]) or "none"} held, seven banks at 3.3 V; {len(data)} of {LARGEST} bytes, nothing that reaches the flash')
     return 0
 
 

@@ -14,6 +14,14 @@ the repository as a whole.
 | S32Flex+ SoundGrid and AoIP, sources for the Behringer S32 | [its changelog](boxes/behringer-s32/s32flex-plus/CHANGELOG.md) |
 | ATSB VSC, the virtual sound card for the Mac | [its page](mac-aoip/README.md) |
 
+## ATSB Flasher 0.14.2, 2026-12-29
+
+- **Every box of revision B but the S32: SoundGrid 1.7.1 and AoIP 0.3.5, simulated only.** The first two real SD8 of this revision showed two faults of ours ([issue 4](https://github.com/riegergogi2001/atsb/issues/4),
+  [issue 6](https://github.com/riegergogi2001/atsb/issues/6)): no link and no web page, and input 1 at input 9. **Do not use 1.7.0 or 0.3.4 on revision B any more** ([issue 7](https://github.com/riegergogi2001/atsb/issues/7)). [What is new](boxes/behringer-sd16/soundgrid/CHANGELOG.md). Revision A does not change.
+- The way back to the original 3.1 works on both of these SD8, by the word of their owners. The [test list](boxes/behringer-sd8/docs/test-list-rev-b.md) begins with who saw what.
+- The [test image without audio](boxes/shared/first-test/README.md) and a [comparison of a finished Lattice image with its sources](boxes/shared/lattice/netlist/README.md), sources only.
+- The check of a finished Lattice image asks for 3.3 V at every bank of balls, for no memory of 4 bits in a mode that the chip has for wider ones only, and sees every part of the chip that may not be in an image: `JTAGG` and some others it had passed over.
+
 ## ATSB Flasher 0.14.1, 2026-12-29
 
 - **Behringer S32 with the Lattice FPGA: AoIP 0.4.0 and SoundGrid 0.2.3, simulated only.** AoIP keeps what somebody has set over power-off, never 48 V, and has "Redundant" or "Switched" in Dante Controller: the rest of what Eq-Libre published

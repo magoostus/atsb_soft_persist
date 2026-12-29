@@ -228,13 +228,19 @@ module tb_top;
     reg had_b = 0; always @(posedge clk100) if (cable[1]) had_b <= 1;
     always @(posedge clk100) if (!had_b && (txen1 || txd1 != 0)) begin $display("something was sent on port B"); $finish; end
     // The management side of the PHYs: the firmware does nothing on a network without a link.
+    // KSZ_PHYS: a board that must cope with two KSZ8081, which both answer at address 0 at first. The LAN8720A and other addresses: boxes/shared/lattice/sim/mdio_poll_tb.v.
 `ifdef KSZ_PHYS
 `define PHY_B 3
+`define PHY_KIND 2
 `else
 `define PHY_B 1
+`define PHY_KIND 0
 `endif
-    phy_model #(.ADDR(0)) phy_a (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(link[0]));
-    phy_model #(.ADDR(`PHY_B)) phy_b (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(link[1]));
+    phy_model #(.ADDR(0), .KIND(`PHY_KIND)) phy_a (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(link[0]));
+    phy_model #(.ADDR(`PHY_B), .KIND(`PHY_KIND)) phy_b (.nrst(n_phyrst), .mdc(mdc), .mdio(mdio), .link(link[1]));
+`ifdef KSZ_PHYS
+    defparam `TOP.mp.QUICK = 1;           // the search takes 0.9 ms, and what these benches ask and measure begins sooner
+`endif
 
     // Controller: register bus and peripheral bus (../base/sd16/rtl/mcu/mcu_bus.v).
     task shift_out(input integer n, input [143:0] v);

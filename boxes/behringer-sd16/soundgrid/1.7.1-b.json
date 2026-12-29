@@ -1,10 +1,10 @@
 {
   "kind": "firmware",
-  "id": "midas-dl8-b-soundgrid-1.7.0",
+  "id": "behringer-sd16-b-soundgrid-1.7.1",
   "name": "ATSB for SoundGrid",
   "short": "SoundGrid",
   "purpose": "For Waves LV1",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "note": "Simulated only, never on a real one of this type",
   "facts": {
     "Sample rate": "44.1 and 48 kHz",
@@ -13,20 +13,23 @@
     "Live use": "no"
   },
   "level": "simulated",
-  "device": "midas-dl8",
+  "device": "behringer-sd16",
   "revisions": [
     "B"
   ],
+  "controller_versions": [
+    "03.00"
+  ],
   "format": "lattice-bit",
   "backend": "lattice-usb-hid",
-  "path": "midas-dl8-b-soundgrid-1.7.0.bit",
-  "size": 349809,
-  "sha256": "5d12fe846191e64ef5f36e9434039fac72622b01892891d564f53e0ae07f246f",
-  "payload_sha256": "5d12fe846191e64ef5f36e9434039fac72622b01892891d564f53e0ae07f246f",
+  "path": "behringer-sd16-b-soundgrid-1.7.1.bit",
+  "size": 353615,
+  "sha256": "6845b08c5ae34ab50ded5966914acc17e24354eb382378000cc546063d17b0d5",
+  "payload_sha256": "6845b08c5ae34ab50ded5966914acc17e24354eb382378000cc546063d17b0d5",
   "minimum_manager_version": "0.14.0",
   "build": {
     "name": "top",
-    "commit": "b986b84",
+    "commit": "c91d6c0",
     "date": "2026-12-29"
   },
   "authors": [
@@ -35,13 +38,13 @@
     "shaneyake (WavesProtocol)"
   ],
   "licence": "PolyForm-Noncommercial-1.0.0 AND MIT",
-  "source": "boxes/shared and boxes/behringer-sd16/soundgrid of this repository, built for this box from the state b986b84 before it was published here.",
+  "source": "boxes/shared and boxes/behringer-sd16/soundgrid of this repository, built for this box from the state c91d6c0 before it was published here.",
   "redistribution": "The image is not in this repository. Whoever passes it on adds both Required Notice lines, the PolyForm Noncommercial licence and the MIT text of WavesProtocol.",
-  "validation": "Never written to a real box. 171 pages; the original has 285. Simulated: what 1.7.0 changes, with every way in which a frame may end and a patch while sound plays. The other scenes of the whole box beside LV1 and a recorder ran with 1.6.0.",
+  "validation": "This version was never written to a real box. 173 pages; the original has 285. Simulated from its sources: the search for the network chips in 18 cases, also with a chip that wakes late or starts again alone, the whole box with its locks and audio both ways at 48 kHz. The finished circuit of this file does what its sources do, from the start to an answered ping; with audio it was not compared, simulated.",
   "limitations": [
     "With 1.6.1 of the same sources an output of a real DL32 jumped to full level at the moment of a patch. The likely cause is closed in 1.7.0, shown in the simulation, not on a box: keep loudspeakers and earphones off when you patch for the first time, and watch a meter.",
     "Write the original firmware once with ATSB Flasher before this one, and check that the box works.",
-    "Every pin was read from the original firmware, nothing was measured on a box.",
+    "Every pin was read from the original firmware. That inputs 1 to 8 are on the right line follows from a real SD8 with the same board; nothing was measured on an SD16 of this type.",
     "Gain and 48 V are meant to be locked off: microphones that need them do not work with it. The level that does it was read from the original firmware, not measured: measure 0 V at every input before anything is connected.",
     "44.1 and 48 kHz only.",
     "Only one box of this model with this file on one network: two would have the same address.",

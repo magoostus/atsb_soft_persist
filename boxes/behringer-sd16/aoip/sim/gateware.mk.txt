@@ -68,8 +68,9 @@ TOP_RTL := rtl/top.v rtl/soc.v rtl/cpu/prog_rom.v rtl/cpu/zcmp_steps.v rtl/cpu/m
            $(addprefix $(SD16RTL)/,cpu/rv32i.v cpu/rvc_expand.v eth/rmii_in.v eth/eth_txq.v eth/mdio_poll.v mcu/mcu_bus.v mcu/uart_log.v dna.v \
            audio/sample_clock.v audio/pll_mon.v audio/level.v audio/meter.v $(if $(BOX_WIDE),,audio/adda.v) audio/aes3_tx.v mcu/dac_speed.v) $(BOX_RTL_MORE)
 # Behind the pads of a board: BOARD_FILE, BOARD_DEFINES and TOP_RTL come from boxes/shared/lattice or xilinx (make test-box).
-TB_FILES := sim/tb_top.v sim/rmii.v $(SD16)/sim/converters.v $(SD16)/sim/phy_model.v $(BOX_SIM_MORE) $(BOARD_FILE)
-TB_DEFINES = -Isim $(BOARD_BENCH) $(if $(BOX_WIDE),-DECP5_CELLS)
+TB_FILES := sim/tb_top.v sim/rmii.v $(SD16)/sim/converters.v ../../shared/bench/phy_model.v $(BOX_SIM_MORE) $(BOARD_FILE)
+# A list of sources with an mdio_init.v is that of a board whose network chips are searched for: `top` alone has to know it too, without the other settings of the board.
+TB_DEFINES = -Isim $(BOARD_BENCH) $(if $(BOX_WIDE),-DECP5_CELLS) $(if $(filter %/mdio_init.v,$(TOP_RTL)),-DKSZ_PHYS)
 TESTS += test-top
 ## make test-top        the whole gateware at its pins, with a program of its own: registers, time stamps, audio, release of the preamps,
 ##                      changes of the sample rate with the digital outputs decoded, everything over port B while A has no link

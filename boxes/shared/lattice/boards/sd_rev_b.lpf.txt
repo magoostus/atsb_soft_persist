@@ -1,9 +1,10 @@
 # Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
-# Converters and preamps of the SD8 and SD16 revision B; the other balls are in main_board.lpf.txt. Read from the official 3.1 image, not measured on a box. Channels 1 to 8 on adc_d[0]
-# and the order of the control selects are as on revision A and not proven.
-LOCATE COMP "adc_d[0]" SITE "K1" ;
+# Converters and preamps of the SD8 and SD16 revision B; the other balls are in main_board.lpf.txt. Read from the official 3.1 image. Measured since then, on two
+# SD8: inputs 1 to 8 come on L1 (public issues 4 and 6 of ATSB). So K1 has 9 to 16 of an SD16; that follows from the same image and board, and nobody has measured it.
+# The order of the control selects is as on revision A and not proven.
+LOCATE COMP "adc_d[0]" SITE "L1" ;
 IOBUF PORT "adc_d[0]" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
-LOCATE COMP "adc_d[1]" SITE "L1" ;
+LOCATE COMP "adc_d[1]" SITE "K1" ;
 IOBUF PORT "adc_d[1]" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
 LOCATE COMP "dac_d" SITE "J1" ;
 IOBUF PORT "dac_d" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8 SLEWRATE=SLOW ;
