@@ -1,0 +1,149 @@
+// Tiny DOM model. The visible page and initial state come from the HTTP tests.
+const fs=require('fs'), vm=require('vm'), assert=require('node:assert/strict')
+const logs=process.env.LOG_FOLDER+'/'
+const html=fs.readFileSync(logs+'page.html','utf8')
+const script=html.split('<script>')[1].split('</script>')[0]
+const field=()=>({children:[],style:{setProperty(){}},append(c){this.children.push(c)}})
+const ids={}
+const get=id=>ids[id]??=field()
+for (let id of ['a','b','r']) get(id).children=Array.from(html.split('id='+id+'>')[1].split('</div>')[0].matchAll(/<(?:button|output|span)\b/g),field)
+assert.equal(get('a').children.length,3)
+ids.q=get("a").children[1];ids.p=get("b").children[1];
+const document={body:field(),getElementById:get,createElement:()=>({...field(),children:Array.from({length:7},field)}),querySelectorAll:()=>[...get('a').children,...get('b').children,...get('r').children]}
+const s={document,clearTimeout(){},clearInterval(){},S:JSON.parse(fs.readFileSync(logs+'state.json'))}
+vm.runInNewContext(script.split('F=async')[0],s)
+const [down,q,up]=get('a').children
+for(let i=0;i<32;i++){
+  s.B[i].onclick()
+  assert.equal(q.textContent,'0 dB')
+  down.onclick()
+  for(let k=0;k<20;k++){
+    const d=(k-1)*2.5
+    assert.equal(s.Q['/gain/'+(i+1)+'/'],d)
+    assert.equal(q.textContent,(d>0?'+':'')+d+' dB')
+    assert.equal(down.disabled,k==0)
+    assert.equal(up.disabled,k==19)
+    s.S.step[i]=k;s.Q={};s.D()
+    assert.equal(s.R(i),d)
+    if(k<19)up.onclick()
+  }
+  get('b').children[0].onclick();assert.equal(s.R(i),0);s.S.step[i]=1;s.Q={}
+}
+s.S.locked=1;s.D();assert(up.disabled&&down.disabled)
+for(let i=32;i<48;i++){
+  s.B[i].onclick(); assert(get('a').hidden&&!get('r').hidden)
+  assert.equal(s.B[i].children[3].innerHTML,'+21<small>dBu')
+}
+assert(!html.split('id=r>')[1].split('</div>')[0].includes('<button'))
+assert(html.includes('+21 dBu @ 0 dBFS')&&!script.includes('/out/'))
+
+console.log('OK packed control handlers, 640 displayed steps, per-channel paths, limits, lock, reset and output selection')
+
+s.S.locked=0;s.S.rate=48000;s.S.behind=48;s.S.latency_us=1000;s.Q={};s.D()
+for(let us of [250,500,1000,2000,4000,5000]){
+  get('ll').onchange({target:{value:String(us)}})
+  assert.equal(s.Q['/latency/'],us)
+  assert.equal(s.rxMs(0),'')
+  s.Q={};s.S.latency_us=us;s.D()
+  assert.equal(get('ll').value,us)
+}
+s.S.rx_samples=Array.from({length:16},(_,i)=>[12,24,48,96][i%4])
+get('e').rows=[]
+for(let i=0;i<16;i++){
+  s.B[32+i].onclick()
+  const str=['0.250 ms','0.500 ms','1.000 ms','2.000 ms'][i%4]
+  assert.equal(get('rx'+i).textContent,str)
+  assert(get('j').textContent.endsWith(str))
+}
+s.S.rate=44100;s.D();assert.equal(get('rx0').textContent,'0.272 ms')
+s.S.rx_samples.fill(0);s.D()
+assert.equal(get('rx15').textContent,'');assert(get('j').textContent.endsWith('Idle'))
+assert(html.includes('Outputs / RX latency') && html.includes('class=rxms') && html.includes('RX minimum'))
+new vm.Script(script)
+console.log('OK all 16 latency fields, selected output, idle state, all RX settings, 44.1 kHz rounding')
+s.Q={};s.D()
+assert.equal(get('pt').value,4)
+assert.equal(get('pr').value,248)
+assert.equal(get('pr').disabled,false)
+s.confirm=()=>false
+get('pr').onchange({target:{value:'16'}})
+assert.equal(s.Q['/priority1/'],undefined)
+s.confirm=()=>true
+for(let n of [16,64,128,248]){
+ get('pr').onchange({target:{value:String(n)}})
+ assert.equal(s.Q['/priority1/'],n)
+ assert.equal(s.Q['/preferred/'],undefined)
+ s.S.priority1=n;s.Q={};s.D()
+ assert.equal(get('pr').value,n)
+}
+console.log('PASS v2-first, priority 248 at boot, selection, readback and cancellation')
+s.confirm=()=>false
+get('pt').onchange({target:{value:'2'}})
+assert.equal(s.Q['/ptp/'],undefined)
+s.confirm=()=>true
+get('pt').onchange({target:{value:'2'}})
+assert.equal(s.Q['/ptp/'],2)
+s.S.ptp=2;s.Q={};s.D()
+assert.equal(get('pt').value,2)
+assert.equal(get('pr').disabled,true)
+assert(html.includes('PTPv2 follower (0)') && html.includes('Grandmaster'))
+console.log('OK PTP mode selection, confirmation and cancellation')
+for(let v of [3,4]){
+ s.Q={};get('pt').onchange({target:{value:String(v)}})
+ assert.equal(s.Q['/ptp/'],v)
+ s.S.ptp=v;s.Q={};s.D()
+ assert.equal(get('pt').value,v)
+}
+assert(html.includes('Bridge - v1 first')&&html.includes('Bridge - v2 first')&&script.includes('Holdover'))
+// Execute the packed clock panel itself, including the conditional rows.
+const cols=script.split("T('Clock',")[1].split("m.delay/1e3+' us'")[0]+"m.delay/1e3+' us'"
+function panel(which,over) {
+ const rows=vm.runInNewContext("["+cols+"]",{
+   O:['search','locked','unlocked','leader'],
+   S:{ptp:which+2,clock:over?3:1,refsrc:over?0:which,split:0,preferred:0,hold:over,
+      v1tx:over||which===2?1:0,v2tx:over||which===1?1:0,uplink:over?0:1,
+      gm:which===2&&!over?[0,1,2,3,4,5,6,7]:[0,0,0,0,0,0,0,0],offset:0},
+   m:{leader:[0,1,2,3,4,5],drift:-15670,delay:8000}
+ })
+ assert.equal(rows.length%2,0)
+ return Object.fromEntries(Array.from({length:rows.length/2},(_,i)=>[rows[2*i],rows[2*i+1]]))
+}
+for(let r of [1,2]){
+ let x=panel(r,false)
+ assert.equal(x.Reference,'PTPv'+r+' / A')
+ assert.equal(x['Lead v1 / v2'],r===1?'- / A':'A / -')
+ assert.equal(x.Grandmaster,r===1?'local':'0001020304050607')
+ assert.equal(x.Leader,'00:01:02:03:04:05')
+ assert.equal(x.Drift,'-15.67 ppm')
+ assert.equal(x.Holdover,'off')
+ x=panel(r,true)
+ assert.equal(x.Reference,'Internal')
+ assert.equal(x.Holdover,'active')
+ assert.equal(x['Lead v1 / v2'],'A / A')
+}
+console.log('OK bridge clock display, identity, holdover, ppm, both TX masks')
+s.S.ptp=1;s.S.preferred=0;s.Q={};s.D()
+assert.equal(get('pl').checked,false)
+assert.equal(get('pl').disabled,false)
+s.confirm=()=>false
+get('pl').onchange({target:{checked:true}})
+assert.equal(s.Q['/preferred/'],undefined)
+s.confirm=()=>true
+get('pl').onchange({target:{checked:true}})
+assert.equal(s.Q['/preferred/'],1)
+assert.equal(get('pl').checked,true)
+s.Q={};s.S.preferred=1;s.D()
+assert.equal(get('pl').checked,true)
+get('pl').onchange({target:{checked:false}})
+assert.equal(s.Q['/preferred/'],0)
+s.Q={};s.S.ptp=2;s.D()
+assert.equal(get('pl').disabled,true)
+console.log('OK Preferred Leader default, confirmation, cancel, readback, off and v2 follower disable')
+
+assert(!script.includes("G('/i')") && !script.includes("spiTable"))
+const uptimeCode=script.split("'Uptime',")[1].split(".join(':')")[0]+".join(':')"
+for(const [n,txt] of [[0,'0d 00:00:00'],[59,'0d 00:00:59'],[3661,'0d 01:01:01'],[86400,'1d 00:00:00'],[4294968,'49d 17:02:48'],[2147483647,'24855d 03:14:07']]){
+ s.S.uptime_s=n
+ assert.equal(vm.runInNewContext(uptimeCode,s),txt)
+}
+console.log('OK packed uptime display, SPI table and requests removed')
