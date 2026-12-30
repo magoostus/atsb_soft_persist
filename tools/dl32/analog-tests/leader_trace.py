@@ -1,7 +1,7 @@
 """Inspect device multicast reports captured in the leader_board test."""
 from pathlib import Path
 import sys
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import dl32_link_check as check
 from collections import Counter
 states=[]

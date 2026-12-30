@@ -1,5 +1,25 @@
 # ATSB - All The Stage Boxes
 
+## DL32 soft persistence fork
+
+This fork adds experimental AoIP firmware **0.3.5.12** for **Midas DL32 revision B (Lattice), unit 1**, based on ATSB Flasher 0.14.2.
+The FPGA runs the PLL8 clock setup, analog-only input gain, unity outputs, four eight-channel multicast groups at startup,
+independent receive delays and automatic PTPv1/PTPv2 clock bridging. PTPv2 support covers timing only. The box starts in v2-first bridge mode.
+Use a single bridge on an isolated test network. Hardware validation is pending.
+
+The optional **DL32 Companion 0.1.1** saves settings on a Raspberry Pi or other Linux host and restores them after a detected cold boot.
+The original Midas controller stays in place. No stagebox flash writes are needed to save settings. The companion never restores phantom power.
+
+- [Firmware features and bench setup](tools/dl32/README.md)
+- [Install the companion and see what it saves](tools/dl32/companion/README.md)
+- [Build the firmware and make a local Flasher package](tools/dl32/BUILD.md)
+- [Validation results](tools/dl32/VALIDATION.md) and [hardware test plan](boxes/midas-dl32/aoip/PLL8-TEST.md)
+
+The upstream release manifests and Flasher downloads below still refer to upstream images.
+Build this fork from source for the DL32 changes. The [noncommercial license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) apply.
+
+## Upstream ATSB documentation
+
 ATSB provides alternative firmware for digital stageboxes and one desktop program, ATSB Flasher, that installs it over USB and restores the
 original firmware. For the Mac there is also a virtual sound card for the same audio networks, [ATSB VSC](#atsb-vsc-for-the-mac). The project is open to firmware for any stagebox.
 
