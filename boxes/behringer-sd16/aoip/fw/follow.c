@@ -223,6 +223,19 @@ void follow_msg(follow_t *f, const ptp1_msg_t *m, uint64_t at, uint32_t ms)
     }
 }
 
+#ifdef DL32_LL
+/* Change of parent with a running timebase. Retain the calibrated rate,
+ * reject stale delay samples and slew small phase differences in TRACK. */
+void follow_resume(follow_t *f, uint32_t ms)
+{
+    enter(f, TRACK, ms);
+    f->locked = f->has_src = f->open = 1;
+    f->has_sync = f->moved = f->doubt = 0;
+    f->last = ms;
+    f->err = 0;
+}
+#endif
+
 void follow_alone(follow_t *f)
 {
     f->locked = 0; f->good = 0;

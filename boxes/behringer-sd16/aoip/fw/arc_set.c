@@ -43,6 +43,9 @@ static int latency(const uint8_t *req, unsigned len)
         if (key != LATENCY_UNICAST && key != LATENCY_OUTPUTS) continue;
         if (value < ITEMS || value + 4 > len) return 0;
         ns = rd32(req + value);
+#ifdef DL32_LL
+        if (ns == 250000 || ns == 500000) continue;
+#endif
         if (ns != 1000000 && ns != 2000000 && (dev.rate->dbl || (ns != 4000000 && ns != 5000000))) return 0;
     }
     if (!ns) return 0;

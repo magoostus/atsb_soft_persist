@@ -38,6 +38,9 @@ module packet_in #(parameter SECOND = 0)(        // 1: port B. Its groups may be
     input on,                            // at 0 nothing is taken, and a copy under way stops
     // Our time, of one sample (audio_rx.v): the current second, the last bits of its first sample number, that number - now, the latency
     input [31:0] our_sec, input [9:0] our_first, input [31:0] back, input [7:0] lat, input [17:0] rate,
+`ifdef DL32_LL
+    input delay_we,
+`endif
     // settings, written at 16 MHz: hal.h, aud_rx_flow()
     input c16, input flow_we, input [26:0] wd,
     input [2:0] look, output [41:0] looked,      // of one flow: {samples in the last packet, port of its sender, packets}
@@ -66,6 +69,18 @@ module packet_in #(parameter SECOND = 0)(        // 1: port B. Its groups may be
 `endif
     always @(posedge c16) if (flow_we) flows[wd[26:24]] <= {SECOND && wd[21], wd[20:0]};
 
+`ifdef DL32_LL
+    // Written while the flow slot is disabled, before its address is
+    // installed. Read beside the existing flow table. Capture once per
+    // packet, including while it waits behind an earlier copy. The second
+    // network gets the same offset so both copies target the same word.
+    (* ram_style = "distributed" *) reg [7:0] offsets [0:7];
+    integer od;
+    initial for (od = 0; od < 8; od = od + 1) offsets[od] = 0;
+    always @(posedge c16) if (delay_we) offsets[wd[10:8]] <= wd[7:0];
+    reg [7:0] oq = 0, roff = 0, woff = 0, effective = 0;
+`endif
+
     // Step 1 of 4.
     // ---------------------------------------------------------------- the packet as it comes
     reg [15:0] from = 0, gr = 0; reg g239 = 0, g254 = 0; // port of the sender; end of the group address, its start right: 239.255, 239.254
@@ -92,9 +107,16 @@ module packet_in #(parameter SECOND = 0)(        // 1: port B. Its groups may be
             default: ;
         endcase
         if (!sn[3]) sn <= sn + 1'b1;
+`ifdef DL32_LL
+        oq <= offsets[sn[2:0]];
+        effective <= lat + roff;
+`endif
         fv <= !sn[3]; fi <= sn[2:0]; fq <= flows[sn[2:0]];
         uni <= us && port[15:3] == 13'd1792; mul <= group && port == 16'd4321;
         if (fv && fq[19:16] != 0 && (fq[20] ? mul && (fq[21] ? g254 : g239) && gr == fq[15:0] : uni && port[2:0] == fi)) begin
+`ifdef DL32_LL
+            roff <= oq;
+`endif
             known <= 1; rflow <= fi; rslots <= fq[19:16];
         end
 
@@ -127,7 +149,12 @@ module packet_in #(parameter SECOND = 0)(        // 1: port B. Its groups may be
         near <= same | after | before; age <= sum + shift + before; date <= low1 + shift[9:0] + before;
         near1 <= near; age255 <= age + 32'd255;
         in_time <= near1 && age255[31:9] == 0 && (!age255[8] || age255[7:4] == 0);
-        rel <= age[9:0] + {2'b00, lat}; ago <= age255[8] ? 8'd0 : ~age255[7:0];
+`ifdef DL32_LL
+        rel <= age[9:0] + {2'b00, effective};
+`else
+        rel <= age[9:0] + {2'b00, lat};
+`endif
+        ago <= age255[8] ? 8'd0 : ~age255[7:0];
     end
 
     // Step 3 of 4. `late` counts packets of which at least the first sample came too late to be played, or that follow another clock.
@@ -153,13 +180,24 @@ module packet_in #(parameter SECOND = 0)(        // 1: port B. Its groups may be
             kept <= ~kept; waits <= 1;
             spare <= rel[9] ? 8'd0 : rel[8] || rel[7:0] == 8'hFF ? 8'd254 : rel[7:0];
             seen[rflow] <= {n, from, seen[rflow][15:0] + 16'd1};
+`ifdef DL32_LL
+            woff <= roff;
+`endif
             wflow <= rflow; wslots <= rslots; wnw <= n; wdate <= date; wpast <= past;
         end
 
     // Step 4 of 4.
     // ---------------------------------------------------------------- what is still to be copied
         if (load) begin
-            run <= 1; flow <= wflow; slots <= wslots; nw <= wnw; d <= wdate; cpast <= wpast;
+            run <= 1; flow <= wflow; slots <= wslots; nw <= wnw; cpast <= wpast;
+`ifdef DL32_LL
+            // Keep wdate and the measured age in source time for flow_delay.
+            // Shift the copy into presentation time before its range checks,
+            // tag generation and addressing. Wrap the full 10-bit date.
+            d <= wdate + {2'b00, woff};
+`else
+            d <= wdate;
+`endif
             base <= 0; k <= 6'd63;
         end
         if (step) begin run <= run && more; base <= base1; d <= d1; k <= k1; end

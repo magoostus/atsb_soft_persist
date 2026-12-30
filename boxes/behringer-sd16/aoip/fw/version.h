@@ -9,8 +9,16 @@
 #define VERSION_H
 #include "box.h"
 
+#ifdef DL32_LL
+#define FW_LABEL  "PLL8 Up 12"
+#elif defined(DL32_ANALOG_GAIN)
+#define FW_LABEL  "PLL8 Unity MC"
+#elif defined(DL32_PLL8)
+#define FW_LABEL  "AoIP PLL8"
+#else
 #define FW_LABEL  "AoIP"                 /* on the owner's web page only, where the SoundGrid firmware of the same box says "Normal
                                             mode"; never in a name that goes on the network */
+#endif
 #define FW_MAKER  "ATSB"                 /* 8 characters at most: the fields for it are that long */
 #define FW_MODEL  BOX_NAME               /* 8 at most. Also the name of the product */
 #define FW_MAJOR  0

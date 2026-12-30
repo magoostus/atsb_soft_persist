@@ -41,7 +41,14 @@ module audio (
         if (reg_we) case (reg_a)
             CTL: {send_b, ctl} <= reg_wd[2:0];
             OFF: off <= reg_wd;
+`ifdef DL32_LL
+            // A tagged write programs only its flow. In that mode rings
+            // contain presentation times, and the read cursor follows now.
+            // Untagged writes retain the common offset for the board bench.
+            LATENCY: lat <= reg_wd[11] ? 8'd0 : reg_wd[7:0];
+`else
             LATENCY: lat <= reg_wd[7:0];
+`endif
             LOOK: look <= reg_wd[4:0];
             PEAK_SEL: peak_high <= reg_wd[1];
             default: ;
@@ -92,6 +99,9 @@ module audio (
         (.clk(clk), .start(rx_start), .stb(rx_stb), .at(rx_at), .b(rx_b), .f_end(rx_end), .f_ok(rx_ok), .f_len(rx_len),
         .us(rx_us), .group(rx_group), .udp(rx_udp), .port(rx_port), .on(rx_s[1]), .now(now), .now_t(now_t),
         .our_sec(sec), .our_first(first), .rate(rate), .lat(lat_now),
+`ifdef DL32_LL
+        .delay_we(reg_we && reg_a == LATENCY && reg_wd[11]),
+`endif
         .c16(c16), .out_we(reg_we && reg_a == OUTPUT), .flow_we({2{reg_we}} & {reg_a == RX_FLOW_B, reg_a == RX_FLOW}), .wd(reg_wd[26:0]),
         .look(look[2:0]), .looked(looked), .looked_ip(looked_ip), .we(jwe), .wa(jwa), .wq(jwd), .kept(kept), .late(late), .bad(bad), .spare(spare),
         .take(looks && look[4]), .taken(taken), .early(early));
@@ -139,16 +149,28 @@ module audio (
     // A round when the last sample of a packet has been stored; the time of its first one is noted when that is stored.
     reg go = 0; reg [4:0] rdate = 0;
     wire store = ph == STORE;
+`ifdef DL32_LL
+    always @(posedge c16) if (store && tx_on && now[1:0] == 2'd3) begin go <= ~go; rdate <= now[4:0]; end
+`else
     always @(posedge c16) if (store && tx_on && now[2:0] == 3'd7) begin go <= ~go; rdate <= now[4:0]; end
+`endif
     // Settings: header bytes, input of each slot, size, at 0, 48 and 56 of each flow.
     wire set_head = reg_a == TX_HEAD, set_slot = reg_a == TX_SLOT, set_flow = reg_a == TX_FLOW;
     wire [9:0] ra; wire [7:0] rh; wire [23:0] rs; wire sent;
     input_ring ring (.c16(c16), .s_we(qv && !qch[5]), .s_a({now[4:0], qch[4:0]}), .s_d(qs),
         .h_we(reg_we && (set_head || set_slot || set_flow)),
         .h_a({1'b0, set_head ? reg_wd[16:8] : {reg_wd[10:8], set_slot ? {3'b110, reg_wd[7:5]} : 6'd56}}),
+`ifdef DL32_LL
+        .h_d(set_head ? reg_wd[7:0] : set_slot ? {2'b00, reg_wd[11], reg_wd[4:0]} : reg_wd[7:0]), .clk(clk), .ra(ra), .h(rh), .s(rs));
+`else
         .h_d(set_head ? reg_wd[7:0] : set_slot ? {2'b00, reg_wd[11], reg_wd[4:0]} : {1'b0, reg_wd[6:0]}), .clk(clk), .ra(ra), .h(rh), .s(rs));
+`endif
     audio_tx #(.IW(5)) tx (.clk(clk), .en(tx_en), .on(tx_s[1]), .on_b(tb_s[1]), .go(go), .date(rdate),
+`ifdef DL32_LL
+        .c16(c16), .head_we(reg_we && reg_a == TX_HEAD_B), .head_f(reg_wd[16:14]), .head_n(reg_wd[13:8]), .head_d(reg_wd[7:0]), .note(store && now[1:0] == 0), .na(now[4:2]), .when_({sec, smp}),
+`else
         .c16(c16), .head_we(reg_we && reg_a == TX_HEAD_B), .head_f(reg_wd[16:14]), .head_n(reg_wd[13:8]), .head_d(reg_wd[7:0]), .note(store && now[2:0] == 0), .na(now[4:3]), .when_({sec, smp}),
+`endif
         .ra(ra), .h(rh), .s(rs), .idle(txq_idle), .hold(tx_hold), .txen(txen), .txd(txd), .txen_b(txen_b), .txd_b(txd_b), .sent(sent));
 
     // ---------------------------------------------------------------- counters, and what the processor reads

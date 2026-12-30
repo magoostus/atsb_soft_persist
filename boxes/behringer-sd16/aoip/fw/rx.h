@@ -52,6 +52,10 @@ extern rx_out_t rx_out[RX_CHANNELS];
 extern uint8_t rx_changes;
 /* So many samples behind the network the outputs play: dev.latency_ns, or more if the packets or the record of a sender in use need it. */
 extern uint32_t rx_latency;
+#ifdef DL32_LL
+/* Actual programmed offset in samples, or zero while unpatched or negotiating. */
+unsigned rx_playout(unsigned out);
+#endif
 
 /* The part of a request on port 4440 that is about our outputs, code `op` 0x3000 to 0x3fff: appends the content of the answer
  * to `m` and returns the result code (msg.h). `req`: the whole request, `len` bytes, 10 at least. */

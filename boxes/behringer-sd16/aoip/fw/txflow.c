@@ -91,6 +91,35 @@ static int channels_right(const uint8_t *p, unsigned n)
     return any != 0;
 }
 
+#ifdef DL32_LL
+/* One 16-sample interval, including Ethernet overhead, gap and preamble.
+ * Repeated inputs take slots too. Leave 20 Mb/s for control traffic and
+ * scheduling margin. Count configured flows even when the link is down. */
+static unsigned bytes16(unsigned slots, unsigned samples)
+{
+    return wire(slots * samples) << (samples == 4 ? 2 : samples == 8 ? 1 : 0);
+}
+
+static int fits(unsigned slots, unsigned samples, unsigned but)
+{
+    unsigned line = bytes16(slots, samples);
+    for (unsigned k = 0; k < TX_FLOWS; k++) {
+        const txflow_t *f = &txflow[k];
+        if (!f->slots || but >> k & 1) continue;
+        slots += f->slots;
+        line += bytes16(f->slots, f->samples);
+    }
+    return slots <= TX_SLOTS_ALL && line * dev.rate->hz <= 160000000u;
+}
+
+uint32_t txflow_bytes(unsigned side)
+{
+    uint32_t sum = 0;
+    for (const txflow_t *f = txflow; f < txflow + TX_FLOWS; f++)
+        if (f->plays >> side & 1) sum += bytes16(f->slots, f->samples);
+    return sum * dev.rate->hz / 16u;
+}
+#else
 /* The line has time for a flow of `slots` channels in packets of `samples` beside those that are there, the places of the bits in `but` not
  * counted. Up to 48 kHz that is a matter of the slots alone. Above, all packets of a round must have begun before the input ring writes
  * over their samples (ROUND_MOST), and what leaves in the time of 16 samples, small packets twice, may not fill the line (LINE_MOST). */
@@ -112,6 +141,7 @@ uint32_t txflow_bytes(unsigned side)
     for (const txflow_t *f = txflow; f < txflow + TX_FLOWS; f++) if (f->plays >> side & 1) sum += wire(f->slots * f->samples) * (dev.rate->hz / f->samples);
     return sum;
 }
+#endif
 
 /* A place for the flow `w`: the one that goes to the same port of the receiver already, on the network in `net`, or the lowest free one.
  * TX_FLOWS: there is none, or the line has no time for it. */
@@ -146,8 +176,13 @@ static unsigned read_start(txflow_t *f, const udp_in_t *in, unsigned len, unsign
     if (!more) more = at + 2 + 2 * n;    /* the block that has the samples per packet */
     if (more + 6 > len) return BAD_FORMAT;
     samples = rd16(req + more + 4);
+#ifdef DL32_LL
+    if (rd32(req + 12) != dev.rate->hz || rd32(req + 16) != SAMPLE_BITS || samples < 4 || !channels_right(req + at, n)) return BAD_FORMAT;
+    fill(f, req + at, n, samples < 8 ? 4 : samples < 16 ? 8 : 16);         /* the receiver sorts by time stamp: smaller packets than asked for are right too */
+#else
     if (rd32(req + 12) != dev.rate->hz || rd32(req + 16) != SAMPLE_BITS || samples < 8 || !channels_right(req + at, n)) return BAD_FORMAT;
     fill(f, req + at, n, samples < 16 ? 8 : 16);         /* the receiver sorts by time stamp: smaller packets than asked for are right too */
+#endif
     for (unsigned i = 0; i < targets; i++) {
         unsigned t = rd16(req + 24 + 2 * i), side = nets == 1 ? net.port : i;
         if (t + 8 > len) return BAD_FORMAT;
@@ -356,6 +391,27 @@ unsigned txflow_group(unsigned id, const uint8_t *ch, unsigned n)
     info_changed(0x0104);
     return MSG_OK;
 }
+
+#ifdef DL32_MC_BOOT
+void txflow_boot(void)
+{
+    static uint8_t tried;
+    _Static_assert(TX_CHANNELS == 32 && TX_SLOTS == 8 && TX_SLOTS_ALL >= 32 && TX_FLOWS >= 4, "DL32 boot layout");
+    if (tried || (!side_used(SIDE_A) && !side_used(SIDE_B))) return;
+    tried = 1;
+    /* Same order as a controller starting with an empty box. The input
+     * numbers are 16-bit big-endian. Existing discovery, clock gating,
+     * redundancy and packet sizing all remain in the usual flow path. */
+    uint8_t channels_be[16] = {0};
+    for (unsigned bank = 0; bank < 4; bank++) {
+        for (unsigned i = 0; i < 8; i++) channels_be[2 * i + 1] = (uint8_t)(8 * bank + i + 1);
+        if (txflow_group(TX_FLOWS - bank, channels_be, 8) == MSG_OK) continue;
+        /* No partial preset. Only remove the groups created on this call. */
+        while (bank) { bank--; group_off(TX_FLOWS - bank - 1); }
+        return;
+    }
+}
+#endif
 
 void txflow_group_end(unsigned id)
 {

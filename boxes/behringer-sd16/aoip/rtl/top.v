@@ -310,7 +310,12 @@ module top #(
     wire [7:0] chain_len;
 `else
     wire pre_en = pre_ok & (NO_PREAMPS == 0);
+`ifdef DL32_PLL8
+    wire pll_speed_ok;
+    wire run = mcu_run & adda_alive & pll_speed_ok;
+`else
     wire run = mcu_run & adda_alive;
+`endif
 `endif
     mcu_bus #(.CHAIN(CHAIN)) mb (.clk(clk16), .sck(spi_clk), .sel0_n(sel0_n), .sel1_n(sel1_n), .mosi(spi_mosi),
                 .miso(miso), .miso_oe(miso_oe), .run(run), .link(link0 | link1),
@@ -342,10 +347,12 @@ module top #(
     // Configuration port: when the MCU talks on its peripheral bus (SEL1) with register 0x0B at 0, it is talking to
     // the PLL. Its lines are then connected to the PLL as they are; outside a selection, clock and data stay at 0
     // (the PLL does not see the traffic of the register bus).
+`ifndef DL32_PLL8
     wire pll_sel = ~sel1_n & (r0b[2:0] == `MCU_PLL);
     assign pll_cs_n = ~pll_sel;
     assign pll_sck = pll_sel & spi_clk;
     assign pll_din = pll_sel & spi_mosi;
+`endif
 
 `ifdef NO_AUDIO
     assign adc_rst_n = 1'b0, dac_rst_n = 1'b0;
@@ -386,7 +393,14 @@ module top #(
     wire [2:0] clkctl;                   // bit 2: converters in double speed
     wire [17:0] rate;                    // sample rate, Hz
     wire [31:0] pll_m;
+`ifdef DL32_PLL8
+    // No MCU passthrough to the PLL. Keep wclk at Fs for the existing monitor.
+    dl32_pll8 clock8 (.clk16(clk16), .clk100(clk), .resetn(resetn), .rate(rate), .trim(trim),
+        .ctl(clkctl), .pll_clk(pll_clk), .ref64(pll_in), .cs_n(pll_cs_n), .sck(pll_sck),
+        .din(pll_din), .speed_ok(pll_speed_ok));
+`else
     assign pll_in = wclk;
+`endif
 `ifdef SIM
     assign pll_clk = pll_out;
 `else

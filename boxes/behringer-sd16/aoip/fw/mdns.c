@@ -33,7 +33,11 @@ static const char services[] = "_services._dns-sd._udp.local";
 static const char model[9] = FW_MODEL;
 static const char txt_arc[] = "arcp_vers=2.8.9|arcp_min=0.2.4|router_vers=4.4.0|router_info=" FW_MODEL "|" MAKER;
 static const char txt_cmc[] = "id=%|process=0|cmcp_vers=1.2.0|cmcp_min=1.0.0|server_vers=4.1.0|channels=0x6000004d|" MAKER;
+#ifdef DL32_LL
+static const char txt_chan[] = "txtvers=2|dbcp1=0x1200|id=#|dbcp=0x1004|rate=!|en=24|pcm=3 4|enc=24|latency_ns=250000|fpp=4,4|nchan=8|~|\"|at2";
+#else
 static const char txt_chan[] = "txtvers=2|dbcp1=0x1200|id=#|dbcp=0x1004|rate=!|en=24|pcm=3 4|enc=24|latency_ns=1000000|fpp=8,8|nchan=8|~|\"|at2";
+#endif
 /* The record of a multicast flow, <number>@<unit>, as a real unit has it: receivers join the group and ask us for nothing. */
 static const char txt_bund[] = "txtvers=1|id=#|nchan=&|latency_ns=1000000|fpp=16|rate=!|enc=24|at2|a.0=239.255.^|p.0=4321";
 _Static_assert(TX_LATENCY_NS == 1000000 && TX_SLOTS == 8 && SAMPLE_BITS == 24, "text of the channel record");

@@ -26,6 +26,10 @@ void device_init(const uint8_t mac[6], unsigned position)
     dev.position = (uint8_t)position;
     dev.rate = device_default_rate();
     dev.latency_ns = LATENCY_START;
+#ifdef DL32_LL
+    dev.ptp2 = 3;     /* one designated bridge, prefer a qualified v2 source */
+    dev.priority1 = 248;
+#endif
 }
 
 void channel_name(unsigned ch, char *s)

@@ -55,8 +55,16 @@ static ptp1_order_t lost;                /* the last leader that fell silent, */
 static uint32_t lost_ms;                 /* and when */
 static uint8_t went;                     /* whose departure is to be told: 1 + network of a Sync, 0 a Delay_Req */
 
+#ifdef DL32_LL
+#include "ptp2_follow.h"
+#endif
+
 void clock_reset(void)
 {
+#ifdef DL32_LL
+    p2_clear();
+    bridge_clear();
+#endif
     follow_reset(&follow);
     steps = 0;
     for (unsigned i = 0; i < NET_PORTS; i++) side[i].begun = side[i].there = side[i].leads = 0;
@@ -83,6 +91,14 @@ void clock_net(unsigned i, int up, uint32_t ms)
     struct side *const s = &side[i];
     int alone = !side[i ^ 1].up;
     s->up = up != 0; s->leads = 0;
+#ifdef DL32_LL
+    if (p2_mode() >= 2) {
+        s->begun = s->there = 0;
+        bridge_net(i,ms);
+        return;
+    }
+    if (using_v2) { if (!up && p2.valid && src == i) clock_reset(); return; }
+#endif
     if (up) {
         s->begun = s->there = 0;         /* a follower listens for its leader again before it leads */
         if (!alone) return;
@@ -104,6 +120,9 @@ void clock_rate(const rate_t *to, uint32_t st, uint32_t ms)
     since = st; since_ms = ms;
     side[0].time = side[1].time = UNKNOWN;       /* positions noted before belong to the old rate */
     side[0].seq = side[1].seq = 0;
+#ifdef DL32_LL
+    if (p2_mode()) { dev.rate = to; clock_reset(); return; }
+#endif
     if (clk.role == CLOCK_SEARCH || !clk.sec) { dev.rate = to; clock_reset(); return; }  /* no time found yet: nothing to keep */
     lead_time((uint64_t)st << 16, &sec, &ns);
     dev.rate = to;
@@ -118,7 +137,11 @@ void clock_rate(const rate_t *to, uint32_t st, uint32_t ms)
 /* ---- whose time is the better one */
 void clock_us(uint8_t us[8]) { memcpy(us, dev.mac, 6); us[6] = 0; us[7] = (uint8_t)(net.port + 1); }
 
-const ptp1_order_t *clock_followed(void) { return clk.role == CLOCK_LEADER ? 0 : &side[src].best; }
+const ptp1_order_t *clock_followed(void) { return clk.role == CLOCK_LEADER
+#ifdef DL32_LL
+    || using_v2 >= 2
+#endif
+    ? 0 : &side[src].best; }
 
 /* How good our own clock is. */
 static void our_rank(uint8_t *r) { r[0] = !dev.preferred; r[1] = PTP1_STRATUM; memcpy(r + 2, dev.mac, 6); }
@@ -186,6 +209,10 @@ static void take_over(uint32_t ms, uint32_t st)
     lead_where(ms);
 }
 
+#ifdef DL32_LL
+#include "bridge.h"
+#endif
+
 /* ---- whom we follow */
 
 /* Goes over to the leader of the other network if there is a reason to: ours is silent, or that one has the better clock, and nobody will hear the change; or ours is silent for so
@@ -238,6 +265,10 @@ ONE_COPY int clock_packet(const udp_in_t *in, uint32_t ms)
     struct side *const s = &side[net.port];
     /* It waited in the queue while the rate changed: its position was counted at the old one. */
     if (ms - since_ms < 1000 && (int32_t)((uint32_t)(in->pos >> 16) - since) <= 0) return 0;
+#ifdef DL32_LL
+    if (p2_mode() >= 2) return bridge_packet(in,ms);
+    if (using_v2) return p2_packet(in,ms);
+#endif
     our_order(&ours);
     ptp1_parse(in->data, in->len, ours.source, &m);
 #ifdef BOX_COUNTS_ANSWERS
@@ -273,6 +304,10 @@ ONE_COPY int clock_packet(const udp_in_t *in, uint32_t ms)
 
 int clock_tick(uint32_t ms, uint32_t st)
 {
+#ifdef DL32_LL
+    if (p2_mode() >= 2) return bridge_tick(ms,st);
+    if (using_v2) return p2_tick(ms);
+#endif
     for (struct side *s = side; s < side + NET_PORTS; s++) if (s->up && !s->begun) { s->begun = 1; s->good = s->any = ms; }
     if (clk.role != CLOCK_LEADER) {
         if (clk.role == CLOCK_SEARCH && !side[src].up) src ^= 1;
@@ -308,6 +343,9 @@ int clock_tick(uint32_t ms, uint32_t st)
 void clock_departed(uint64_t pos, uint32_t ms)
 {
     (void)ms;
+#ifdef DL32_LL
+    if (went > NET_PORTS) { bridge_departed(pos); return; }
+#endif
     if (!went) { follow_sent(&follow, pos); return; }
     net_use(went - 1u);
     lead_departed(pos);

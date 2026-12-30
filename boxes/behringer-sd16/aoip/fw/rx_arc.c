@@ -86,7 +86,13 @@ static unsigned flows(msg_t *m, unsigned first)
         }
         msg_align(m);
         msg_at16(m, record + 20 + 2 * n, m->n);
+#ifdef DL32_LL
+        /* rate_ns truncates with a rounded-down reciprocal. Round the
+         * result up to the nanosecond for this integer sample offset. */
+        stencil_put(state, runs ? active(f) << 16 | 1 : WHY_IN_PROGRESS << 16, rate_ns((uint64_t)p->latency << 16) + 1u);
+#else
         stencil_put(state, runs ? active(f) << 16 | 1 : WHY_IN_PROGRESS << 16, dev.latency_ns);
+#endif
     }
     return MSG_OK;
 }

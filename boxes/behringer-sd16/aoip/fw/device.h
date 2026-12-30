@@ -57,6 +57,9 @@ typedef struct device {
     const rate_t *next_rate;             /* the one asked for, until main.c has changed to it; may be the same; 0: none */
     uint8_t  position;                   /* of the OUT switch at power-up. Turned later it changes nothing */
     uint8_t  preferred;                  /* we want to lead the clock */
+#ifdef DL32_LL
+    uint8_t ptp2, priority1;
+#endif
     uint32_t latency_ns;                 /* delay of our outputs chosen in the controller; rx.c plays later if a flow needs it */
     uint32_t identify_until;             /* the LEDs blink until then, ms; 0: no. net_turn.h sets it back to 0 */
 } device_t;

@@ -16,13 +16,17 @@
 
 #define TX_FLOWS       8
 #define TX_SLOTS       8                 /* channels in one flow */
+#ifdef DL32_LL
+#define TX_SLOTS_ALL   48                /* includes repeated channels; eight flow descriptors in total */
+#else
 #define TX_SLOTS_ALL   32                /* channels in all flows together: what the round of 16 samples has time for */
-#define TX_LATENCY_NS  1000000u          /* the least latency a receiver should use with us, said in all records: 16 samples and the
+#endif
+#define TX_LATENCY_NS  1000000u          /* multicast floor (also unicast on stock builds): 16 samples and the
                                             wait behind the other flows, on a port with 100 Mb/s */
 
 typedef struct {
     uint8_t  slots;                      /* channels per packet, 1 to TX_SLOTS; 0: the place is free */
-    uint8_t  samples;                    /* per packet: 8 or 16 */
+    uint8_t  samples;                    /* per packet: 8 or 16; also 4 on DL32_LL */
     uint8_t  input[TX_SLOTS];            /* channel of each slot, 1 to 16; 0: silence */
     union {
         struct { uint32_t ip, port; };   /* of the receiver, or the multicast group: on A */
@@ -58,6 +62,10 @@ void txflow_side_b(void);
 /* Our address or the sample rate has changed, or the link was away: the flows to receivers end. Those to groups go on from the new
  * address, as far as the line still has time for them at this rate; the others of them end, the lowest numbers first. */
 void txflow_reset(void);
+#ifdef DL32_MC_BOOT
+/* Called after network changes. Installs the DL32 split just once per boot. */
+void txflow_boot(void);
+#endif
 
 /* A controller makes multicast flow `id` (1 to TX_FLOWS, a number that it chose and that must be free) of the `n` inputs at `ch`, 16 bits
  * each, 0: silence. Flows to receivers that carry nothing but these inputs make room for it. Returns the result for the controller. */

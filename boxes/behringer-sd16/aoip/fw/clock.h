@@ -23,6 +23,11 @@ typedef struct {
     uint8_t  role;                       /* enum clock_role */
     uint8_t  locked;                     /* time and speed are right: audio may run */
     uint8_t  steps;                      /* changes when `off` or the numbering of the seconds does, wraps */
+#ifdef DL32_LL
+    uint8_t ref, hold, v1tx, v2tx, split, uplink;
+    uint8_t v2parent[8], v2port;
+    uint8_t gm[8];    /* PTPv2 grandmaster identity */
+#endif
     uint8_t  leader[8];                  /* address and port of the leader, ourselves included; zeros while there is none */
     int32_t  trim;                       /* correction of our sample rate, 1/16384 Hz: 13 are about 0.0165 ppm */
     uint32_t off;                        /* network sample number = local counter + off */

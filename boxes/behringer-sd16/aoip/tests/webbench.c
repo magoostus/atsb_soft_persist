@@ -49,6 +49,9 @@ clock_now_t clk;
 txflow_t txflow[TX_FLOWS];
 rx_out_t rx_out[RX_CHANNELS];
 uint32_t rx_latency = 48;
+#ifdef DL32_LL
+unsigned rx_playout(unsigned i) { return rx_out[i].state == RX_RUN ? 12u << (i % 4) : 0; }
+#endif
 
 static uint32_t buf[(42 + PKT_MAX + 4) / 4 + 1], hw_peak[SG_NPRE + SG_NOUT], hw[WEB_HW] = { 3 }, aud[32] = { [AUD_SEC_POS] = 0xff0000 };
 static const char *program;
@@ -165,6 +168,12 @@ int main(int argc, char **argv)
             net_use(port);
             if (port) net_tick(a, address_link((int)b, a)); else address_tick(a, address_link((int)b, a));
         } else if (line[0] == 'Y' && sscanf(line + 1, "%u", &a) == 1 && a < NET_PORTS) port = a;
+#ifdef DL32_LL
+        /* U <ms> <stride> <ticks> advances the production counter without real time. */
+        else if (line[0] == 'U' && sscanf(line + 1, "%u %u %u", &a, &b, &c) == 3) {
+            while (c--) { web_uptime_tick(a); a += b; }
+        }
+#endif
         else if (line[0] == 'S' && sscanf(line + 1, "%u %u %u", &a, &b, &c) == 3) { side_step(b, c, a); printf("side %u %u\n", side_state(SIDE_A), side_state(SIDE_B)); continue; }
         else if (line[0] == 'G' && sscanf(line + 1, "%x %x %x", &a, &b, &c) == 3) {
             if (!a) address_free(SIDE_A); else if (!address_fix(SIDE_A, a, b, c)) { puts("no"); continue; }

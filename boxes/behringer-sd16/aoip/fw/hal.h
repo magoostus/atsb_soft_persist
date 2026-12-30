@@ -60,7 +60,7 @@
 enum {
     AUD_CTL = 0,                         /* W: AUD_RECEIVE | AUD_SEND. R: audio packets received and kept [31:16], sent [15:0] */
     AUD_OFF = 1,                         /* W: network sample number minus R_ST. R: packets damaged */
-    AUD_LATENCY = 2,                     /* W: the outputs play that many samples behind the network, 24 to 240. R: 15:0 gaps heard, 31:16 packets of both ports that came
+    AUD_LATENCY = 2,                     /* W: the outputs play that many samples behind the network, 12 to 240 at 48 kHz with DL32_LL, normally 24 to 240. R: 15:0 gaps heard, 31:16 packets of both ports that came
                                             too early: their last samples were more than 255 ahead of the outputs, and dropped */
     AUD_SEC_POS = 3,                     /* W: network sample number at the start of a second. R: 15:0 packets late or of another time,
                                             23:16 least time to spare since the last read, in samples, 255: none came */
@@ -82,6 +82,10 @@ enum {
 /* A box with 32 inputs (audio_s32.v): AUD_LEVEL has channels 0 to 31 for the inputs and 32 to 47 for the outputs, AUD_AES_RATE does nothing, and the peaks are 24 of the 48, inputs
  * first: this in AUD_PEAK_SEL asks for the upper 24 (peaks_wide.h). */
 #define AUD_PEAKS_HIGH 2u
+#ifdef DL32_LL
+/* Write the delay before enabling a receive flow. One entry covers both networks. */
+static inline uint32_t aud_playout(unsigned flow, unsigned samples) { return 0x800u | flow << 8 | samples; }
+#endif
 #define AUD_RECEIVE   1u                 /* the outputs play; at 0 they fade to silence at once */
 #define AUD_SEND      2u                 /* the transmit flows send */
 #define AUD_LOOK_PORT(v)  ((v) >> 16)    /* UDP port that the last packet of the flow came from */
@@ -96,7 +100,14 @@ static inline uint32_t aud_rx_flow(unsigned flow, unsigned slots, uint32_t group
     return flow << 24 | (group ? 1u << 20 : 0) | slots << 16 | (group >> 8 & 0xff00) | group >> 24;
 }
 /* Transmit flow `flow` sends `slots` channels, 1 to 8, in packets of 8 or 16 samples; `slots` = 0: off. Written last. */
+#ifdef DL32_LL
+static inline uint32_t aud_tx_flow(unsigned flow, unsigned slots, unsigned samples)
+{
+    return flow << 8 | (samples == 4 ? 128u : samples == 16 ? 16u : 0u) | slots;
+}
+#else
 static inline uint32_t aud_tx_flow(unsigned flow, unsigned slots, unsigned samples) { return flow << 8 | (samples == 16 ? 1u << 4 : 0) | slots; }
+#endif
 /* Slot `slot` of it carries input `input` (1 to 16, or 32), 0: silence. The bit that says that there is one lies above the number: with 32 inputs beyond the slot and the flow. */
 static inline uint32_t aud_tx_slot(unsigned flow, unsigned slot, unsigned input) { return flow << 8 | slot << 5 | (input ? (BOX_INPUTS > 16 ? 1u << 11 : 16) | (input - 1) : 0); }
 /* Byte `at` (0 to 42) of its packets: Ethernet, IPv4 and UDP header, then 0x02. */

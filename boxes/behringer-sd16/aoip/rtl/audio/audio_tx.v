@@ -48,7 +48,11 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
     input on_b,                          // the same for port B alone
     input c16, input head_we, input [2:0] head_f, input [5:0] head_n, input [7:0] head_d,          // settings of port B (tx_head_b.v)
     input go, input [4:0] date,          // a round (toggle), place of its last sample in the ring; stable until the next one
+`ifdef DL32_LL
+    input note, input [2:0] na, input [48:0] when_,         // {second, sample in it} of the first of 8 samples, whose place
+`else
     input note, input [1:0] na, input [48:0] when_,         // {second, sample in it} of the first of 8 samples, whose place
+`endif
                                                                        // in the ring is 8 x na
     output reg [IW+4:0] ra = 0, input [7:0] h, input [23:0] s,            // input_ring.v
     input idle, output reg hold = 0,     // transmitter of the processor: held back, and free
@@ -61,7 +65,17 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
     localparam [5:0] HEAD = 6'd43, BODY = 6'd51;
 
     reg [2:0] gos = 0;
+`ifdef DL32_LL
+    // Three independent cursors. Each counts rounds including the one
+    // in progress. Return to the shortest packet at frame boundaries.
+    reg [2:0] q4 = 0, q8 = 0, q16 = 0;
+    reg [4:0] d4 = 0, d8 = 0, d16 = 0;
+    reg [2:0] f4 = 0, f8 = 0, f16 = 0;
+    reg [1:0] pass = 0;
+    wire [2:0] pend = q4 | q8 | q16;
+`else
     reg [1:0] pend = 0; reg [4:0] ldate = 0;             // rounds that wait, last sample of the last one
+`endif
     reg [4:0] cdate = 0;                 // last sample of the round under way
     reg [1:0] st = FREE;
     wire come = gos[2] != gos[1], begins = st == FREE && pend != 0 && on;
@@ -72,7 +86,11 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
     reg [31:0] crc = 0, crc_b = 0;
     reg [7:0] bcur = 0, bnext = 0, bcur_b = 0, bnext_b = 0; reg blast = 0;
     reg to_a = 0, to_b = 0;              // it leaves through port A, through port B
+`ifdef DL32_LL
+    reg four = 0; reg size = 0; reg [3:0] slots = 0;   // 16 samples; channels
+`else
     reg size = 0; reg [3:0] slots = 0;   // 16 samples; channels
+`endif
     reg [5:0] ni = 0;                    // rank of the byte being prepared, BODY from there on
     reg [1:0] ps = 0;                    // its place in the sample
     reg [23:0] scur = 0; reg last = 0;   // that sample; it is the last one
@@ -81,7 +99,18 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
     reg [3:0] pw = 0; reg son = 0; reg [IW-1:0] ch = 0;
     // `h`: the size of flow f; bit 5: on port B too, bit 6: not on port A
     wire want_b = h[5] && on_b;
+`ifdef DL32_LL
+    // Bit 7 requests four samples. Otherwise bit 4 selects 16 vs 8.
+    wire due = h[3:0] != 0 && (!h[6] || want_b) &&
+               (h[7] ? pass == 0 : h[4] ? pass == 2 : pass == 1);
+    wire urgent = (pass != 0 && q4 != 0) || (pass == 2 && q8 != 0);
+    wire advance = (st == LOOK && w == 7 && (!due || !on)) ||
+                   (st == SEND && en && seg == GAP && dib == 3 && sc == 11);
+    wire wrap = advance && f == 7;
+    wire push4 = come && on, push8 = push4 && date[2], push16 = push8 && date[3];
+`else
     wire due = h[3:0] != 0 && (!h[4] || cdate[3]) && (!h[6] || want_b);
+`endif
     wire step = en && dib == 2'd3;
     // Decided in the cycle before `en`, since nothing that they look at changes in it: at once, these were the longest path of the audio.
     wire ends = dib == 2'd3 && (seg == PRE ? sc == 4'd7 : seg == DATA && !blast);
@@ -89,15 +118,31 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
     always @(posedge clk) begin next1 <= ends; take1 <= ends && (ni == BODY - 1'b1 || (ni == BODY && ps == 2'd2)); end
     wire next = en && next1;             // the next byte is taken now
     wire take = en && take1;             // and the one after it starts a sample
+`ifdef DL32_LL
+    wire [3:0] nmax = four ? 4'd3 : size ? 4'd15 : 4'd7;
+`else
     wire [3:0] nmax = size ? 4'd15 : 4'd7;
+`endif
 
+`ifdef DL32_LL
+    (* ram_style = "distributed" *) reg [48:0] notes [0:7];
+`else
     (* ram_style = "distributed" *) reg [48:0] notes [0:3];
+`endif
 `ifdef SIM
+`ifdef DL32_LL
+    integer i; initial for (i = 0; i < 8; i = i + 1) notes[i] = 0;
+`else
     integer i; initial for (i = 0; i < 4; i = i + 1) notes[i] = 0;
+`endif
 `endif
     always @(posedge c16) if (note) notes[na] <= when_;
     wire [31:0] sec; wire [16:0] smp;
+`ifdef DL32_LL
+    assign {sec, smp} = notes[t[4:2]];   // of this packet: `t` stands at its first sample until byte 50 has been taken
+`else
     assign {sec, smp} = notes[t[4:3]];   // of this packet: `t` stands at its first sample until byte 50 has been taken
+`endif
 
     wire other; wire [7:0] hb;           // the byte is another one on port B
     tx_head_b head_b (.c16(c16), .we(head_we), .wf(head_f), .wn(head_n), .wd(head_d), .clk(clk), .f(f), .n(ni), .other(other), .q(hb));
@@ -134,7 +179,11 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
         end
         if (st == WAIT) begin
             ni <= 0; ps <= 0; sl <= 0; n <= 0; last <= 0;
+`ifdef DL32_LL
+            t <= cdate - {1'b0, h[7] ? 4'd3 : h[4] ? 4'd15 : 4'd7};
+`else
             t <= cdate - {1'b0, h[4] ? 4'd15 : 4'd7};
+`endif
         end
     end
 
@@ -147,7 +196,20 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
         case (st)
             FREE: begin
                 f <= 0; w <= 0;
+`ifdef DL32_LL
+                if (begins) begin
+                    st <= LOOK;
+                    if (q4 != 0) begin
+                        pass <= 0; f <= f4; cdate <= d4 - {q4 - 3'd1, 2'b00};
+                    end else if (q8 != 0) begin
+                        pass <= 1; f <= f8; cdate <= d8 - {q8[1:0] - 2'd1, 3'b000};
+                    end else begin
+                        pass <= 2; f <= f16; cdate <= d16 - {~q16[0], 4'b0000};
+                    end
+                end
+`else
                 if (begins) begin cdate <= ldate - {pend - 2'd1, 3'b000}; st <= LOOK; end
+`endif
                 else hold <= 0;
             end
             LOOK: begin
@@ -158,10 +220,18 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
                     else f <= f + 1'b1;
                 end
             end
+`ifdef DL32_LL
+            WAIT: if (urgent && on) begin st <= FREE; w <= 0; end else if (en) begin
+`else
             WAIT: if (en) begin
+`endif
                 if (!hold) hold <= 1;    // first hold the other transmitter, then wait for the end of its frame
                 else if (idle) begin
+`ifdef DL32_LL
+                    four <= h[7]; size <= h[4]; slots <= h[3:0]; to_a <= !h[6]; to_b <= want_b;
+`else
                     size <= h[4]; slots <= h[3:0]; to_a <= !h[6]; to_b <= want_b;
+`endif
                     seg <= PRE; sc <= 0; dib <= 0; crc <= 32'hFFFFFFFF; crc_b <= 32'hFFFFFFFF;
                     st <= due && on ? SEND : LOOK;
                 end
@@ -185,14 +255,38 @@ module audio_tx #(parameter IW = 4)(      // bits of the number of an input: 4 f
                 end
                 GAP: begin               // 12 bytes
                     txen <= 0; txd <= 0; txen_b <= 0; txd_b <= 0;
+`ifdef DL32_LL
+                    if (step && sc == 4'd11) begin w <= 0; st <= FREE; end
+`else
                     if (step && sc == 4'd11) begin f <= f + 1'b1; w <= 0; st <= f == 3'd7 ? FREE : LOOK; end
+`endif
                 end
             endcase
         endcase
         if (next) begin bcur <= bnext; bcur_b <= bnext_b; blast <= ni == BODY && ps == 2'd2 && last; end
         else if (en) begin bcur <= {2'b00, bcur[7:2]}; bcur_b <= {2'b00, bcur_b[7:2]}; end
+`ifdef DL32_LL
+        if (push4) d4 <= date;
+        if (push8) d8 <= date;
+        if (push16) d16 <= date;
+        if (!on) begin
+            q4 <= 0; q8 <= 0; q16 <= 0;
+            f4 <= 0; f8 <= 0; f16 <= 0;
+        end else begin
+            if (push4 != (wrap && pass == 0)) q4 <= push4 ? q4 + 1'b1 : q4 - 1'b1;
+            if (push8 != (wrap && pass == 1)) q8 <= push8 ? q8 + 1'b1 : q8 - 1'b1;
+            if (push16 != (wrap && pass == 2)) q16 <= push16 ? q16 + 1'b1 : q16 - 1'b1;
+            if (advance) case (pass)
+                0: f4 <= f + 1'b1;
+                1: f8 <= f + 1'b1;
+                2: f16 <= f + 1'b1;
+                default: ;
+            endcase
+        end
+`else
         if (come) ldate <= date;
         if (come != begins) pend <= come ? pend + 1'b1 : pend - 1'b1;
         if (!on) pend <= 0;
+`endif
     end
 endmodule

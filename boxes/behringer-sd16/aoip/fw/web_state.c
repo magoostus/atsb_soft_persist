@@ -53,17 +53,39 @@ static unsigned put_name(uint8_t *d, unsigned n, const char *s)
 #else
 #define FIELDS_CHAIN ""
 #endif
+#ifdef DL32_ANALOG_GAIN
+#define FIELD_STEP BOX_PER_INPUT "2step\0"
+#else
+#define FIELD_STEP ""
+#endif
+#ifdef DL32_LL
+#define FIELD_DELAY "14latency_us\0" BOX_PER_OUTPUT "3rx_samples\0"
+#define FIELD_PTP "11ptp\0" "83gm\0" "11refsrc\0" "11hold\0" "11v1tx\0" "11v2tx\0" "11split\0" "11uplink\0" "13priority1\0" "1:uptime_s\0"
+#define LAT_WIDTH "14"
+#else
+#define FIELD_DELAY ""
+#define FIELD_PTP ""
+#define LAT_WIDTH "11"
+#endif
 static const char ws_fields[] =
-    "11locked\0" "11clock\0" "15rate\0" "11preferred\0" "11address\0" "11identify\0" "15damaged\0" "15gaps\0" "17offset\0" "13behind\0" BOX_PER_OUTPUT "1state\0" "21nets\0" BOX_PER_OUTPUT "1ways\0" "\0"
-    BOX_PER_INPUT "2gain\0" BOX_PER_INPUT "1p48\0" BOX_PER_ANALOGUE "2ref\0" "\0"
-    BOX_PER_INPUT "3in\0" BOX_PER_ANALOGUE "3out\0" BOX_LIST_DIGITAL "3aes\0" FIELD_MUTE_ALL FIELD_KEPT FIELDS_CHAIN "\0"
-    "63mac\0" "17lease\0" "13reserve\0" "13worst\0" "15lost\0" "15early\0" "63leader\0" "17drift\0" "17delay\0" "11latency\0" "11switch\0" "\0"
+    "11locked\0" "11clock\0" "15rate\0" "11preferred\0" "11address\0" "11identify\0" "15damaged\0" "15gaps\0" "17offset\0" "13behind\0" FIELD_DELAY BOX_PER_OUTPUT "1state\0" "21nets\0" BOX_PER_OUTPUT "1ways\0" "\0"
+    BOX_PER_INPUT "2gain\0" FIELD_STEP BOX_PER_INPUT "1p48\0" BOX_PER_ANALOGUE "2ref\0" "\0"
+    BOX_PER_INPUT "3in\0" BOX_PER_ANALOGUE "3out\0" BOX_LIST_DIGITAL "3aes\0" FIELD_MUTE_ALL FIELD_KEPT FIELDS_CHAIN FIELD_PTP "\0"
+    "63mac\0" "17lease\0" "13reserve\0" "13worst\0" "15lost\0" "15early\0" "63leader\0" "17drift\0" "17delay\0" LAT_WIDTH "latency\0" "11switch\0" "\0"
     "43ip\0" "43mask\0" "43router\0" "21link\0" "21speed\0" "11port\0" "13crc\0"
     "16pll\0" "23cell\0" "15adc\0" "11phase\0" "13phases\0" "15tx\0" "15rx\0" "25control\0"
     "43ipb\0" "13reserveb\0" "15lostb\0" "15rxb\0" "13crcb\0" "\0"
     "P3to\0" "81slots\0" "82size\0" "81ways\0" "\0";
-enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFFSET, BEHIND, STATE, NETS, WAYS,
-             GAIN, P48, REF,
+enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFFSET, BEHIND,
+#ifdef DL32_LL
+             SELECTED_US, PLAYOUT,
+#endif
+             STATE, NETS, WAYS,
+             GAIN,
+#ifdef DL32_ANALOG_GAIN
+             RELAY_STEP,
+#endif
+             P48, REF,
              IN, OUT, AES,
 #ifdef BOX_MUTE_ALL
              MUTE_ALL,
@@ -73,6 +95,9 @@ enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFF
 #endif
 #ifdef BOX_JOINS_PORTS
              CHAIN, CLOSED,
+#endif
+#ifdef DL32_LL
+             PTP_MODE, PTP_GM, REFSRC, HOLD, V1TX, V2TX, SPLIT, UPLINK, PRIORITY1, UPTIME_S,
 #endif
              MAC, LEASE, RESERVE, WORST, LOST, EARLY, LEADER, DRIFT, DELAY, LATENCY, SWITCH,
              ADDRESS, MASK, ROUTER, LINK, SPEED, PORT, CRC, PLL, CELL, ADC, PHASE, PHASES, TX, RX, CONTROL,
@@ -112,6 +137,20 @@ static int ws_ns(int32_t v)
     return v > 999999 ? 999999 : v < -999999 ? -999999 : v;
 }
 
+#ifdef DL32_LL
+/* Whole seconds of this boot, independent of PTP and link state. The existing
+ * 50 ms task samples R_MS often enough to advance at most one second a turn.
+ * Keep the fractional remainder across the unsigned millisecond wrap. */
+static uint32_t uptime_seconds, uptime_base_ms;
+void web_uptime_tick(uint32_t ms)
+{
+    if (ms - uptime_base_ms >= 1000u) {
+        uptime_base_ms += 1000u;
+        if (uptime_seconds < 2147483647u) uptime_seconds++;
+    }
+}
+#endif
+
 /* Value `i` of a field. */
 ONE_COPY static int ws_value(const struct view *v, unsigned field, unsigned i)
 {
@@ -131,12 +170,33 @@ ONE_COPY static int ws_value(const struct view *v, unsigned field, unsigned i)
     case DAMAGED: case GAPS: return (uint16_t)(ws_count(field - DAMAGED) - ws.count[field - DAMAGED]);
     case OFFSET: return ws_ns(clk.err);
     case BEHIND: return (int)rx_latency;
+#ifdef DL32_LL
+    case PRIORITY1: return dev.priority1;
+    case UPTIME_S: return (int)uptime_seconds;
+    case PTP_MODE: return 1 + dev.ptp2;
+    case PTP_GM: return clk.gm[i];
+    case REFSRC: return dev.ptp2 >= 2 ? clk.ref : clk.role == CLOCK_FOLLOWER ? dev.ptp2 + 1 : 0;
+    case HOLD: return clk.hold;
+    case V1TX: return clk.v1tx;
+    case V2TX: return clk.v2tx;
+    case SPLIT: return clk.split;
+    case UPLINK: return clk.uplink;
+    case PLAYOUT: return (int)rx_playout(i);
+    case SELECTED_US: return (int)(dev.latency_ns / 1000u);
+#endif
     case STATE: return rx_out[i].state;
     case NETS: return (int)side_state(i);
     case WAYS: return (int)rx_ways(i);
     case GAIN: return web_gain(i);
+#ifdef DL32_ANALOG_GAIN
+    case RELAY_STEP: return (int)sg_gain_relay(i);
+#endif
     case P48: return v->w[HW_PRE] & 2 && sg_phantom() >> i & 1;
+#ifdef DL32_ANALOG_GAIN
+    case REF: return 21;        /* DL32 published XLR maximum at unity, no selectable pad */
+#else
     case REF: return sg_out_low() >> i & 1 ? 18 : 24;
+#endif
     case AES: i += SG_NXLR;              /* fall through */
     case OUT: i += SG_NPRE;              /* fall through */
     case IN: return -(int)peaks_db(i, v->ms);
@@ -229,7 +289,12 @@ unsigned web_state(unsigned part, uint8_t *d, uint32_t ms)
         p += strlen(p) + 1;
         for (unsigned i = 0; i < n; i++) {
             if (i) *d++ = ',';
-            web_number(d, ws_value(&v, field, i), width);
+#ifdef DL32_LL
+            if (field == LATENCY && dev.latency_ns < LATENCY_START)
+                memcpy(d, dev.latency_ns == 250000 ? "0.25" : "0.50", 4);
+            else
+#endif
+                web_number(d, ws_value(&v, field, i), width);
             d += width;
         }
         if (IS_LIST(n)) *d++ = ']';

@@ -56,6 +56,9 @@ module audio_rx #(
     input [31:0] our_sec, input [31:0] our_first, input [17:0] rate,    // net_time.v: the current second and its first sample number
     input [7:0] lat,                     // the outputs play the sample `now` - `lat`; it changes with `now` only
     // settings, written at 16 MHz: hal.h, aud_output() and, for each port, aud_rx_flow()
+`ifdef DL32_LL
+    input delay_we,                      // tagged per-flow presentation delay on both ports
+`endif
     input c16, input out_we, input [1:0] flow_we, input [26:0] wd,
     input [2:0] look, output [83:0] looked,      // of one flow, for each port: {samples in the last packet, port of its sender, packets}
     output [31:0] looked_ip,             // IPv4 address of its sender on port B
@@ -92,6 +95,9 @@ module audio_rx #(
     generate for (p = 0; p < 2; p = p + 1) begin : in
         packet_in #(.SECOND(p)) pk (.clk(clk), .start(start[p]), .stb(stb[p]), .at(at[12*p +: 12]), .b(b[8*p +: 8]), .f_end(f_end[p]), .f_ok(f_ok[p]),
             .f_len(f_len[12*p +: 12]), .us(us[p]), .group(group[p]), .udp(udp[p]), .port(port[16*p +: 16]), .on(on),
+`ifdef DL32_LL
+            .delay_we(delay_we),
+`endif
             .our_sec(secc), .our_first(firstc[9:0]), .back(back), .lat(latc), .rate(rate), .c16(c16), .flow_we(flow_we[p]), .wd(wd),
             .look(look), .looked(looked[42*p +: 42]), .looked_ip(ips[32*p +: 32]), .sw(sw[p]), .swa(swa[9*p +: 9]), .swd(swd[24*p +: 24]),
             .any(any[p]), .long(long[p]), .waits(waits[p]), .spoil(p == 1 && spoil), .lost(lost[p]), .drop(p == 1 && drop),

@@ -5,6 +5,9 @@
  * question will do too. If the channel is in a multicast bundle, the record of that is asked for next, else a flow is requested
  * (rx_flow.c). Whatever goes wrong afterwards leads back here through rx_again(). */
 #include "is_time.h"
+#ifdef DL32_LL
+#include "info.h"
+#endif
 #include "rx_parts.h"
 #include "side.h"
 #include "util.h"
@@ -84,6 +87,10 @@ static void found(rx_out_t *o, const udp_in_t *in, const rx_rec_t *r, int bundle
         /* The first number of fpp= is the smallest packet that the sender makes by one source, the largest by another: every
          * second attempt keeps to it exactly, the others prefer ours: 16, and 32 above 48 kHz, which is the same time. No attempt yet: the
          * answer to another output's question has come first, which counts as the first one. */
+#ifdef DL32_LL
+        if (dev.latency_ns < LATENCY_START && r->v[REC_LATENCY] < LATENCY_START)
+            usual = dev.latency_ns == 250000 && r->v[REC_LATENCY] <= 250000 ? 4 : 8;
+#endif
         if (samples < usual && (!samples || !o->tries || o->tries & 1)) samples = usual;
         if (slots > RX_ASK_SLOTS) slots = RX_ASK_SLOTS;
         want.port = r->port;
@@ -94,8 +101,27 @@ static void found(rx_out_t *o, const udp_in_t *in, const rx_rec_t *r, int bundle
      * load and later 0.4 ms early, 261 samples at 96 kHz in all, more than there are. Early goes first: it lasts, with a hole in packet after packet, while a late packet is one hole. So 39 samples
      * ahead, 0.41 ms at 96 kHz, and 2.25 ms for late ones; at 88.2 kHz 0.44 and 2.45 ms, which has room for both. */
     unsigned most = dev.rate->dbl ? 216 : 224;
+#ifdef DL32_LL
+    /* Never use the experimental guard for multicast. For unicast leave
+     * at least four samples after an 8-frame packet at 250 us / 48 kHz.
+     * A larger packet or the sender's advertised minimum can force more. */
+    unsigned floor = samples + 24u;
+    if (bundle && floor < rate_samples(LATENCY_START)) floor = rate_samples(LATENCY_START);
+    if (!bundle && dev.latency_ns < LATENCY_START && samples <= 16) {
+        floor = samples + (dev.latency_ns == 250000 ? 4u : 8u);
+        if (samples > 8 && floor < rate_samples(500000)) floor = rate_samples(500000);
+    }
+    if (latency < floor) latency = floor;
+#else
     if (latency < samples + (24u << dev.rate->dbl)) latency = samples + (24u << dev.rate->dbl);
+#endif
     want.latency = (uint8_t)(latency < most ? latency : most);
+#ifdef DL32_LL
+    /* Resolve the minimum once for this flow. Keep the device preference
+     * separate, including the 240-sample 5 ms option. */
+    uint32_t selected = rate_samples(dev.latency_ns);
+    if (selected > want.latency) want.latency = (uint8_t)(selected > 240 ? 240 : selected);
+#endif
     want.ip = in->ip; want.slots = slots; want.samples = (uint8_t)samples;
     memcpy(want.mac, in->mac, 6);
     if (!rx_join(o, &want, id, ms)) rx_again(o, WHY_NO_RX, ms);
@@ -119,6 +145,17 @@ int rx_tick(uint32_t ms)
 {
     static uint8_t turn;
     now = ms;
+#ifdef DL32_LL
+    /* Changing the request also changes the desired packet size. Keep
+     * subscriptions, but leave and rejoin the incoming flows only. */
+    static uint32_t selected;
+    if (!selected) selected = LATENCY_START;
+    if (selected != dev.latency_ns) {
+        selected = dev.latency_ns;
+        rx_reset();
+        info_changed(0x0106);
+    }
+#endif
     if (rx_flow_tick(ms)) return 1;
     unsigned side = !side_used(SIDE_A);
     if (side_state(SIDE_A) == SIDE_LOOKS) return 0;      /* it will have an address in a moment, and what is asked for over B alone stays there */

@@ -64,7 +64,7 @@ def whole(name):
         return re.sub(r'^%([\w.]+)%\n', lambda m: whole(os.path.join(os.path.dirname(name), m[1])), f.read(), flags=re.M)
 
 
-def page(firmware, source=PAGE, box='SD16', also=None):
+def page(firmware, source=PAGE, box='SD16', also=None, analog_gain=False):
     """The page `source` for the firmware whose parts are in the file `firmware`, as it is sent. `also`: file with the parts of `box`."""
     own = parts(firmware)
     more = parts(also) if also else {}
@@ -80,7 +80,11 @@ def page(firmware, source=PAGE, box='SD16', also=None):
     def part(m):
         used.add(m[1])
         return re.sub(r'\{\{(\w+)\}\}', part, own.get(m[1], ''))      # a part may have places too, for the box
-    text = re.sub(r'\{\{(\w+)\}\}', part, joined(whole(source)))
+    def gain_variant(m):
+        return m[1 if analog_gain else 2]
+    source_text = re.sub(r'\{\{#analog\}\}(.*?)\{\{#normal\}\}(.*?)\{\{/gain\}\}', gain_variant, whole(source), flags=re.S)
+    text = re.sub(r'\{\{(\w+)\}\}', part, joined(source_text))
+    text = re.sub(r'\{\{#analog\}\}(.*?)\{\{#normal\}\}(.*?)\{\{/gain\}\}', gain_variant, text, flags=re.S)
     if placed - used:
         sys.exit('%s: no {{%s}} in the page' % (firmware, '}}, {{'.join(sorted(placed - used))))
     if 'NO_SWITCH' in read(box.lower()):
@@ -100,6 +104,7 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument('--box', default='SD16')
     a.add_argument('--also')
+    a.add_argument('--analog-gain', action='store_true', help='DL32 B relay steps only')
     a.add_argument('--at-48', action='store_true', help='the board has no rate above 48 kHz')
     a.add_argument('--says-no-clock', action='store_true', help='the page says when the converters have no clock')
     for name in ('firmware', 'header', 'beside'):
@@ -107,7 +112,7 @@ def main():
     a.add_argument('words', nargs='?', type=int, default=BESIDE)
     a = a.parse_args()
     beside = 4 * a.words
-    text = page(a.firmware, box=a.box, also=a.also)
+    text = page(a.firmware, box=a.box, also=a.also, analog_gain=a.analog_gain)
     if a.says_no_clock:
         text = page_says_no_clock(text)
     answer = pack(page_at_48(text) if a.at_48 else text)

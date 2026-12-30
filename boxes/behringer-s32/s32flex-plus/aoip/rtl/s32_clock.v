@@ -8,7 +8,9 @@
 // The stock sequence is from the OpenStagebox/OpenAudioFPGA S32 work.
 
 // 24-bit SPI writes to the CS2000-CP. The clock is 50 MHz.
-module s32_cs2000 (
+// Modified for the DL32 test: optionally run the same state machine on
+// alternate 100 MHz edges. The S32 keeps its original 50 MHz clock.
+module s32_cs2000 #(parameter HALF_ENABLE = 0) (
     input  clk,
     input  ready,
     output reg cs_n = 1'b1,
@@ -16,6 +18,8 @@ module s32_cs2000 (
     output cdata,
     output done
 );
+    reg phase = 0;
+    always @(posedge clk) phase <= ready && !phase;
     reg [13:0] warm = 0;
     reg [4:0]  n = 0;
     reg [5:0]  div = 0;
@@ -43,6 +47,8 @@ module s32_cs2000 (
     always @(posedge clk) begin
         if (!ready) begin
             warm <= 0; n <= 0; cs_n <= 1'b1; div <= 0; bitno <= 0; sh <= 0;
+        end else if (HALF_ENABLE && !phase) begin
+            // Hold all SPI registers on the intervening edge.
         end else if (!(&warm)) begin
             warm <= warm + 1'b1;
         end else if (!done) begin

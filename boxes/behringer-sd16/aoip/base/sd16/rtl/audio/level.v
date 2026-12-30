@@ -39,7 +39,14 @@ module level #(parameter CW = 5)(         // bits of a channel; the highest says
         for (i = 0; i < 16; i = i + 1) begin prev[i] = 0; tail[i] = 0; end
     end
 `endif
+`ifdef DL32_ANALOG_GAIN
+    // DL32 B: steady-state unity for inputs AND outputs. Preserve zero
+    // for safety mutes, and keep the original ramp and gap concealment.
+    wire [15:0] target = wg == 0 ? 16'd0 : UNITY;
+    always @(posedge c16) if (we) want[wa] <= target ^ UNITY;
+`else
     always @(posedge c16) if (we) want[wa] <= wg ^ UNITY;
+`endif
 
     // 1: the state of the channel
     reg v1 = 0, live1 = 0, hole1 = 0;

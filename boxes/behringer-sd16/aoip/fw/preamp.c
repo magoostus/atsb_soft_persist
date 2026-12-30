@@ -8,7 +8,9 @@
 
 static inputs_t phantom;                 /* the RAM starts at zero: 48 V off */
 static inputs_t msg_48, read_48;         /* 48 V in the last message, and in the one before it, which has been read */
+#ifndef DL32_ANALOG_GAIN
 static outputs_t out_low;                /* outputs at +18 dBu */
+#endif
 
 void sg_phantom_set(unsigned ch, int on)
 {
@@ -20,12 +22,14 @@ void sg_phantom_set(unsigned ch, int on)
 unsigned sg_phantom(void) { return phantom; }
 unsigned sg_phantom_waits(void) { return sg_preamp_taken() ? 0 : (phantom ^ msg_48) | (msg_48 ^ read_48); }
 
+#ifndef DL32_ANALOG_GAIN
 void sg_out_full(unsigned out, int high)
 {
     if (high) out_low &= (outputs_t)~(1u << out); else out_low |= (outputs_t)(1u << out);
     sg_level(SG_NPRE + out, high ? SG_LEVEL_0DB : SG_LEVEL_0DB / 2);
 }
 unsigned sg_out_low(void) { return out_low; }
+#endif
 
 /* AES50 auxiliary message of type 1, as the application 3.1 of the original controller expects it: word 0 = type 1, length 15, check;
  * word 1 = identifier (without a leading 'A' or 'G', which change a state of that controller); words 2 to 14 = one byte per channel, channel 1

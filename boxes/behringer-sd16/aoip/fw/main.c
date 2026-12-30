@@ -165,6 +165,9 @@ static void slow_tick(uint32_t ms, uint32_t links)
     static uint32_t next;
     if ((int32_t)(ms - next) < 0) return;
     next = ms + 50;
+#ifdef DL32_LL
+    web_uptime_tick(ms);
+#endif
     for (unsigned side = 0; side < NET_PORTS; side++) {
         if (side && !(links & 2)) { phase[side].on = 0; break; }
         look_at(side);

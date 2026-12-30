@@ -171,6 +171,11 @@ static int like(const rx_flow_t *p, const rx_flow_t *want)
 {
     if (p->state == FLOW_STOP || p->instead || p->group != want->group || p->port != want->port || p->slots != want->slots) return 0;
     if (p->group) return p->sides & want->sides;
+#ifdef DL32_LL
+    /* Never raise a running unicast flow's delay to fit a new subscription.
+     * A multicast address is a single wire stream and has one offset. */
+    if (p->latency != want->latency || p->samples != want->samples) return 0;
+#endif
     return p->ip == want->ip && (p->sides & 1) == (want->sides & 1) && (want->sides != 3 || (p->sides == 3 && p->plain != PLAIN_NOW));
 }
 
@@ -183,6 +188,9 @@ ONE_COPY static rx_flow_t *take_place(const rx_flow_t *want, unsigned instead, u
     p->instead = (uint8_t)instead;
     if (instead) { p->sides = 3; p->plain = p->owned = p->done = p->known_b = 0; }
     p->place = (uint32_t)(p - rx_flow);
+#ifdef DL32_LL
+    aud_write(AUD_LATENCY, aud_playout(p->place, p->latency));
+#endif
     if (p->sides & 1) aud_write(AUD_RX_FLOW, aud_rx_flow(p->place, p->slots, p->group));
     if (p->sides & 2) aud_write(AUD_RX_FLOW_B, aud_rx_flow(p->place, p->slots, p->group_b) | ((p->group_b >> 8 & 255) == 254 ? AUD_RX_254 : 0));
     if (p->group && p->sides & 1) igmp_want(1u + p->place, p->group);
@@ -211,7 +219,9 @@ join:
         if (p->state != FLOW_NEW) p->changed = 1;
         if (p->state == FLOW_ON) p->tries = 0;
     }
+#ifndef DL32_LL
     if (p->latency < want->latency) p->latency = want->latency;
+#endif
     o->flow = p->place; o->slot = (uint8_t)slot; o->state = RX_ASK;
     rx_changes++;
     return 1;
@@ -354,6 +364,23 @@ static void take_over(rx_flow_t *q, uint32_t ms)
 }
 
 /* ---- steps */
+#ifdef DL32_LL
+unsigned rx_playout(unsigned out)
+{
+    const rx_out_t *o = &rx_out[out];
+    return o->state == RX_RUN ? rx_flow[o->flow].latency : 0;
+}
+
+/* Legacy /s behind is a summary only. No change to the read cursor
+ * when a slower flow starts or ends. */
+static void write_latency(void)
+{
+    uint32_t most = rate_samples(dev.latency_ns);
+    for (const rx_flow_t *p = rx_flow; p < rx_flow + RX_FLOWS; p++)
+        if (p->state == FLOW_ON && p->latency > most) most = p->latency;
+    rx_latency = most;
+}
+#else
 /* One delay for all outputs: the one chosen in the controller, or more if a sender needs it. */
 static void write_latency(void)
 {
@@ -364,6 +391,7 @@ static void write_latency(void)
     if (most > 240) most = 240;
     if (most != rx_latency) aud_write(AUD_LATENCY, rx_latency = most);
 }
+#endif
 
 int rx_flow_tick(uint32_t ms)
 {

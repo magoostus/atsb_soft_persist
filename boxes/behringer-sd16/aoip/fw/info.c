@@ -29,6 +29,15 @@ enum { V_TWO_LEN = 1 };
 #define NAMES_BOTH     (side_told || info_two & TWO_NOW)
 /* The clock: network 2 and 3, and interface 0 and 1 at the end, as a WING with two networks says it (Eq-Libre, public issue 3 of ATSB). The other boxes say what they said on a real unit. */
 #define CLOCK_NETWORKS(a, b)   a
+#elif defined(DL32_LL)
+/* Same two-interface reporting as the S32 in Redundant mode. The
+ * DL32 cannot join the ports. Do not offer a switching control. */
+enum { V_TWO_LEN = 0 };
+#define TWO_AFTER_ONE  Z(28)
+#define TWO_AFTER_BOTH 6, 0, 24, 0, 76, 0, 3
+#define ABLE           0x50
+#define NAMES_BOTH     1
+#define CLOCK_NETWORKS(a, b)   a
 #else
 enum { V_TWO_LEN = 0 };
 #define TWO_AFTER_ONE  Z(28)
@@ -45,7 +54,12 @@ enum {
     V_MODE_B = V_BUILD + sizeof FW_BUILD, V_MAC_B, V_IP_B = V_MAC_B + 6, V_ROUTER_B = V_IP_B + 4, V_MASK_B = V_ROUTER_B + 4,
     V_AWAY_A = V_MASK_B + 4, V_AWAY_B, V_PORT_B, V_SPEED_B, V_DAMAGED, V_DAMAGED_B = V_DAMAGED + 2, V_TRAFFIC_B = V_DAMAGED_B + 2, V_PEAKS = V_TRAFFIC_B + 8 + V_TWO_LEN,
     V_TWO = V_PEAKS - V_TWO_LEN,
-    V_ALL = V_PEAKS + TX_CHANNELS + RX_CHANNELS
+    V_SPEED_A = V_PEAKS + TX_CHANNELS + RX_CHANNELS,
+#ifdef DL32_LL
+    V_ALL = V_SPEED_A + 1
+#else
+    V_ALL = V_SPEED_A
+#endif
 };
 /* What version.h says, as the values copy it: maker and model in 8 bytes each, filled up with zeros, and the text of the build. */
 static const struct { char maker[9], model[9], build[sizeof FW_BUILD]; } ident = { FW_MAKER, FW_MODEL, FW_BUILD };
@@ -83,13 +97,36 @@ static const uint8_t beat_rest[] = {
     STENCIL_VALUES, 8, 0, 20 + 4 * RX_FLOWS, 0x80, 4, 0, 4, 0, 8 + 4 * RX_FLOWS, SEQ, 8, 0, RX_FLOWS, 0, 0, 0, 20, 0, 0, STENCIL_VALUES, V(4 * RX_FLOWS, 4 * RX_FLOWS), 0
 };
 
+/* DL32 PLL8: no external hardware word-clock input. In the 0x0060
+ * model record the last four bytes before the model name are the
+ * read-only mask. In either 0x0020 layout the word immediately after
+ * the mute flags is the hardware word-clock status. Network PTP and
+ * Preferred Leader are independent of these fields. */
+#ifdef DL32_LL
+/* One experimental change to 0x0060. 0x80 is the external-clock
+ * read-only bit. Test the corresponding low bit of the model word
+ * from a device displaying N/A. The primary bit is NOT documented.
+ * Preserve the separate read-only mask and ignore external writes. */
+#define MODEL_LOW 0xcb
+#define BEAT_B 1
+#define SPEED_A 7, 0, 2, 0, 0, 0, 0, 0, V(V_SPEED_A, 1), 1, 0
+#define MODEL_READ_ONLY_TAIL Z(7), 1, 0x80
+#define WORD_CLOCK_STATUS 1 /* none */
+#else
+#define MODEL_LOW 0x4b
+#define BEAT_B side_told
+#define SPEED_A 9, 0, 2, 0, 0, 0, 0, 0, 100, 0
+#define MODEL_READ_ONLY_TAIL Z(8)
+#define WORD_CLOCK_STATUS 0
+#endif
+
 /* The records, one after the other: the request that asks for each (0: none) and its own number in 16 bits each, then the steps of its content, which end
  * with 0. The first ones are repeated. */
 static const uint8_t records[] = {
     /* The board. Versions of the network part, as real units have them: they say what we speak, not which firmware this is. Then the model, abilities:
      * can blink (1), restart (2), has a rate to choose (8), can go back to its defaults (0x40), has a maker (0x1000), can have a fixed address (0x4000); leads and follows PTPv1; name of the model; 0x1f: what the heartbeat has. */
     STENCIL_16(0x61), STENCIL_16(0x60), STENCIL_VALUES,
-    12, 4, 1, 0, 6, 4, 1, 0, 3, 0, 0, 0, 0, V(V_MODEL, 8), 4, 0, 0, ABLE, 0x4b, Z(11), 1, 2, Z(3), 2, 1, 1, Z(6), 1, 1, Z(8),
+    12, 4, 1, 0, 6, 4, 1, 0, 3, 0, 0, 0, 0, V(V_MODEL, 8), 4, 0, 0, ABLE, MODEL_LOW, Z(11), 1, 2, Z(3), 2, 1, 1, Z(6), 1, 1, MODEL_READ_ONLY_TAIL,
     V(V_MODEL, 8), Z(61), Z(61), 2, 0, 0x1f, Z(12), 0,
     /* The product, all of it from version.h: maker, model and our Ethernet address as the serial number, 8 bytes each; version of software
      * and of firmware; maker and model once more in 128 bytes each; version of the product, and the same as a text, with the build. */
@@ -107,7 +144,7 @@ static const uint8_t records[] = {
     1, 0, V(V_STATE, 1), 1, 0, V(V_SERVO, 1), Z(2), V(V_PREFERRED, 1), V(V_STRATUM, 1), V(V_PPB, 4),
     V(V_MAC, 6), Z(2), V(V_LEAD_MAC, 6), Z(2), V(V_LEAD_MAC, 6), Z(2),
     5, 0, 1, 0, 0x34, 0, V(V_PORT, 1), 4, 0, 0, 0x02, 0x14, Z(9), 1, 2, Z(17), V(V_MUTE, 1),
-    46, 0, 0, 0, 0x60, 0x0c, 0, 0, 0, 0, 0x0c, 0, 0x78, 0, 0x20, 0, 1, 0, 0, 0, 0x68, 0x10, 0, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 4,
+    46, 0, WORD_CLOCK_STATUS, 0, 0x60, 0x0c, 0, 0, 0, 0, 0x0c, 0, 0x78, 0, 0x20, 0, 1, 0, 0, 0, 0x68, 0x10, 0, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 4,
     0, 9, 0, 7, 0, 1, 0, 7, 0, 0x98, 0, 4,
     V(V_ID, 8), V(V_LEAD_ID, 8), V(V_LEAD_ID, 8), 4, 0, 1, 0, 0, 0,
     /* What can be chosen. The rate: number of rates, the one in use, the one wanted, which is the same, and that it can be changed; send() puts the
@@ -134,7 +171,7 @@ enum { REPEATED = 8, IDENTIFY = 0x63 };
 /* In place of record 0x11 once we have had a second network: two interfaces, then 16 bits that say that both carry the same (2 set, 1 in force), and the zeros of what waits for
  * a restart. The address of B is found by itself, 0, that of a server, 1, or fixed, 3. Its speed is 0 while it has no cable. */
 static const uint8_t interfaces[] = { STENCIL_VALUES,
-    9, 0, 2, 0, 0, 0, 0, 0, 100, 0, V(V_ADDRESS, 1), V(V_MAC, 6), V(V_IP, 4), V(V_MASK, 4), Z(4), V(V_ROUTER, 4), Z(3), V(V_SPEED_B, 1), Z(1), V(V_MODE_B, 1), V(V_MAC_B, 6), V(V_IP_B, 4), V(V_MASK_B, 4), Z(4),
+    SPEED_A, V(V_ADDRESS, 1), V(V_MAC, 6), V(V_IP, 4), V(V_MASK, 4), Z(4), V(V_ROUTER, 4), Z(3), V(V_SPEED_B, 1), Z(1), V(V_MODE_B, 1), V(V_MAC_B, 6), V(V_IP_B, 4), V(V_MASK_B, 4), Z(4),
     V(V_ROUTER_B, 4), TWO_AFTER_BOTH, Z(50), 0 };
 
 /* The same for 0x20, the clock: a port of it on each network, both with the one address of our clock, number 1 and 2, interface 2 and 3 (0x98 in the record of one
@@ -143,7 +180,7 @@ static const uint8_t clock_ports[] = { STENCIL_VALUES,
     1, 0, V(V_STATE, 1), 1, 0, V(V_SERVO, 1), Z(2), V(V_PREFERRED, 1), V(V_STRATUM, 1), V(V_PPB, 4),
     V(V_MAC, 6), Z(2), V(V_LEAD_MAC, 6), Z(2), V(V_LEAD_MAC, 6), Z(2),
     5, 0, 2, 0, 0x38, 0, V(V_PORT, 1), Z(3), V(V_PORT_B, 1), 4, 0, 0, 0x02, 0x14, Z(9), 1, 2, Z(17), V(V_MUTE, 1),
-    23, 0, 0, 0, 0x64, 0x0c, 0, 0, 0, 0, 0x0c, 0, 0x8c, 0, 0x20, 0, 2, 0, 0, 0, 0x6c, 0x10, 0, 0,
+    23, 0, WORD_CLOCK_STATUS, 0, 0x64, 0x0c, 0, 0, 0, 0, 0x0c, 0, 0x8c, 0, 0x20, 0, 2, 0, 0, 0, 0x6c, 0x10, 0, 0,
     V(V_AWAY_A, 1), 11, 0, 1, 1, 2, 1, 0, 0, 0, 0, CLOCK_NETWORKS(2, 4), 0, V(V_PORT, 1), 3, 0, 7, 0, V(V_AWAY_B, 1), 11, 0, 2, 1, 2, 1, 0, 0, 0, 0, CLOCK_NETWORKS(3, 4), 0, V(V_PORT_B, 1),
     10, 0, 7, 0, 2, 0, 7, 0, 0xac, 0, 4, V(V_ID, 8), V(V_LEAD_ID, 8), V(V_LEAD_ID, 8), 8, 0, 1, 0, CLOCK_NETWORKS(0, 2), 0, 1, 0, CLOCK_NETWORKS(1, 3), 0 };
 
@@ -176,16 +213,35 @@ static void values(uint8_t *d, int beat, uint32_t ms)
     net_use(SIDE_A);
     address_now(&a);
     m->p = d; m->n = 0;
-    stencil_put(now, dev.mac, dev.id, clk.leader, clk.leader, clk.leader + 3, &net.ip, &a.router, &a.mask,
+    /* On the PTPv1 wire we regenerate the clock locally when the
+     * reference is v2. A v2-only parent has no PTPv1 port identity. */
+    const uint8_t *id_clock=clk.leader;
+    unsigned leading=clk.role==CLOCK_LEADER;
+    unsigned port_a=clock_state(SIDE_A);
+    uint32_t ip_b=side_told;
+    unsigned mode_b=V_TWO_LEN ? 1 : of_b.by;
+#ifdef DL32_LL
+    if (clk.ref==2 && clk.v1tx) id_clock=dev.mac;
+    /* 255 is follower-only. Report our electable stratum even during
+     * acquisition, except in the dedicated v2 follower mode. */
+    leading=dev.ptp2!=1;
+    mode_b=1; /* link-local and DHCP both mean automatic */
+    if (side_used(SIDE_B)) ip_b=net.ips[SIDE_B];
+    if (!side_used(SIDE_A)) port_a=DISABLED;
+#endif
+    stencil_put(now, dev.mac, dev.id, id_clock, id_clock, id_clock + 3, &net.ip, &a.router, &a.mask,
                 ++repeats[here].number[beat], rate_diff(4 * clk.trim), txflow_bytes(SIDE_A), rx_bytes(SIDE_A), dev.rate->hz,
-                clk.locked ? 0x0303 : clk.role == CLOCK_SEARCH ? 0x0201 : 0x0202, !clk.locked, clock_state(SIDE_A), clk.role == CLOCK_LEADER ? PTP1_STRATUM : 0xff,
+                clk.locked ? 0x0303 : clk.role == CLOCK_SEARCH ? 0x0201 : 0x0202, !clk.locked, port_a, leading ? PTP1_STRATUM : 0xff,
                 dev.preferred, a.by >= ADDRESS_FIXED ? 3 : 1, info_cleared);
     msg_bytes(m, &ident, sizeof ident);
     net_use(SIDE_B);
-    stencil_put(second, of_b.by == ADDRESS_FIXED ? 3 : V_TWO_LEN ? 1 : of_b.by, net.mac, &side_told, &of_b.router, &of_b.mask, side_used(SIDE_A) ? 0 : NO_LINK, side_used(SIDE_B) ? 0 : NO_LINK, side_used(SIDE_B) ? clock_state(SIDE_B) : DISABLED,
+    stencil_put(second, of_b.by == ADDRESS_FIXED ? 3 : mode_b, net.mac, &ip_b, &of_b.router, &of_b.mask, side_used(SIDE_A) ? 0 : NO_LINK, side_used(SIDE_B) ? 0 : NO_LINK, side_used(SIDE_B) ? clock_state(SIDE_B) : DISABLED,
                 side_used(SIDE_B) ? 100 : 0, damaged, damaged >> 16, txflow_bytes(SIDE_B), rx_bytes(SIDE_B));
 #ifdef BOX_JOINS_PORTS
     msg_put(m, info_two, 1);
+#endif
+#ifdef DL32_LL
+    d[V_SPEED_A]=side_used(SIDE_A)?100:0;
 #endif
     net_use(here);
     for (unsigned ch = 0; beat && ch < TX_CHANNELS + RX_CHANNELS; ch++) {
@@ -212,6 +268,54 @@ static void flows_take(uint32_t ms)
     }
 }
 
+#ifdef DL32_LL
+/* Start with the working redundant v1 report. Keep the two legacy v1
+ * slots. Add v2 multicast to the detailed vector and give each of the
+ * four rows its own interface mapping. Offsets in descriptors are
+ * relative to the 24-byte ConMon envelope. Keep the model word intact. */
+static void v2_report(msg_t *m)
+{
+    uint8_t *d=m->p;
+    int only=dev.ptp2==1;
+    int follow2=only ? clk.role==CLOCK_FOLLOWER : clk.ref==2;
+    unsigned upstream=only ? clk.v2port : clk.uplink;
+    d[25]=0x39; /* 0x0739, extended clock properties */
+    d[90]=8; /* domain 0 valid */
+    d[91]=only?6:2;
+    d[121]=172; d[123]=56; d[125]=4;
+    /* Absolute offsets 132..195, 196..251, 252..267. */
+    msg_bytes(m,0,64);
+    memset(d+164,0,40);
+    d[197]=4; d[199]=(clk.v2tx || follow2)?7:1;
+    d[201]=228; d[203]=4;
+    memcpy(d+204,dev.id,8);
+    if (clk.v2tx || follow2) {
+        memcpy(d+212,follow2?clk.v2parent:dev.id,8);
+        memcpy(d+220,follow2?clk.gm:dev.id,8);
+    }
+    d[235]=0x3c; /* valid domain, clock class, priority 1 and 2 */
+    d[247]=248; d[248]=dev.priority1; d[249]=248;
+    for (unsigned i=0;i<2;i++) {
+        unsigned bit=1u<<i;
+        uint8_t *one=d+132+16*i, *two=one+32;
+        unsigned state=one[13];
+        if (only) { state=3; one[1]|=1; }
+        else if (clk.v1tx&bit) state=6;
+        else if (follow2 && state==9) state=7;
+        d[73+4*i]=one[13]=(uint8_t)state;
+        two[1]=one[1]&2;
+        two[3]=(uint8_t)(3+i);
+        two[4]=two[5]=2; two[6]=1;
+        two[11]=one[11];
+        two[13]=two[1]?3:(clk.v2tx&bit)?6:
+                follow2 ? (upstream==i+1?9:7) : clk.locked?7:4;
+        two[15]=7;
+        d[253+4*i]=d[261+4*i]=1;
+        d[255+4*i]=d[263+4*i]=(uint8_t)i;
+    }
+}
+#endif
+
 /* Sends one packet: header, then `content`. */
 static void send(uint32_t group, unsigned port, unsigned start, uint32_t type, const uint8_t *content, uint32_t ms)
 {
@@ -224,8 +328,11 @@ static void send(uint32_t group, unsigned port, unsigned start, uint32_t type, c
     msg_start(m);
     stencil_put(head, start, v + V_SEQ, dev.id, type, port == PORT_HEARTBEAT ? 0x10000000 : 0);
     stencil_put(content, v);
+#ifdef DL32_LL
+    if (content==clock_ports && dev.ptp2) v2_report(m);
+#endif
     if (port == PORT_HEARTBEAT) {
-        if (side_told) { stencil_put(beat_port_b, v); msg_at16(m, TRAFFIC_LENGTH, 52); msg_at16(m, TRAFFIC_PORTS, 2); }
+        if (BEAT_B) { stencil_put(beat_port_b, v); msg_at16(m, TRAFFIC_LENGTH, 52); msg_at16(m, TRAFFIC_PORTS, 2); }
         stencil_put(beat_rest, v, flows, v, flows);
     }
     if ((uint8_t)type == RATE_STATE) for (unsigned i = 0; i < RATES; i++) msg_put(m, rates[i].hz, 4);
@@ -267,6 +374,19 @@ int info_tick(uint32_t ms)
         send(GROUP_HEARTBEAT, PORT_HEARTBEAT, 0xfffe, 0x00080001, beat_start, ms);
         return 1;
     }
+#ifdef DL32_LL
+    static uint8_t prev_ports;
+    static uint32_t prev_clock;
+    uint32_t report=dev.preferred | (dev.ptp2<<1) | (clk.v1tx<<3) |
+        (clk.v2tx<<5) | (dev.priority1<<8) | (clk.ref<<16) |
+        (clk.uplink<<18) | (clk.role<<20) | (clk.locked<<22) | (clk.v2port<<23);
+    unsigned active=side_used(SIDE_A) | (side_used(SIDE_B)<<1);
+    if (active!=prev_ports || report!=prev_clock) {
+        if (active!=prev_ports) info_changed(0x11);
+        info_changed(0x20);
+        prev_ports=(uint8_t)active; prev_clock=report;
+    }
+#endif
     if (rx_seen != rx_changes) { rx_seen = rx_changes; info_changed(0x0102); }
     unsigned i = 0;
     if (r->asked) while (!(r->asked >> i & 1)) i++;

@@ -30,15 +30,25 @@ b.onclick=_=>{V();Z=1;N=n;D()}
 /* what a control shows: the change on its way, else the state */
 A=(k,v)=>Q[k]??v;
 E=(k,v)=>{Q[k]=v;M='';D();clearTimeout(t);J&&F()};
-R=n=>A(`/gain/${n+1}/`,S.gain[n]);
+R=n=>A(`/gain/${n+1}/`,{{#analog}}(S.step[n]-1)*2.5{{#normal}}S.gain[n]{{/gain}});
+{{#analog}}rxMs=i=>S.rate&&S.rx_samples[i]?(S.rx_samples[i]*1e3/S.rate).toFixed(3)+' ms':'';
+$('pt').onchange=e=>{if(confirm('Changing clock interrupts audio. Bridge may lead both networks. Use one bridge only. PTPv2 domain 0. Continue?'))E('/ptp/',Number(e.target.value));else D()};
+$('pr').onchange=e=>{let p=+e.target.value;if(confirm('Set PTPv2 Priority 1 to '+p+'? Lower numbers win. A clock change can interrupt audio.'))E('/priority1/',p);else D()};
+$('pl').onchange=e=>{let v=+e.target.checked;if(!v||confirm('Prefer this DL32 in the PTPv1 election? A clock change can interrupt audio.'))E('/preferred/',v);else D()};
+$('ll').onchange=e=>E('/latency/',Number(e.target.value));{{#normal}}{{/gain}}
 D=_=>{
+{{#analog}}$('pt').value=A('/ptp/',S.ptp);$('pt').disabled=!!X;
+$('pr').value=A('/priority1/',S.priority1);$('pr').disabled=!!X||A('/ptp/',S.ptp)<3;
+$('pl').checked=!!A('/preferred/',S.preferred);$('pl').disabled=!!X||A('/ptp/',S.ptp)==2;
+$('ll').value=A('/latency/',S.latency_us);$('ll').disabled=!!X;
+if($('e').rows)S.rx_samples.forEach((v,i)=>{let x=$('rx'+i);if(x)x.textContent=rxMs(i)});{{#normal}}{{/gain}}
 let L=S.locked||X;
 B.forEach((b,n)=>{
 let i=n<{{inputs}},l=U(n),c=b.children,h=H[n]=Math.max(l,H[n]??-94),{{host_gain}}v=i&&S.p48[n],{{host_48v}}k=n<{{digital}}?16:7;
 b.className=(i?'i':n<{{digital}}?'o':'a')+(v?' v':'')+(h?'':' c');
 b.ariaPressed=n==N;
 b.style.cssText=`--l:${q(l,k)};--p:${q(h,k)}`;
-c[3].innerHTML=i?R(n)+'<small>dB':'+'+A(`/out/${n-{{last_input}}}/`,S.ref[n-{{inputs}}])+'<small>dBu';
+c[3].innerHTML=i?R(n)+'<small>dB':{{#analog}}'+'+S.ref[n-{{inputs}}]+'<small>dBu'{{#normal}}'+'+A(`/out/${n-{{last_input}}}/`,S.ref[n-{{inputs}}])+'<small>dBu'{{/gain}};
 c[4].textContent=l<-90?'-':l;
 c[5].textContent=h<-90?'':h?'pk '+h:'clip';
 {{host_note}}
@@ -46,21 +56,22 @@ c[5].textContent=h<-90?'':h?'pk '+h:'clip';
 let i=N<{{inputs}},l=U(N),v=S.p48[N];
 $('h').textContent=C(N);
 $('j').textContent=(l<-90?'No signal':l+' dBFS')+(N>{{last_analogue}}?', fixed 0 dB':'');
-$('q').textContent=R(N)+' dB';
+{{#analog}}if(i){$('q').textContent=(R(N)>0?'+':'')+R(N)+' dB';$('j').textContent+=' / Analog gain'}else $('j').textContent+=' / '+(rxMs(N-{{inputs}})||['Idle','Searching','Connecting','Waiting','Refused'][S.state[N-{{inputs}}]]);{{#normal}}$('q').textContent=R(N)+' dB';{{/gain}}
 p.textContent=v?'48 V on, tap for off':S.locked?'48 V locked':'Hold 2 s for 48 V';
 p.className=v?'v':'';
 $('a').hidden=$('b').hidden=!i;
 $('r').hidden=i||N>{{last_analogue}};
-document.querySelectorAll('#c button').forEach(b=>b.disabled=i?L:X);
-[18,24].forEach((x,k)=>$('r').children[k+1].ariaPressed=A(`/out/${N-{{last_input}}}/`,S.ref[N-{{inputs}}])==x);
+{{#analog}}document.querySelectorAll('#c button').forEach(b=>b.disabled=i?L:X);
+if(i&&!L){$('a').children[0].disabled=R(N)<=-2.5;$('a').children[2].disabled=R(N)>=45}{{#normal}}document.querySelectorAll('#c button').forEach(b=>b.disabled=i?L:X);{{/gain}}
+{{#analog}}{{#normal}}[18,24].forEach((x,k)=>$('r').children[k+1].ariaPressed=A(`/out/${N-{{last_input}}}/`,S.ref[N-{{inputs}}])==x);{{/gain}}
 $('f').disabled=$('y').disabled=X;
 /* a fault is a text in brackets: it gets the class f, a red lamp */
 $('w').innerHTML=[X&&['No answer, old values'],M&&[M],S.clock%2<1&&[O[S.clock]],S.identify&&'Port LEDs blink',S.safe?['Safe mode, gain and 48 V locked']:S.locked?['Gain and 48 V locked']:{{label}},S.rate/1e3+' kHz','Clock '+O[S.clock]{{status}}].map(x=>x?`<span class=${x.trim?0:'f'}>${x}</span>`:'').join('');
 document.body.className=X?'x':''
 };
-[-5,-1,0,1,5].forEach((d,k)=>d&&($('a').children[k].onclick=_=>E(`/gain/${N+1}/`,Math.min(60,Math.max(-3,R(N)+d)))));
+{{#analog}}[-2.5,0,2.5].forEach((d,k)=>d&&($('a').children[k].onclick=_=>E(`/gain/${N+1}/`,Math.min(45,Math.max(-2.5,R(N)+d)))));{{#normal}}[-5,-1,0,1,5].forEach((d,k)=>d&&($('a').children[k].onclick=_=>E(`/gain/${N+1}/`,Math.min(60,Math.max(-3,R(N)+d)))));{{/gain}}
 $('b').children[0].onclick=_=>E(`/gain/${N+1}/`,0);
-[18,24].forEach((x,k)=>$('r').children[k+1].onclick=_=>E(`/out/${N-{{last_input}}}/`,x));
+{{#analog}}{{#normal}}[18,24].forEach((x,k)=>$('r').children[k+1].onclick=_=>E(`/out/${N-{{last_input}}}/`,x));{{/gain}}
 $('f').onclick=_=>E('/identify','');
 $('y').onclick=_=>{H=[];y=0;E('/clear','')};
 {{controls}}
@@ -122,6 +133,8 @@ $('l').innerHTML=T('Network',
 'ADC link',m.adc+' errors'
 {{aes_row}}
 )+T('Box',
+{{#analog}}'Uptime',Math.floor(S.uptime_s/86400)+'d '+[3600,60,1].map((v,i)=>String(Math.floor(S.uptime_s/v)%(i?60:24)).padStart(2,'0')).join(':'),
+{{#normal}}{{/gain}}
 'Switch',['1-8','9-16','17-24'][m.switch],
 'Preamps',S.locked?'locked':'released',
 'Rx phase',m.phase+', '+m.phases+' changes',

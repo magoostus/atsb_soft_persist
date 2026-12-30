@@ -76,17 +76,34 @@
 #else
 #define WEB_CHAIN_LEN      0
 #endif
-#define WEB_STATE_LEN      (236 + WEB_MUTE_ALL_LEN + WEB_KEPT_LEN + WEB_CHAIN_LEN + 9 * BOX_INPUTS + 4 * BOX_OUTPUTS + 7 * BOX_ANALOGUE + (BOX_OUTPUTS > BOX_ANALOGUE ? 4 * (BOX_OUTPUTS - BOX_ANALOGUE) : 1) + sizeof FW_BUILD + sizeof FW_LABEL)
+/* Flasher Live 0.14.2 requires integer gain. Keep its field (floor dB)
+ * and give the web controls the exact relay codes in step. */
+#ifdef DL32_ANALOG_GAIN
+#define WEB_STEP_LEN       (9 + 3 * BOX_INPUTS)
+#else
+#define WEB_STEP_LEN       0
+#endif
+#ifdef DL32_LL
+/* Uptime occupies ten decimal columns in /s. */
+void web_uptime_tick(uint32_t ms);
+/* latency_us, rx_samples, clock state, priority1 and uptime_s, including separators. */
+#define WEB_US_LEN         (18 + 15 + 4 * BOX_OUTPUTS + 47 + 59 + 16 + 22)
+#define WEB_MS_EXTRA       3
+#else
+#define WEB_US_LEN         0
+#define WEB_MS_EXTRA       0
+#endif
+#define WEB_STATE_LEN      (236 + WEB_US_LEN + WEB_STEP_LEN + WEB_MUTE_ALL_LEN + WEB_KEPT_LEN + WEB_CHAIN_LEN + 9 * BOX_INPUTS + 4 * BOX_OUTPUTS + 7 * BOX_ANALOGUE + (BOX_OUTPUTS > BOX_ANALOGUE ? 4 * (BOX_OUTPUTS - BOX_ANALOGUE) : 1) + sizeof FW_BUILD + sizeof FW_LABEL)
 #define WEB_DETAILS_PARTS  4
 #define WEB_FROM_LEN       34            /* characters of a source: see web_state.c */
-#define WEB_DETAILS_LEN    (593 + (WEB_FROM_LEN + 3) * BOX_OUTPUTS + sizeof FW_LABEL + sizeof FW_VERSION + sizeof FW_DATE + sizeof FW_COMMIT)
+#define WEB_DETAILS_LEN    (593 + WEB_MS_EXTRA + (WEB_FROM_LEN + 3) * BOX_OUTPUTS + sizeof FW_LABEL + sizeof FW_VERSION + sizeof FW_DATE + sizeof FW_COMMIT)
 _Static_assert(WEB_DETAILS_LEN <= 9999, "web.c says a length in four digits");
 #define WEB_FLOWS_PART     (WEB_STATE_PARTS + WEB_DETAILS_PARTS)
 #define WEB_FLOWS_LEN      220
 
 /* Writes part `part` at `d`, those of the details behind those of the state, then the flows, and returns its length. */
 unsigned web_state(unsigned part, uint8_t *d, uint32_t ms);
-/* Writes `n` at `d` in `width` places, 7 at most, with spaces in front. In ../base/sd16/fw/web_number.c. */
+/* Writes `n` at `d` in `width` places, 10 at most, with spaces in front. In ../base/sd16/fw/web_number.c. */
 void web_number(uint8_t *d, int n, unsigned width);
 /* The gateware does not drive the preamps: main.c has not released them. */
 int web_locked(void);

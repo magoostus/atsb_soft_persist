@@ -33,9 +33,11 @@ typedef uint32_t channels_t;
 /* 48 V of input `ch`, from 0 on. Off at start. The lock, the mute (sg_mute.c) and the relays follow from it. */
 void sg_phantom_set(unsigned ch, int on);
 unsigned sg_phantom(void);               /* 48 V asked for, bit 0 input 1 */
+#ifndef DL32_ANALOG_GAIN
 /* Full scale of analogue output `out`, from 0 on: +24 dBu, that of the converters, or +18, half the digital level. */
 void sg_out_full(unsigned out, int high);
 unsigned sg_out_low(void);               /* the outputs at +18, bit 0 output 1 */
+#endif
 /* The complete message for the original controller: relay steps (sg_gain.c) and 48 V. Call it when the last one has been read. */
 void sg_preamp_msg(uint32_t w[15]);
 unsigned sg_phantom_waits(void);         /* inputs whose 48 V the original controller has not read yet */

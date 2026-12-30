@@ -20,6 +20,9 @@
 #define WEB_API_H
 #include <stdint.h>
 
+/* DL32_ANALOG_GAIN: PUT /gain/1/-2.5 to /gain/32/45 in 2.5 dB steps.
+ * PATCH up/down moves one relay step. Off-grid and out-of-range values fail.
+ * PUT /out is unavailable. All output references are fixed at nominal +21 dBu. */
 #define WEB_LINE 27              /* longest line that is one of these, its last space included */
 
 /* Carries out the request that begins with `line`, a string of WEB_LINE characters at most. Returns the code of the answer: 200 done,

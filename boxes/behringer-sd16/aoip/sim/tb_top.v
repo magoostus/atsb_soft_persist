@@ -62,9 +62,23 @@ module tb_top;
     reg sck = 0, sel0_n = 1, sel1_n = 1, mosi = 0, drck = 0, shift = 0; wire tdo;
     wire mdio; pullup (mdio);
 
+`ifdef WIDE_AUDIO
+    wire pll_cs_n, pll_sck, pll_din;
+`ifdef DL32_PLL8
+`include "pll8_spi.v"
+`endif
+`endif
     // PLL: 512 times the word clock, the average of its period.
     wire pll_in; reg pll_out = 0; realtime tp = 0, avg = 0, per = 0; integer nout = 0;
+`ifdef DL32_PLL8
+    // 64 periods of the actual 64*Fs reference give 512 output cycles.
+    // Use the existing averaged-period model over this interval for jitter.
+    reg [5:0] reference_count = 0;
+    always @(posedge pll_in) if (pll8_configured) reference_count <= reference_count + 1'b1;
+    always @(posedge reference_count[5]) begin
+`else
     always @(posedge pll_in) begin
+`endif
         if (tp != 0) begin
             if (avg == 0) begin avg = $realtime - tp; nout = 0; end
             else begin avg = avg + ($realtime - tp - avg) / 32.0; nout = nout - 1024; end
@@ -77,7 +91,7 @@ module tb_top;
     // Converter board: 7 ns to the converters, 6 ns back.
 `ifdef WIDE_AUDIO
     localparam OUTPUTS = 16;
-    wire mclk, bclk, fsync, adc_rst_n, dac_mclk, dac_bclk, dac_fsync, dac_rst_n, st_mclk, st_bclk, st_lrck, pll_cs_n, pll_sck, pll_din; wire [1:0] dac_d; wire [3:0] sd; wire [7:0] st_d;
+    wire mclk, bclk, fsync, adc_rst_n, dac_mclk, dac_bclk, dac_fsync, dac_rst_n, st_mclk, st_bclk, st_lrck; wire [1:0] dac_d; wire [3:0] sd; wire [7:0] st_d;
     reg mclk_b = 0, bclk_b = 0, fs_b = 0, dmclk_b = 0, dbclk_b = 0, dfs_b = 0; reg [1:0] dac_b = 0; reg [3:0] adc_b = 0; reg [7:0] st_b = 0;
     always @(mclk) mclk_b <= #7 mclk;
     always @(bclk) bclk_b <= #7 bclk;
@@ -100,6 +114,29 @@ module tb_top;
     reg muted = 1;                       // controller_dl32.v
     wire [383:0] played = muted ? 384'd0 : {high_half, low_half};        // the controller mutes behind the converters
     wire [31:0] faults = line[0].a.errors + line[1].a.errors + line[2].a.errors + line[3].a.errors + da.errors + da9.errors + ds.errors;
+`ifdef DL32_PLL8
+    // A seat can shorten an I2S half-frame while muted. Keep a record of
+    // each event and reject any such timing error during playback.
+    integer pll8_diag;
+    initial pll8_diag = $fopen("pll8.txt", "w");
+    always @(faults) if ($time>0) begin
+        $fdisplay(pll8_diag,"%0d ns faults=%0d stereo=%0d muted=%b", $time, faults, ds.errors, muted);
+        if (!muted) begin $display("converter timing error after unmute"); $stop; end
+    end
+    always @(negedge muted) begin
+        if (!pll8_configured || !dut.unit.pll_speed_ok || !dut.unit.adda_alive) begin
+            $display("PLL8: early output release"); $stop;
+        end
+        $fdisplay(pll8_diag,"%0d ns unmute after %0d SPI writes", $time, pll8_n);
+    end
+    always @(dut.unit.pll_m[31:26]) if ($time>0) begin
+        $fdisplay(pll8_diag,"%0d ns recovered samples per 10ms=%0d cell=%0d spare=%0d", $time,
+            dut.unit.pll_m[17:0], dut.unit.dac_cell, dut.unit.adc_spare);
+        if (!muted && $time>20000000 && (dut.unit.pll_m[17:0]<479 || dut.unit.pll_m[17:0]>481 || dut.unit.adc_spare!=0)) begin
+            $display("PLL8: bad return or ADC alignment during playback"); $stop;
+        end
+    end
+`endif
     integer fs8, oq; initial fs8 = $fopen("stereo.txt", "w");
     always @(strobe_st) begin for (oq = 0; oq < 16; oq = oq + 1) $fwrite(fs8, "%0d ", muted ? 0 : $signed(stereo[24*oq +: 24])); $fwrite(fs8, "%0d\n", $time); end
 `else

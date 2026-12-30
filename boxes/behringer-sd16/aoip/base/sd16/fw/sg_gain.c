@@ -19,6 +19,26 @@
 #include "sg.h"
 #include "sg_mute.h"
 
+#ifdef DL32_ANALOG_GAIN
+/* DL32 B AoIP. Only hardware steps 0..19 are valid. Store step minus one
+ * so that the zero-initialised RAM selects the usual 0 dB on every input.
+ * No change to a digital level is needed, even during the 48 V mute. */
+static uint8_t stepm1[SG_NPRE];
+
+unsigned sg_gain_relay(unsigned ch) { return (uint8_t)(stepm1[ch] + 1u); }
+unsigned sg_gain_asked(unsigned ch) { return SG_GAIN_OF_STEP(sg_gain_relay(ch)); }
+
+void sg_gain_want(unsigned ch, unsigned gain)
+{
+    if (ch >= BOX_INPUTS || gain < SG_GAIN_OF_STEP(0) || gain > SG_GAIN_OF_STEP(19)) return;
+    unsigned step = (gain - 1u) / 5u;
+    if (gain != SG_GAIN_OF_STEP(step) || step == sg_gain_relay(ch)) return;
+    stepm1[ch] = (uint8_t)(step - 1u);
+    sg_preamp_changed();
+}
+
+void sg_gain_tick(uint32_t ms) { (void)ms; }     /* the mailbox already coalesces requests */
+#else
 #define RAMP_MS   5       /* a trim below the last relay step moves by 2 dB at most: 133 samples, 3 ms at 44.1 kHz */
 #define RELAY_MS  100     /* from the moment the original controller has taken the message to relays at rest: our margin,
                            * not measured. If it were too short, a gain going down would be up to 2 dB too high until
@@ -97,3 +117,4 @@ ONE_COPY void sg_gain_tick(uint32_t ms)
         rise = 0; dropped = 0; phase = 0;
     }
 }
+#endif

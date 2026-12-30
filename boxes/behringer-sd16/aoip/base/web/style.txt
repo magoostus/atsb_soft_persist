@@ -11,11 +11,17 @@ button{font:inherit;color:inherit;border:0;padding:0;touch-action:manipulation;-
 header,#m,#c{border-radius:5px;background:var(--t);box-shadow:inset 0 1px #fff3}
 header,#c,.k{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 header{padding:4px 8px}
+{{#analog}}#prefer{display:flex;align-items:center;gap:6px;padding:6px;cursor:pointer}
+#pl{width:18px;height:18px;accent-color:var(--a)}
+#prefer:has(:disabled){opacity:.55}{{#normal}}{{/gain}}
 h1{padding:0 8px;font-size:26px;font-style:italic;font-weight:800}
 h2,caption,#w,.g b,#c button,#h{font-weight:600;letter-spacing:.09em;text-transform:uppercase}
 #w{flex:1 1 260px;display:flex;flex-wrap:wrap;gap:4px 14px;white-space:nowrap}
 #w>:before{content:"\25cf  ";color:#3be35e}
 #w .f:before{color:#f43}
+{{#analog}}#pr,#ll{color:#fff;background:#303030;font:inherit;border:1px solid #888;border-radius:4px;padding:6px}
+#e .rxms{display:block;white-space:nowrap;color:#ffd77b;font:12px/15px var(--m);margin-right:6px}
+#e tr{border-bottom:1px solid #242424}#e td{padding:3px 0}{{#normal}}{{/gain}}
 header button{width:84px}
 header button,.k button{height:52px;border-radius:4px;font-size:15px;background:linear-gradient(#444,#2a2a2a);box-shadow:0 0 0 2px #000,inset 0 1px #fff4}
 button:disabled,.x .z>*,.x .g{opacity:.4}
@@ -41,7 +47,7 @@ u{clip-path:inset(calc(100% - var(--l)*100%) 0 0)}
 s{clip-path:inset(calc(100% - var(--p)*100%) 0 calc(var(--p)*100% - var(--k)))}
 a,.a span,#l,#o,#c p,#q{border-radius:3px;background:#000;color:var(--a)}
 a,.g .a span{grid-area:3/1;font:700 15px/21px var(--m)}
-a small{margin-left:3px;font-weight:400}
+{{#analog}}a small{margin-left:1px;font-weight:400}.i a{font-size:13px}{{#normal}}a small{margin-left:3px;font-weight:400}{{/gain}}
 .g span{grid-area:4/1;justify-self:start;font-size:13px;line-height:17px;color:var(--a)}
 .g span+span{justify-self:end}
 .c span+span,#e .c{padding:0 3px;background:var(--r);color:#fff;text-transform:uppercase}
@@ -69,7 +75,7 @@ th,.d,#j{color:#d92}
 #c p{flex:1 1 140px;align-self:stretch;padding:6px 10px;font:11px var(--m)}
 #h{display:block;font-size:17px}
 .k{flex:2 1 220px}
-#a{flex-grow:3}
+{{#analog}}#a{flex-grow:3}#r{display:grid;gap:1px;justify-content:center;background:#000;border-radius:3px;padding:6px;color:var(--a)}#r span{font:700 16px/22px var(--m)}#r small{color:#ccc;font:12px/17px system-ui}{{#normal}}#a{flex-grow:3}{{/gain}}
 .k>*{flex:1 1 0;text-align:center;white-space:nowrap}
 #q{flex-grow:1.5;font:700 22px/52px var(--m)}
 #p{flex-grow:2;touch-action:none;background:linear-gradient(var(--r) 0 0) 0/var(--h,0%) 100% no-repeat,linear-gradient(#522,#311)}

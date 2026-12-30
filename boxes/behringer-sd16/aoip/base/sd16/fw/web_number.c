@@ -5,7 +5,7 @@
 
 void web_number(uint8_t *d, int n, unsigned width)
 {
-    static const uint32_t power[7] = { 1, 10, 100, 1000, 10000, 100000, 1000000 };
+    static const uint32_t power[10] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000 };
     unsigned u = (unsigned)(n < 0 ? -n : n), begun = 0;
     uint8_t *sign = d;
     while (width--) {

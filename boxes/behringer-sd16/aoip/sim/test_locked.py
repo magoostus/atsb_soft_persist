@@ -25,13 +25,50 @@ from system_checks import STACK, check_controller, check_played, check_sent, mai
 PREAMPS = 'BOX_PREAMPS_OFF=1' not in os.environ.get('BOARD_FWDEFS', '')
 
 
+MC_BOOT = '-DDL32_MC_BOOT' in os.environ.get('BOARD_FWDEFS', '').split()
+
+
+def check_boot_groups(net, asked_48):
+    """No controller created a transmitter. Compare all four packets with
+    the modelled converters, allowing input 1 to mute during its 48 V switch."""
+    from peers import group_mac
+    from system_checks import NUMBER, COUNT
+    from test_control import dns_records
+    records = [x for d in net.mdns if d[2] & 0x80 for x in dns_records(d)]
+    groups = {int(x[1][0]): bytes(map(int, next(t for t in x[5] if t.startswith('a.0='))[4:].split('.')))
+              for x in records if x[2] == 16 and '-bund.' in x[1] and x[4]}
+    assert set(groups) == {5, 6, 7, 8} and len(set(groups.values())) == 4, groups
+    assert not net.audio and {h[30:34] for _, _, h in net.bundle} == set(groups.values())
+    for bank in range(4):
+        group = groups[8 - bank]
+        packets = [p for p in net.bundle if p[2][30:34] == group]
+        assert group[:2] == bytes([239, 255]) and len(packets) > 60
+        prev = sample = None
+        for at, payload, head in packets:
+            assert head[:6] == group_mac(group) and len(payload) == 393 and payload[0] == 2
+            sec, pos = struct.unpack('>II', payload[1:9])
+            date = sec * RATE + pos
+            assert pos < RATE and (prev is None or date == prev + 16), (bank, date, prev)
+            assert 0 < net.time_then(at) - (date + 15) * 10 ** 9 // RATE < 17 * 10 ** 9 // RATE
+            prev = date
+            for j in range(9, 393, 24):
+                data = [int.from_bytes(payload[i:i+3], 'big') for i in range(j, j+24, 3)]
+                number = data[1] & NUMBER
+                assert sample is None or number == sample + 1
+                sample = number
+                start = int(not bank and asked_48 is not None and at > asked_48)
+                assert data[start:] == [((bank*8+i) << COUNT) | number for i in range(start, 8)], (bank, date, data)
+        print('OK boot group', 8-bank, 'channels', 8*bank+1, 'to', 8*bank+8, 'packets', len(packets))
+
+
 def main():
     folder = Path(sys.argv[1])
     sim = Sim(folder)
     net, web = Peers(sim), Browser(sim)
     wait(sim, 'ask for an address and take it', lambda: net.leased, 15 * MS)
     wait(sim, 'lead the clock', lambda: len(net.clock) >= 2, 50 * MS)
-    net.wants([1, 2, INPUTS])
+    if not MC_BOOT:
+        net.wants([1, 2, INPUTS])
     order = subscription([(out, '%02d' % channel, STAGE) for out, channel in PATCH.items()])
     sim.send(nb.udp(HOST_PORT, 4440, struct.pack('>5H', 0x2809, 10 + len(order), 0x77, 0x3010, 0) + order))
 
@@ -49,10 +86,16 @@ def main():
     tell(sim, 0x81, struct.pack('>II', 1, 96000))
 
     tied = play(sim, net)
-    wait(sim, 'go on', lambda: sim.now > tied + 30 * MS, 40 * MS)
+    # Allow the 32 channel announcements and the four bundle records to finish.
+    duration = (160 if MC_BOOT else 30) * MS
+    wait(sim, 'go on', lambda: sim.now > tied + duration, duration + 10 * MS)
     code, s = put(web, b'PUT /identify', 1041)
     on, steps = ([1] + [0] * (INPUTS - 1), [0, 0, 5] + [0] * (INPUTS - 3)) if PREAMPS else ([0] * INPUTS, [0] * INPUTS)
     assert code == 200 and (s['p48'], s['gain'], s['rate']) == (on, steps, RATE), (code, s)
+    if MC_BOOT:
+        assert s['ref'] == [21] * 16 and s['label'] == 'PLL8 Up 12'
+        assert 0 <= s['uptime_s'] <= sim.now // (1000 * MS)
+        assert s['step'] == [1, 1, 3] + [1] * 29
     off = sim.now
     if PREAMPS:
         code, s = put(web, b'PUT /48v/1/off', 1043)
@@ -62,7 +105,10 @@ def main():
 
     # ---- what came of it
     assert [v for t, v in writes(folder, 28)] == [1], 'the rate has changed'
-    least, most, dumb = check_sent(net, net.audio, RATE, asked_48)
+    if MC_BOOT:
+        check_boot_groups(net, asked_48)
+    else:
+        check_sent(net, net.audio, RATE, asked_48)
     played = heard.analogue(folder) + heard.digital(folder)[0]
     assert all(heard.silent(played[out - 1], 0, sim.now) for out in range(1, OUTPUTS + 1) if out not in PATCH), 'an output that nobody patched plays'
     waited, delay = check_played(net, played, dict(rate=RATE, fed=net.fed, flow=net.flow, begin=0), sim.now, RATE // 1000, NAME + '-' + net.mac[3:].hex())
@@ -76,7 +122,7 @@ def main():
     stack, driven, early, dropped, _ = map(int, open(folder / 'end.txt').read().split())
     assert stack <= STACK and (driven, early, dropped) == (int(PREAMPS), 0, 0), (stack, driven, early, dropped)
     print('OK board with locks: %.0f ms at 48 kHz, %d packets sent, outputs %s play %.1f samples after their date; %s, %d bytes of stack'
-          % (sim.now / MS, len(net.audio), ', '.join(map(str, PATCH)), delay, ('96 kHz asked for and refused, gain and 48 V reach the controller in %d messages' if PREAMPS else
+          % (sim.now / MS, len(net.bundle if MC_BOOT else net.audio), ', '.join(map(str, PATCH)), delay, ('96 kHz asked for and refused, gain and 48 V reach the controller in %d messages' if PREAMPS else
              'gain, 48 V and 96 kHz asked for and nothing of it in %d messages, preamps never enabled') % len(messages), stack))
 
 

@@ -42,5 +42,10 @@ void restart_step(uint32_t ms)
         if (a) had = a;
         groups(SIDE_A);
     }
+#ifdef DL32_MC_BOOT
+    /* After address setup and before the first controller request. Reconnects
+     * and rate changes use the current groups, including any user edits. */
+    txflow_boot();
+#endif
     if (told != (side_told != 0)) { told ^= 1; mdns_announce_all(); }      /* our records speak of two networks from now on, or no more */
 }

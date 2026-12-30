@@ -49,13 +49,22 @@ static const uint8_t fixed[] = {
     0x02, 0x01, 0, 1,            0x82, 0x04, 0, VALUES + 20,          /* latency of multicast flows */
     0x82, 0x05, 0, AT_LATENCY,   0x02, 0x0a, 0, 0,            0x02, 0x0b, 0, 0,
     0x02, 0x10, 0, 16,           0x02, 0x11, 0, 16,           0x02, 0x12, 0, 48,
+#ifdef DL32_LL
+    0x02, 0x13, 0, 4,            0x02, 0x14, 0, 16,                   /* fewest and most samples a packet that we send */
+    0x83, 0x01, 0, AT_LATENCY,   0x83, 0x06, 0, VALUES + 40,          /* latency of our outputs, the least possible, */
+#else
     0x02, 0x13, 0, 8,            0x02, 0x14, 0, 16,                   /* fewest and most samples a packet that we send */
     0x83, 0x01, 0, AT_LATENCY,   0x83, 0x06, 0, VALUES + 20,          /* latency of our outputs, the least possible, */
+#endif
     0x83, 0x02, 0, AT_MOST,      0x83, 0x21, 0, VALUES + 32,          /* the most */
     0x03, 0x10, 0, 16,           0x03, 0x11, 0, 8,            0x03, 0x12, 0, 48,
     0x03, 0x03, 0, 4,            0x83, 0xf0, 0, VALUES + 36,  0x06, 0x01, 0, 0,   0x03, 0x09, 0, 3,   0x02, 0x09, 0, 1,
     STENCIL_ZEROS(20),                                                /* the rate: answer() */
+#ifdef DL32_LL
+    24, 0, 0x0f, 0x42, 0x40, 0, 0, 0, 0, 0, 0x4c, 0x4b, 0x40, 0, 0x1e, 0x84, 0x80, 0, 0, 0, 5, 0, 3, 0xd0, 0x90, 0,   /* 250000 ns; keep multicast separate */
+#else
     20, 0, 0x0f, 0x42, 0x40, 0, 0, 0, 0, 0, 0x4c, 0x4b, 0x40, 0, 0x1e, 0x84, 0x80, 0, 0, 0, 5, 0,
+#endif
     /* The same list with the access to each: 3 can be set. */
     STENCIL_16(0x1102), STENCIL_16(MSG_OK),
     2 + 4 * PROPERTIES, 0, PROPERTIES,
@@ -134,7 +143,11 @@ static unsigned flows(msg_t *m, const uint8_t *req, unsigned len)
     /* Number, kind, rate, bits, one target, slots, offset of the target. */
     static const uint8_t flow[] = { STENCIL_NUMBER(2), STENCIL_NUMBER(2), STENCIL_NUMBER(4), 6, STENCIL_32(SAMPLE_BITS), 0, 1, STENCIL_NUMBER(2), STENCIL_ZEROS(2), 0 };
     /* The target; then 20 bytes: sends; samples and name; latency; names of receiver and of its flow: not kept. */
+#ifdef DL32_LL
+    static const uint8_t target[] = { 2, 8, 2, STENCIL_NUMBER(2), STENCIL_BYTES(4), 8, 0x0a, 0, 0, 1, 0, 0, 0, 0, STENCIL_NUMBER(2), STENCIL_NUMBER(2), STENCIL_NUMBER(4),
+#else
     static const uint8_t target[] = { 2, 8, 2, STENCIL_NUMBER(2), STENCIL_BYTES(4), 8, 0x0a, 0, 0, 1, 0, 0, 0, 0, STENCIL_NUMBER(2), STENCIL_NUMBER(2), 4, STENCIL_32(TX_LATENCY_NS),
+#endif
                                       STENCIL_ZEROS(4), 0 };
     unsigned list = arc_list(m, TX_FLOWS, 2), n = 0;
     for (unsigned k = first_item(req, len) - 1; k < TX_FLOWS; k++) {
@@ -153,7 +166,12 @@ static unsigned flows(msg_t *m, const uint8_t *req, unsigned len)
         msg_at16(m, at + 16, m->n);
         msg_at16(m, more, m->n + 8);
         const uint32_t *to = &f->to[!f->ip].ip;          /* one network in this list: A, or B for whoever is only there. How two would look is a guess */
+#ifdef DL32_LL
+        unsigned delay = f->group || f->samples == 16 ? TX_LATENCY_NS : f->samples == 8 ? 500000u : 250000u;
+        stencil_put(target, to[1], to, f->samples, text, delay);
+#else
         stencil_put(target, to[1], to, f->samples, text);
+#endif
         msg_at16(m, list + 2 * n++, at);
     }
     m->p[list - 1] = (uint8_t)n;

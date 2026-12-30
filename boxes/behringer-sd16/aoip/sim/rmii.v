@@ -103,7 +103,9 @@ endmodule
 // hexadecimal, FCS included. TAG comes before it. A frame in which `on` was 0 for a moment is not written: the cable was out.
 module rmii_writer #(parameter FILE = "sent.txt", parameter TAG = "")(input clk, input en, input on, input txen, input [1:0] txd);
     integer f, quiet = 1000, before = 0, len = 0, i, at = 0; reg [7:0] b; reg [7:0] m [0:4095]; reg [1:0] n = 0; reg body = 0, was = 0, whole = 1;
-    initial f = $fopen(FILE, "w");
+    // Use the same stdout descriptor as rmii_live. Reopening the pipe
+    // by path can fail on macOS and silently discard all transmitted frames.
+    initial if (FILE == "/dev/stdout") f = 32'h8000_0001; else f = $fopen(FILE, "w");
     always @(posedge clk) if (en) begin
         was <= txen;
         if (txen) begin

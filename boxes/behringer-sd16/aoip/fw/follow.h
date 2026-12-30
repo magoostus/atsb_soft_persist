@@ -53,6 +53,9 @@ extern follow_seen_t follow_seen;
 #endif
 
 void follow_reset(follow_t *f);
+#ifdef DL32_LL
+void follow_resume(follow_t *f, uint32_t ms);
+#endif
 
 /* A message received at the local position `at`; `ms` is the time now. */
 void follow_msg(follow_t *f, const ptp1_msg_t *m, uint64_t at, uint32_t ms);

@@ -32,7 +32,13 @@
             if (value !== DL32_VERSION) begin $display("CONTROLLER: wrong FPGA version %h", value); $finish; end
             write_reg(32'h0E, 0);
             peripheral(0, 24, 24'hFFFFFF); peripheral(2, 48, 48'h9E0181A5C30F);
+`ifdef DL32_PLL8
+            // The bogus controller command just sent must not leak to the
+            // pins. pll8_spi.v independently checks every pin transaction.
+            if (seen_pll >= 48 && pll_bits == 48'h9E0181A5C30F) begin $display("PLL owned by controller"); $stop; end
+`else
             if (seen_pll != 48 || pll_bits != 48'h9E0181A5C30F) begin $display("CONTROLLER: the PLL got %0d bits, %h", seen_pll, pll_bits); $finish; end
+`endif
             if (adc_rst_n !== 0 || dac_rst_n !== 0) begin $display("CONTROLLER: a converter is not in reset at the start"); $finish; end
             write_reg(32'h0E, DL32_0E & ~32'h08000000); #1000 if (adc_rst_n !== 1 || dac_rst_n !== 0) begin $display("CONTROLLER: bit 28 is not the reset of the inputs"); $finish; end
             write_reg(32'h0E, DL32_0E); #1000 if (adc_rst_n !== 1 || dac_rst_n !== 1) begin $display("CONTROLLER: bit 27 is not the reset of the outputs"); $finish; end
