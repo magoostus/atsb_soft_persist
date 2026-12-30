@@ -1,3 +1,5 @@
+This is just a thing for me to test modifications with codex.  All of my additions are A.I. generated, I am not a coder, but I do love computers and sound sometimes. I have audio passing on the AoIP with PTPv2 clocking using a DL32-revB.  Working on an external companion to save/recall settings since we haven't figured out persistent storage inside the DL32 itselt, instead we can save them outside on a raspberry pi or similar. *ALPHA* *TESTING*
+
 # ATSB - All The Stage Boxes
 
 ## DL32 soft persistence fork
