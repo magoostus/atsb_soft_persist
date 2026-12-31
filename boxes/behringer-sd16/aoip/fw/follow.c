@@ -216,7 +216,13 @@ void follow_msg(follow_t *f, const ptp1_msg_t *m, uint64_t at, uint32_t ms)
         follow_seen.fit++;
         follow_seen.far += far_off(b) != 0;
 #endif
-        if (f->state == SPEED || far_off(b)) return;
+        if (f->state == SPEED || far_off(b)) {
+#ifdef DL32_LL
+            /* Count selected-source replies only. Standby probes never enter here. */
+            (f->state == SPEED ? dev.acquiring : dev.rejected)[dev.request_pair >> 1]++;
+#endif
+            return;
+        }
         put(&f->b, FOLLOW_REQS, b);
         if (f->state == TRACK && f->b.n == FOLLOW_REQS && f->a.n == FOLLOW_SYNCS) {
             int32_t d = (extreme(&f->b, -1) - extreme(&f->a, 1)) / 2;

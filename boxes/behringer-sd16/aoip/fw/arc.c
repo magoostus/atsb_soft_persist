@@ -167,7 +167,7 @@ static unsigned flows(msg_t *m, const uint8_t *req, unsigned len)
         msg_at16(m, more, m->n + 8);
         const uint32_t *to = &f->to[!f->ip].ip;          /* one network in this list: A, or B for whoever is only there. How two would look is a guess */
 #ifdef DL32_LL
-        unsigned delay = f->group || f->samples == 16 ? TX_LATENCY_NS : f->samples == 8 ? 500000u : 250000u;
+        unsigned delay = tx_min_ns(f);
         stencil_put(target, to[1], to, f->samples, text, delay);
 #else
         stencil_put(target, to[1], to, f->samples, text);

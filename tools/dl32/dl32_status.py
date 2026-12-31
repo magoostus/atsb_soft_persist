@@ -49,7 +49,10 @@ def summary(s, d):
             raise ValueError("Invalid diagnostic counters")
         print("Delay requests / matched replies since boot (wrap 65536)")
         for i, proto in enumerate(("PTPv1 A", "PTPv1 B", "PTPv2 A", "PTPv2 B")):
-            print("  %s  %d / %d" % (proto, counts[2*i], counts[2*i+1]))
+            more = ""
+            if "reject" in s:
+                more = " | out of range %d | acquiring %d" % (s["reject"][i], s["acquire"][i])
+            print("  %s  %d / %d%s" % (proto, counts[2*i], counts[2*i+1], more))
         print("Keepalive A+B", "on" if s["dual"] else "off")
         print("RX no slot %d | sender refused %d | B restart requests %d | flow rebuilds %d" % tuple(rx))
     if s["ptp"] in (3,4):
@@ -74,7 +77,8 @@ def summary(s, d):
             raise ValueError("Expected 16 RX offsets")
         for base in range(0, 16, 4):
             print(" | ".join("Out %02d %s" % (i + 1, "%.3f ms (%d samples)" %
-                  (offsets[i]*1000/s["rate"], offsets[i]) if offsets[i] else "inactive")
+                  (offsets[i]*1000/s["rate"], offsets[i]) +
+                  (" / %d FPP" % s["rx_fpp"][i] if "rx_fpp" in s else "") if offsets[i] else "inactive")
                   for i in range(base, base+4)))
     print("In %s | out %s" % (peak("in"), peak("out")))
     print("Preamp lock %s | phantom commanded on %s | networks %s" %
@@ -85,7 +89,26 @@ def summary(s, d):
                     (s, ("damaged","gaps"))] for k in keys if k in values))
 
 
+def last_failure(e):
+    if "failure" not in e:
+        return
+    why, mask, flow, paths, result = e["failure"]
+    if not why:
+        print("No RX flow failures recorded since startup.")
+        return
+    error = {15:"request timeout or stream silent", 16:"incompatible stream format",
+             18:"no compatible RX flow slot", 20:"no transmitter slot",
+             21:"sender refused start", 257:"sender refused change",
+             258:"could not change flow, rebuilding"}.get(why, "code %d" % why)
+    outputs = ",".join(str(i+1) for i in range(16) if mask & (1 << i))
+    path = {1:"A", 2:"B", 3:"A+B"}.get(paths, "unknown")
+    detail = "reply %s 0x%04x" % (path, result) if result else "path(s) %s" % path
+    print("Last RX event at uptime %d s | %s | outputs %s | local flow %s | %s" %
+          (e["failed_s"], error, outputs or "-", flow or "unassigned", detail))
+
+
 def flows(e, rate):
+    last_failure(e)
     bps = [0.0, 0.0]
     print("\nTransmit flows by ID")
     groups = set()
@@ -95,8 +118,9 @@ def flows(e, rate):
             continue
         address = tuple(e["to"][4*i:4*i+4])
         kind = "multicast" if len(address) == 4 and 224 <= address[0] <= 239 else "unicast"
-        print("  %d | %s | %d ch | %d samples per packet | port %s" %
-              (i+1, kind, n, m, {0:"inactive",1:"A",2:"B",3:"A+B"}.get(p, "?")))
+        minimum = " | %.3f ms advertised minimum" % (e["min_us"][i]/1000) if "min_us" in e else ""
+        print("  %d | %s | %d ch | %d samples per packet%s | port %s" %
+              (i+1, kind, n, m, minimum, {0:"inactive",1:"A",2:"B",3:"A+B"}.get(p, "?")))
         active.append(i+1)
         if m and rate:
             for k in (0,1):
@@ -123,7 +147,7 @@ def run(ip):
         d = get(ip, "d")
         print("\n+%.1fs" % (time.monotonic() - start))
         if s.get("label") != "PLL8 Up 12":
-            raise ValueError("This utility expects 0.3.5.12 through 0.3.5.16")
+            raise ValueError("This utility expects 0.3.5.12 through 0.3.5.17")
         if not i:
             print("AoIP version", str(d.get("version", "?"))[:32].encode('unicode_escape').decode())
             print("Web label", str(s.get("label", "?"))[:40].encode('unicode_escape').decode())
@@ -135,8 +159,8 @@ def run(ip):
         if i < 3:
             time.sleep(1.35)
     e = get(ip, "e")
-    if e.get("v") == 16:
-        print("DL32 B PLL8 0.3.5.16 | permanent A+B unicast keepalives")
+    if e.get("v") in (16, 17):
+        print("DL32 B PLL8 0.3.5.%d | permanent A+B unicast keepalives" % e["v"])
     flows(e,s["rate"])
     print("Output state 3 means playing.")
 

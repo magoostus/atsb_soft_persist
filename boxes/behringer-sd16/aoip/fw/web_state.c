@@ -60,10 +60,10 @@ static unsigned put_name(uint8_t *d, unsigned n, const char *s)
 #endif
 #ifdef DL32_LL
 #define FIELD_DELAY "14latency_us\0" BOX_PER_OUTPUT "3rx_samples\0"
-#define FIELD_PTP "11ptp\0" "83gm\0" "11refsrc\0" "11hold\0" "11v1tx\0" "11v2tx\0" "11split\0" "11uplink\0" "13priority1\0" "1:uptime_s\0"
+#define FIELD_PTP "11ptp\0" "83gm\0" "11refsrc\0" "11hold\0" "11v1tx\0" "11v2tx\0" "11split\0" "11uplink\0" "13priority1\0" "1:uptime_s\0" BOX_PER_OUTPUT "2rx_fpp\0"
 #define LAT_WIDTH "14"
-#define FIELD_REV "12v\0"
-#define FIELD_DIAG "11dual\0" "85ptpc\0" "45rxmon\0"
+#define FIELD_REV "12v\0" "84min_us\0" "55failure\0" "1:failed_s\0"
+#define FIELD_DIAG "11dual\0" "85ptpc\0" "45rxmon\0" "45reject\0" "45acquire\0"
 #else
 #define FIELD_DELAY ""
 #define FIELD_PTP ""
@@ -91,7 +91,7 @@ enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFF
 #endif
              P48, REF,
 #ifdef DL32_LL
-             DUAL, PTPC, RXMON,
+             DUAL, PTPC, RXMON, REJECTED, ACQUIRING,
 #endif
              IN, OUT, AES,
 #ifdef BOX_MUTE_ALL
@@ -104,12 +104,12 @@ enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFF
              CHAIN, CLOSED,
 #endif
 #ifdef DL32_LL
-             PTP_MODE, PTP_GM, REFSRC, HOLD, V1TX, V2TX, SPLIT, UPLINK, PRIORITY1, UPTIME_S,
+             PTP_MODE, PTP_GM, REFSRC, HOLD, V1TX, V2TX, SPLIT, UPLINK, PRIORITY1, UPTIME_S, FPP,
 #endif
              MAC, LEASE, RESERVE, WORST, LOST, EARLY, LEADER, DRIFT, DELAY, LATENCY, SWITCH,
              ADDRESS, MASK, ROUTER, LINK, SPEED, PORT, CRC, PLL, CELL, ADC, PHASE, PHASES, TX, RX, CONTROL,
              IP_B, RESERVE_B, LOST_B, RX_B, CRC_B,
-             TO, SLOTS, SIZE, FLOW_WAYS, REVISION };
+             TO, SLOTS, SIZE, FLOW_WAYS, REVISION, MIN_US, FAILURE, FAILED_S };
 /* The digital outputs of a box without any are an empty list. Where there is none, one comparison is the shorter one. */
 #define IS_LIST(n) (RX_CHANNELS > SG_NXLR ? (n) > 1 : (n) != 1)
 /* From ADDRESS to CRC_B a value is `bits` bits of a word, the next one the bits above them. */
@@ -148,12 +148,12 @@ static int ws_ns(int32_t v)
 /* Whole seconds of this boot, independent of PTP and link state. The existing
  * 50 ms task samples R_MS often enough to advance at most one second a turn.
  * Keep the fractional remainder across the unsigned millisecond wrap. */
-static uint32_t uptime_seconds, uptime_base_ms;
+static uint32_t uptime_base_ms;
 void web_uptime_tick(uint32_t ms)
 {
     if (ms - uptime_base_ms >= 1000u) {
         uptime_base_ms += 1000u;
-        if (uptime_seconds < 2147483647u) uptime_seconds++;
+        if (dev.uptime_s < 2147483647u) dev.uptime_s++;
     }
 }
 #endif
@@ -186,9 +186,15 @@ ONE_COPY static int ws_value(const struct view *v, unsigned field, unsigned i)
 #endif
     case PTPC: return dev.ptpc[i];
     case RXMON: return dev.rxmon[i];
-    case REVISION: return 16;
+    case REVISION: return 17;
+    case MIN_US: return txflow[i].slots ? (int)(tx_min_ns(&txflow[i]) / 1000u) : 0;
+    case FPP: return (int)rx_fpp(i);
+    case REJECTED: return dev.rejected[i];
+    case ACQUIRING: return dev.acquiring[i];
+    case FAILURE: return dev.failure[i];
+    case FAILED_S: return (int)dev.failed_at;
     case PRIORITY1: return dev.priority1;
-    case UPTIME_S: return (int)uptime_seconds;
+    case UPTIME_S: return (int)dev.uptime_s;
     case PTP_MODE: return 1 + dev.ptp2;
     case PTP_GM: return clk.gm[i];
     case REFSRC: return dev.ptp2 >= 2 ? clk.ref : clk.role == CLOCK_FOLLOWER ? dev.ptp2 + 1 : 0;

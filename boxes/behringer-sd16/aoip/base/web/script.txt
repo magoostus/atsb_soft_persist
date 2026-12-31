@@ -31,7 +31,7 @@ b.onclick=_=>{V();Z=1;N=n;D()}
 A=(k,v)=>Q[k]??v;
 E=(k,v)=>{Q[k]=v;M='';D();clearTimeout(t);J&&F()};
 R=n=>A(`/gain/${n+1}/`,{{#analog}}(S.step[n]-1)*2.5{{#normal}}S.gain[n]{{/gain}});
-{{#analog}}rxMs=i=>S.rate&&S.rx_samples[i]?(S.rx_samples[i]*1e3/S.rate).toFixed(3)+' ms':'';
+{{#analog}}rxMs=i=>S.rate&&S.rx_samples[i]?(S.rx_samples[i]*1e3/S.rate).toFixed(3)+' ms / '+S.rx_fpp[i]+' FPP':'';
 $('pt').onchange=e=>{if(confirm('Changing clock interrupts audio. Bridge may lead both networks. Use one bridge only. PTPv2 domain 0. Continue?'))E('/ptp/',Number(e.target.value));else D()};
 $('pr').onchange=e=>{let p=+e.target.value;if(confirm('Set PTPv2 Priority 1 to '+p+'? Lower numbers win. A clock change can interrupt audio.'))E('/priority1/',p);else D()};
 $('pl').onchange=e=>{let v=+e.target.checked;if(!v||confirm('Prefer this DL32 in the PTPv1 election? A clock change can interrupt audio.'))E('/preferred/',v);else D()};

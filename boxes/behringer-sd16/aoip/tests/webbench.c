@@ -50,6 +50,7 @@ txflow_t txflow[TX_FLOWS];
 rx_out_t rx_out[RX_CHANNELS];
 uint32_t rx_latency = 48;
 #ifdef DL32_LL
+unsigned rx_fpp(unsigned i) { return rx_out[i].state == RX_RUN ? 4u << (i % 3) : 0; }
 unsigned rx_playout(unsigned i) { return rx_out[i].state == RX_RUN ? 12u << (i % 4) : 0; }
 #endif
 

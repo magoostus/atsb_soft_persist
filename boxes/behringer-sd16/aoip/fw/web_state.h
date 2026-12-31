@@ -86,8 +86,8 @@
 #ifdef DL32_LL
 /* Uptime occupies ten decimal columns in /s. */
 void web_uptime_tick(uint32_t ms);
-/* latency_us, rx_samples, clock state, priority1, uptime_s, dual, ptpc and rxmon, including separators. */
-#define WEB_US_LEN         (18 + 15 + 4 * BOX_OUTPUTS + 47 + 59 + 16 + 22 + 9 + 57 + 34)
+/* latency_us, rx_samples, clock state, priority1, uptime_s, dual, ptpc rxmon, rx_fpp, reject and acquire, including separators. */
+#define WEB_US_LEN         (18 + 15 + 4 * BOX_OUTPUTS + 47 + 59 + 16 + 22 + 9 + 57 + 34 + 11 + 3 * BOX_OUTPUTS + 35 + 36)
 #define WEB_MS_EXTRA       3
 #else
 #define WEB_US_LEN         0
@@ -100,8 +100,8 @@ void web_uptime_tick(uint32_t ms);
 _Static_assert(WEB_DETAILS_LEN <= 9999, "web.c says a length in four digits");
 #define WEB_FLOWS_PART     (WEB_STATE_PARTS + WEB_DETAILS_PARTS)
 #ifdef DL32_LL
-/* The local build revision adds seven bytes to GET /e. */
-#define WEB_FLOWS_LEN      (220 + 7)
+/* GET /e adds the revision, minimum TX delays and last RX event. */
+#define WEB_FLOWS_LEN      (220 + 7 + 51 + 42 + 22)
 #else
 #define WEB_FLOWS_LEN      220
 #endif

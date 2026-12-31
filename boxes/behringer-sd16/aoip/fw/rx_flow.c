@@ -130,8 +130,23 @@ void rx_leave(rx_out_t *left, uint32_t ms)
 
 /* Flow `p` ends by itself: its outputs search again. One that was asked for on two networks and never played: at once, over A alone. A try that ends has no outputs yet: the next one after a minute, or
  * soon if it was not the sender's doing (`why` 0). */
+#ifdef DL32_LL
+static void failed_flow(const rx_flow_t *p, unsigned why, unsigned result)
+{
+    unsigned outputs = 0;
+    for (const rx_out_t *o = rx_out; o < rx_out + RX_CHANNELS; o++)
+        if (rx_uses(o, p)) outputs |= 1u << o->place;
+    /* Reply path if known, otherwise the set of paths requested. A standby
+     * upgrade may have no outputs of its own. */
+    rx_failure(why, outputs, p->place + 1, result ? 1u << net.port : p->plain ? 1 : p->sides, result);
+}
+#endif
+
 static void end(rx_flow_t *p, unsigned why, uint32_t ms)
 {
+#ifdef DL32_LL
+    if (why == WHY_NO_CONNECTION) failed_flow(p, why, 0);
+#endif
     for (rx_out_t *o = rx_out; o < rx_out + RX_CHANNELS; o++) if (rx_uses(o, p)) {
         aud_write(AUD_OUTPUT, aud_output(o->place, 0, 0, 0));
         int plain = why && !p->group && p->sides == 3 && o->state == RX_ASK;
@@ -298,7 +313,10 @@ void rx_reply(const udp_in_t *in, uint32_t ms)
     while (p->state < FLOW_ASKED || !(p->sides >> net.port & 1) || in->ip != (net.port && p->sides == 3 ? p->ip_b : p->ip) || p->number != rd16(d + 4)) if (++p == rx_flow + RX_FLOWS) return;
     if (!result) return;
 #ifdef DL32_LL
-    if (!good && (op == OP_START || op == OP_CHANGE)) dev.rxmon[1]++;
+    if (!good && (op == OP_START || op == OP_CHANGE)) {
+        dev.rxmon[1]++;
+        failed_flow(p, op == OP_CHANGE ? 0x101 : result == 0x0315 || result == 0x03f0 ? WHY_NO_TX : WHY_TX_FAIL, result);
+    }
 #endif
     /* Another handle for a request that was repeated: the last one counts. A sender that has started again meanwhile knows no other, and could not be told to stop. */
     if (op == OP_START && p->owned && good && in->len >= 16 && memcmp(p->handle, d + 10, 6)) { p->twice = 1; memcpy(p->handle, d + 10, 6); }
@@ -377,6 +395,12 @@ static void take_over(rx_flow_t *q, uint32_t ms)
 
 /* ---- steps */
 #ifdef DL32_LL
+unsigned rx_fpp(unsigned out)
+{
+    const rx_out_t *o = &rx_out[out];
+    return o->state == RX_RUN ? rx_flow[o->flow].samples : 0;
+}
+
 unsigned rx_playout(unsigned out)
 {
     const rx_out_t *o = &rx_out[out];
@@ -457,7 +481,13 @@ int rx_flow_tick(uint32_t ms)
     /* Changes and signs of life in turns. No change before the packets of a whole interval have been counted: see `twice`. */
     if (p->changed && news && ms - unlocked > 2 * ALIVE_MS) {
         p->next = ms + ALIVE_MS / 2;
-        if (!p->owned || p->twice || p->tries >= 4 * TRIES) { end_whole(p, ms); return 0; }
+        if (!p->owned || p->twice || p->tries >= 4 * TRIES) {
+#ifdef DL32_LL
+            failed_flow(p, 0x102, 0);
+#endif
+            end_whole(p, ms);
+            return 0;
+        }
         if (!(p->tries++ & 1)) {
             p->number = ++number; p->changed = 2;
             return send_request(p, OP_CHANGE, ms);

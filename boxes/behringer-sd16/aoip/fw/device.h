@@ -66,7 +66,11 @@ typedef struct device {
      * for v1 A, v1 B, v2 A, v2 B. Only one servo request can be in flight.
      * The bridge tracks its standby v2 probe separately. */
     uint8_t request_pair;
-    uint16_t ptpc[8], rxmon[4];
+    uint16_t ptpc[8], rxmon[4], rejected[4], acquiring[4];
+    /* Last RX event. Reason, output mask, local flow (1..8 or 0), path mask,
+     * raw sender result. Time is whole seconds from FPGA start. */
+    uint16_t failure[5];
+    uint32_t failed_at, uptime_s;
 #endif
     uint32_t identify_until;             /* the LEDs blink until then, ms; 0: no. net_turn.h sets it back to 0 */
 } device_t;

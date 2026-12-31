@@ -21,3 +21,11 @@ Copyright (c) 2026 ATSB contributors
 - Pause the companion for the first boot. Retain 0.3.5.15 as the previous test package. Repeat cold starts at 48 kHz. The 20 ms guard is unchanged and the FPGA no longer records its timestamps. After the safety checks above, verify signals on channels 1, 9, 17 and 25, then the other channels. Check the PLL and ordinary ADC link error count.
 - On separate primary and secondary test LANs, check a redundant unicast source through A loss, recovery, B loss and recovery. Watch packet loss and the restart and rebuild counts. A sender that insists on a fresh start on B may interrupt audio. There is no switch for the old behavior in this image.
 - Set minimum receive latency in Dante Controller. Check the per-output web readout against the subscription type and sender limits. Confirm all four multicast groups remain and that the companion can still restore the intended rate, delay and routing.
+
+## 0.3.5.17 bench checks
+
+1. Pause the companion and keep 48 V recall disabled. Boot on isolated, separate A and B LANs with downstream audio muted. Check all four banks and the 0.3.5.17 page after a full reload.
+2. Compare RX delay and FPP with a known sender. Change the RX minimum in Controller. Compare Sent to with the Controller flow list for unicast 4, 8 and 16 FPP, then multicast 16. Observe the independent delays and both link states.
+3. On the isolated bench, compare the clock counters while following a known source. With one test receiver flow, disconnect its source and allow time for a timeout. Run dl32_status.py before and after reconnection. Check the event remains until another failure or reboot.
+4. Rename the unit, confirm the saved profile and test a reboot with automation armed. Verify the playing outputs and the actual name. Test a DHCP change on primary and check the enrolled MAC and updated address.
+5. Test 48 V separately only after confirming the wiring. With downstream equipment off, use a suitable phantom tester on a single approved input. Check on and off recall, unapproved channels, and revocation before connecting audio gear. Readback alone cannot verify voltage.

@@ -97,8 +97,12 @@ def main():
         assert 0 <= s['uptime_s'] <= sim.now // (1000 * MS)
         assert s['step'] == [1, 1, 3] + [1] * 29
         code, e = put(web, b'GET /e', 1042)
-        assert code == 200 and e['v'] == 16 and 'adc13' not in e and 'req_ms' not in e
+        assert code == 200 and e['v'] == 17 and 'adc13' not in e and 'req_ms' not in e
         assert s['dual'] == 1 and s['latency_us'] == 1000
+        assert e['min_us'] == [0]*4 + [1000]*4 and len(e['failure']) == 5, e
+        assert len(s['reject']) == len(s['acquire']) == 4
+        assert len(s['rx_fpp']) == OUTPUTS
+        assert all((0 < fpp <= 64) if state == 3 else fpp == 0 for state, fpp in zip(s['state'], s['rx_fpp'])), s
         assert len(s['rx_samples']) == OUTPUTS and len(e['slots']) == 8
     off = sim.now
     if PREAMPS:

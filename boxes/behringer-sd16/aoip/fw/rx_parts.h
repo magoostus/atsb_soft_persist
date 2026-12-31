@@ -6,6 +6,9 @@
 #include "rx.h"
 
 /* ---- rx.c */
+#ifdef DL32_LL
+void rx_failure(unsigned why, unsigned outputs, unsigned flow, unsigned paths, unsigned result);
+#endif
 /* Subscribes output `out` (from 0) to `channel` of `unit`, or ends its subscription if `channel` is empty. The same one again
  * leaves a flow that works alone, and tries at once if it waits. */
 void rx_set(unsigned out, const char *channel, const char *unit, uint32_t ms);

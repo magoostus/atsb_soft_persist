@@ -21,6 +21,7 @@ int main(int argc, char **argv)
     for(unsigned bank=0;bank<4;bank++){
         unsigned i=7-bank;
         assert(hw[i].slots==8 && hw[i].samples==16 && txflow[i].group);
+        assert(tx_min_ns(&txflow[i])==1000000);
         assert(txflow[i].plays==1u<<side);
         for(unsigned j=0;j<8;j++) {
             unsigned pos=0,ch=8*bank+j+1;
@@ -46,7 +47,7 @@ int main(int argc, char **argv)
     fpp=4;
     for(unsigned i=0;i<3;i++){
         assert(start(ch,4,host,14336+i)==MSG_OK);
-        assert(hw[i].samples==4 && hw[i].slots==4);
+        assert(hw[i].samples==4 && hw[i].slots==4 && tx_min_ns(&txflow[i])==250000);
     }
     assert(8*txflow_bytes(0)==79488000);
     assert(start(ch,4,host,14339)==0x0315);
@@ -55,6 +56,7 @@ int main(int argc, char **argv)
         for(unsigned i=0;i<4;i++){
             assert(start(ch,4,host,14336+i)==MSG_OK);
             assert(hw[i].samples==fpp && hw[i].slots==4);
+            assert(tx_min_ns(&txflow[i])==(fpp==8 ? 500000u : 1000000u));
         }
         assert(8*txflow_bytes(0)==(fpp==8?76896000u:69696000u));
         assert(start(ch,1,host,14340)==0x0315);

@@ -55,6 +55,7 @@ extern uint32_t rx_latency;
 #ifdef DL32_LL
 /* Actual programmed offset in samples, or zero while unpatched or negotiating. */
 unsigned rx_playout(unsigned out);
+unsigned rx_fpp(unsigned out);
 #endif
 
 /* The part of a request on port 4440 that is about our outputs, code `op` 0x3000 to 0x3fff: appends the content of the answer

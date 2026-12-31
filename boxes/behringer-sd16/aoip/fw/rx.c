@@ -22,10 +22,24 @@ static uint32_t now;                     /* time of the last call, for rx_reset(
 
 static uint32_t pause(unsigned tries) { return SEARCH_MS << (tries < 4 ? tries : 4); }
 
+#ifdef DL32_LL
+void rx_failure(unsigned why, unsigned outputs, unsigned flow, unsigned paths, unsigned result)
+{
+    dev.failure[0] = why;
+    dev.failure[1] = outputs;
+    dev.failure[2] = flow;
+    dev.failure[3] = paths;
+    dev.failure[4] = result;
+    dev.failed_at = dev.uptime_s;
+}
+#endif
+
 void rx_again(rx_out_t *o, unsigned why, uint32_t ms)
 {
 #ifdef DL32_LL
     if (why == WHY_NO_RX) dev.rxmon[0]++;
+    if (why == WHY_NO_RX || why == WHY_FORMAT)
+        rx_failure(why, 1u << o->place, 0, 1u << net.port, 0);
 #endif
     if (o->state == RX_RUN) { o->tries = 0; why = 0; }
     o->state = why ? RX_REFUSED : RX_SEARCH;

@@ -55,9 +55,21 @@ int main(void)
     assert(plays(8,a,1) && rx_out[7].flow==rx_out[8].flow);
     a->latency_ns=3000000;
     world_patch(9,"01","Mixer");world_run(1500);
+    assert(rx_fpp(9)==0 && rx_fpp(0)==16);
+    assert(dev.failure[0]==WHY_NO_RX && dev.failure[1]==512 && !dev.failure[2] && dev.failure[3]==1);
     assert(dev.rxmon[0] && rx_out[9].why==WHY_NO_RX);
     for(unsigned i=0;i<8;i++) assert(plays(i,a,1) && offset(i)==48+12*i);
     world_patch(0,0,0);world_run(10000);
     assert(plays(9,a,1) && offset(9)==144);
     puts("PASS full receive table, compatible join, no-slot counter, recovery");
+    world_reset(89);
+    a=world_unit(0,"Full",1);
+    dev.uptime_s=185;
+    a->refuse=0x0315;
+    world_patch(15,"01","Full");world_run(1500);
+    assert(dev.failure[0]==WHY_NO_TX && dev.failure[1]==32768 && dev.failure[2]>=1 &&
+           dev.failure[2]<=8 && dev.failure[3]==1 && dev.failure[4]==0x0315 && dev.failed_at==185);
+    a->refuse=0;world_run(15000);
+    assert(plays(15,a,1) && dev.failure[0]==WHY_NO_TX && dev.failed_at==185);
+    puts("PASS sender refusal, output 16, local flow, port, raw result and retained uptime after recovery");
 }

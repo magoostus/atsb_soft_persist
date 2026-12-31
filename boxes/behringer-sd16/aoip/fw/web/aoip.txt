@@ -11,7 +11,7 @@
 
 /* Script. The status line: the lamp that says what runs while nothing is locked. The label comes from the unit (../version.h). */
 {{label}}
-{{#analog}}'PLL8 0.3.5.16'{{#normal}}S.label{{/gain}}
+{{#analog}}'PLL8 0.3.5.17'{{#normal}}S.label{{/gain}}
 
 /* Rows of the tables of the status block. Address, rate, latency, names and "preferred" are set in the controller, not here, and are lost with
    the power, but on a box that keeps them: it says so at {{kept}}. {{networks}} is for a box that can have one network on both ports. The common row Switch has the position at power-up, "Switch gives" what that stands for (../device.h). The rate is in the common status line. */
@@ -30,7 +30,7 @@
 'Switch gives',['automatic address, 48 kHz','automatic address, 96 kHz','fixed address, 96 kHz'][m.switch],
 {{clock_rows}}
 {{#analog}}'Preferred',S.preferred?'yes':'no',
-...['v1 A','v1 B','v2 A','v2 B'].flatMap((x,i)=>[x+' delay req / reply',S.ptpc.slice(i*2,i*2+2).join(' / ')]),
+...['v1 A','v1 B','v2 A','v2 B'].flatMap((x,i)=>[x+' req / reply / rejected',[...S.ptpc.slice(i*2,i*2+2),S.reject[i]].join(' / ')]),
 'Reference',S.refsrc?'PTPv'+S.refsrc+(['',' / A',' / B'][S.uplink]||''):S.clock==3?'Internal':'Searching',
 ...S.ptp>2?['Holdover',S.hold?'active':'off','Lead v1 / v2',[S.v1tx,S.v2tx].map(i=>['-','A','B','A+B'][i]).join(' / '),'Other clock',S.split?'occupied / check sync':'-']:[],
 ...S.ptp>1?['Grandmaster',S.gm.some(x=>x)?S.gm.map(x=>x.toString(16).padStart(2,0)).join(''):S.v2tx?'local':'waiting']:[],{{#normal}}'Preferred',S.preferred?'yes':'no',{{/gain}}
@@ -44,6 +44,6 @@
    one only is to be seen before the show. Then where our inputs go. The
    sources are names given by other units: append() takes them as text, never as HTML. */
 {{patch}}
-;let e=await(await G('/e')).json(),z=['','A only','B only','A and B'],f=e.slots.flatMap((n,i)=>n?[n+' ch',e.to.slice(4*i,4*i+4).join('.')+', '+e.size[i]+' samples'+(S.nets[1]?', '+z[e.ways[i]]:'')]:[]);
+;let e=await(await G('/e')).json(),z=['','A only','B only','A and B'],f=e.slots.flatMap((n,i)=>n?[n+' ch',e.to.slice(4*i,4*i+4).join('.')+', '+e.size[i]+' samples'{{#analog}}+' / '+(e.min_us[i]/1e3).toFixed(3)+' ms min'{{#normal}}{{/gain}}+(S.nets[1]?', '+z[e.ways[i]]:'')]:[]);
 $('o').innerHTML='<table id=e><caption>Outputs{{#analog}} / RX latency{{#normal}}{{/gain}}'+S.state.map((s,i)=>`<tr><th>${i+1}<td><span class=${s%3==1?'c':'d'}>${['free','not found','asking','plays','refused'][s]+(S.nets[1]&&S.ways[i]?', '+z[S.ways[i]]:'')}</span>{{#analog}}<small class=rxms id=rx${i}>${rxMs(i)}</small>{{#normal}}{{/gain}}<td>`).join('')+'</table>'+T('Sent to',...f[0]?f:['Nobody','']);
 m.from.map((x,i)=>$('e').rows[i].cells[2].append(x))

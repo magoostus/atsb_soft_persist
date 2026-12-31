@@ -52,9 +52,9 @@ For DL32 PLL8 the routed audio comparison continues the two test streams through
 
 The simulation adds independent SPI checks, derives the modeled return from the changed reference, and uses the simulator stdout descriptor so transmitted frames reach the test harness on macOS. Board tests use simulated signals only. No command above programs hardware.
 
-## Reference, routing and ADC checks for 0.3.5.16
+## Reference, routing and ADC checks for 0.3.5.17
 
-The distributed patch applies to fork commit `988c819133ff56d71a55048b682e16e379ff72dc`. Before building, use a clean checkout of that commit and run `git apply /path/to/dl32-pll8-16.patch`. Leave changes uncommitted to retain the `988c819+` stamp. If the changes are already present, skip the patch.
+The distributed patch applies to fork commit `988c819133ff56d71a55048b682e16e379ff72dc`. Before building, use a clean checkout of that commit and run `git apply /path/to/dl32-pll8-17.patch`. Leave changes uncommitted to retain the `988c819+` stamp. If the changes are already present, skip the patch.
 
 The clock reference and its second simulation are adapted from [clock_chip.v](https://github.com/riegergogi2001/atsb/blob/flasher-0.14.5/boxes/shared/lattice/rtl/clock_chip.v) and [clock_chip_tb.v](https://github.com/riegergogi2001/atsb/blob/flasher-0.14.5/boxes/shared/lattice/sim/clock_chip_tb.v). Both the reference and the sample clock use the rate in Hz plus trim divided by 16,384. The reference toggles at 128 times that rate. The SPI and ADC sequence are specific to this fork.
 
@@ -66,14 +66,14 @@ export BOARD_FWDEFS="$(cut -d ' ' -f2- build/dl32-b-aoip/fw/built_with.txt)"
 mkdir -p build/test
 iverilog -g2005 -s dl32_adc_start_tb -o build/test/start rtl/dl32_adc.v sim/dl32_adc_start_tb.v
 vvp -N build/test/start
-make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=28" BOX_TESTS=locked-bench TEST_B=build/test/r16 BOX=dl32 KIND=aoip SIMULATOR=verilator
+make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=28" BOX_TESTS=locked-bench TEST_B=build/test/r17 BOX=dl32 KIND=aoip SIMULATOR=verilator
 (
     cd ../../behringer-sd16/aoip
-    python3 -Bu sim/test_locked.py ../../shared/lattice/build/test/r16/gateware/system/locked
+    python3 -Bu sim/test_locked.py ../../shared/lattice/build/test/r17/gateware/system/locked
 )
 ```
 
-The simulated bridge listening interval is 28 ms. The production image uses 3,100 ms. The board build enables BOX_LIFE_ON_BOTH. A+B is always enabled for redundant unicast subscriptions. The routing suite runs that configuration with both supported sample rates. GET /e carries the original flow table and revision. All ADC startup instrumentation has been removed.
+The simulated bridge listening interval is 28 ms. The production image uses 3,100 ms. The board build enables BOX_LIFE_ON_BOTH. A+B is always enabled for redundant unicast subscriptions. The routing suite runs that configuration with both supported sample rates. GET /e carries the original flow table, revision, per-flow advertised minimum and last RX failure. All ADC startup instrumentation has been removed.
 
 ## Uptime retained from 0.3.5.12
 

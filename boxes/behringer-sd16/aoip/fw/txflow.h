@@ -43,6 +43,13 @@ typedef struct {
                                             only a controller, or the way back to the defaults, ends it */
 } txflow_t;
 extern txflow_t txflow[TX_FLOWS];
+#ifdef DL32_LL
+/* Minimum in the ARC transmit flow record, independent of packet duration. */
+static inline unsigned tx_min_ns(const txflow_t *f)
+{
+    return f->group || f->samples == 16 ? TX_LATENCY_NS : f->samples == 8 ? 500000u : 250000u;
+}
+#endif
 
 /* Bytes a second that our audio takes on the line of a port, for the heartbeat. */
 uint32_t txflow_bytes(unsigned side);

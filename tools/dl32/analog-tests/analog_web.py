@@ -18,7 +18,7 @@ def get(url):
 s=json.loads(get(b'/s'))
 d=json.loads(get(b'/d'))
 e=json.loads(get(b'/e'))
-assert 'adc13' not in e and 'req_ms' not in e and e['v']==16 and len(get(b'/e'))==227
+assert 'adc13' not in e and 'req_ms' not in e and e['v']==17 and len(get(b'/e'))==342
 page=ns['gzip'].decompress(get(b'/'))
 assert s['step']==[1]*32 and s['gain']==[0]*32 and s['p48']==[0]*32 and s['label']==d['label']=='PLL8 Up 12'
 assert b'S.step[n]' in page and b'{{' not in page and b'Math.min(60,Math.max(-3,' not in page
@@ -35,12 +35,15 @@ assert s['rx_samples']==[0]*16
 for i in range(16):u.ask('O %d 3 3031 5374616765'%i)
 mixed=json.loads(get(b'/s'))
 assert mixed['rx_samples']==[12,24,48,96]*4
+assert mixed['rx_fpp']==[4,8,16]*5+[4]
 state(mixed)
 for i in range(16):u.ask('O %d 0 3031 5374616765'%i)
 assert json.loads(get(b'/s'))['rx_samples']==[0]*16
 print('Flasher Live state parser, exact Content-Length and boot values OK')
+assert s['rx_fpp']==[0]*16 and s['reject']==s['acquire']==[0]*4
+assert e['failure']==[0]*5 and e['failed_s']==0 and e['min_us']==[0]*8
 assert s['dual']==1 and s['ptpc']==[0]*8 and s['rxmon']==[0]*4
-assert b'0.3.5.16' in page
+assert b'0.3.5.17' in page
 for old in (b'id=ka',b'id=ll',b'RX minimum',b'/latency/',b'/dual/',b'Keepalive A+B',b'adc13',b'req_ms',b'ADC banks',b'Startup / ms'):
  assert old not in page,old
 for val in (b'0',b'1',b'2',b''):

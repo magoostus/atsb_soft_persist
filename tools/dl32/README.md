@@ -1,23 +1,36 @@
-# DL32 PLL8 0.3.5.16
+# DL32 PLL8 0.3.5.17
 
 Experimental FPGA image for **Midas DL32 revision B with a Lattice LFE5U-25F only**. Based on ATSB Flasher 0.14.2 and AoIP 0.3.5. Tested in software and simulation. Physical validation is pending. This image changes the FPGA only. The original Midas controller stays in place. Use an isolated bench network, away from a live system.
 
 **Check levels before reconnecting outputs.** Output gain is unchanged from 0.3.5.11. If upgrading from an earlier image with a +18 dBu pad, removing the pad raises that output by 6.02 dB at the same digital level. All 32 inputs automatically transmit on each active audio network, even without subscribers.
 
-## New in 0.3.5.16
+## New in 0.3.5.17
+
+- **Outputs / RX latency** reports the programmed playout delay and negotiated frames per packet (FPP) for each playing output. Idle outputs have no values. At 48 kHz, 48 samples of delay with 16 frames per packet reads **1.000 ms / 16 FPP**. The packet itself spans 0.333 ms. No extra buffering is involved.
+- **Sent to** shows each packet size and the minimum delay in its ARC flow record. Unicast 4, 8 and 16 FPP report 0.250, 0.500 and 1.000 ms respectively. Multicast stays at 16 FPP and 1.000 ms. A receiver may add delay. The general unicast discovery minimum remains 0.250 ms.
+- Read the per-port rejected PTP delay samples on the clock panel. Run `python3 dl32_status.py` for acquisition counts and the latest receive failure, including the affected outputs, local flow ID, path, sender result if available and uptime. Neither feature changes the clock or packet handling.
+- [Companion 0.2.0](companion/README.md) retains unit renames, finds changed primary addresses, distinguishes saved subscriptions from playback and supports optional per-input phantom recall. A+B stays redundant. There is no switched mode.
+
+## Retained from 0.3.5.16
 
 - The first ADC reset release still requires the controller request and 20 continuous milliseconds of qualified PLL speed. The FPGA no longer collects bank activity windows, startup events or timestamps. The ordinary ADC link error count remains. Use the input meters or check the transmitted audio to verify the banks.
 - Redundant unicast reception always uses the A+B keepalive behavior when both paths are available. The receiver avoids a second start request while B is delivering. The web switch and its write endpoint are gone. The four multicast transmit groups and the two isolated network interfaces are unchanged.
-- Set the receive minimum in Dante Controller. Each active output still shows its programmed delay in the web interface. Companion 0.1.1 retains the latency API for recall.
+- Set the receive minimum in Dante Controller. Each active output still shows its programmed delay in the web interface. Companion 0.2.0 retains the latency API for recall.
 - The exact 64 × Fs clock reference, ×8 PLL setup, compatible channel reuse, unit rename, network status and PTP counters from 0.3.5.15 remain enabled. The status label remains PLL8 Up 12 for companion compatibility.
+
+### Reading the last failure
+
+The last failure survives a successful retry until overwritten or rebooted. For a refusal the port is the reply interface. For a timeout it is the requested set of paths. Format or slot selection can fail before flow allocation. A tentative path can have no assigned outputs.
+
+In `/s`, `rx_fpp` lists 16 negotiated counts. The `reject` and `acquire` counters are ordered v1 A, v1 B, v2 A, v2 B. In `/e`, `min_us` lists eight TX minima. The `failed_s` timestamp uses whole seconds since boot. The five `failure` values are reason (0 for none), output mask with output 1 in bit 0, local flow 1–8 or 0, port mask and raw sender result.
 
 ### Reading the counters
 
-All twelve counters start at zero on boot, wrap at 65,536 and continue across Clear and link changes. A leader may make no upstream delay requests. A single pending reply is normal. Compare successive readings while following a clock. Check source selection and network reachability if requests keep growing without replies.
+All twenty counters start at zero on boot, wrap at 65,536 and continue across Clear and link changes. A leader may make no upstream delay requests. A single pending reply is normal. Compare successive readings while following a clock. Check source selection and network reachability if requests keep growing without replies.
 
 | Web control or field | Meaning |
 |---|---|
-| Clock, v1 A through v2 B | Local Delay_Req messages and matching Delay_Resp messages per version and port. Includes v2 standby probes. A matched reply may still be ignored by the clock filter. |
+| Clock, v1 A through v2 B | Local Delay_Req messages and matching Delay_Resp messages per version and port. Includes v2 standby probes. Rejected counts matched servo replies beyond the timing window. Replies during frequency acquisition count separately in the CLI. Standby probes do not feed the servo. |
 | RX no slot / refused | Unsuccessful receive slot allocations and sender refusals of start or change requests. One subscription can retry multiple times. |
 | B restart / rebuild | New start requests on a running two-network flow via B, and whole flows rebuilt when changes cannot be applied. These are attempts, not counts of audible dropouts. |
 
@@ -31,14 +44,14 @@ The passive SPI observer, its register bank, the diagnostics panel and the `/i` 
 
 ### If you use the Raspberry Pi companion
 
-Install [DL32 Companion 0.1.1](companion/README.md) first. It reads the new field with the normal status request and also supports 0.3.5.11. Version 0.1.0 expects the retired endpoint. Existing profiles carry over for the same unit. You do not need a Pi to run the firmware.
+Install [DL32 Companion 0.2.0](companion/README.md) first. It reads the new field with the normal status request and also supports 0.3.5.11. Version 0.1.0 expects the retired endpoint. Existing profiles carry over for the same unit. You do not need a Pi to run the firmware.
 
-1. With the original box still running, use `sudo dl32ctl status stage`. Replace `stage` with its enrolled name. If you want to adopt its current settings, run `sudo dl32ctl save stage`. Preserve an optional named preset with `sudo dl32ctl snapshot stage before16`.
-2. Run `sudo dl32ctl pause stage`. Follow [Install and verify](#install-and-verify). Reload the web page after the update and check **PLL8 0.3.5.16** and the increasing uptime.
+1. With the original box still running, use `sudo dl32ctl status stage`. Replace `stage` with its enrolled name. If you want to adopt its current settings, run `sudo dl32ctl save stage`. Preserve an optional named preset with `sudo dl32ctl snapshot stage before17`.
+2. Run `sudo dl32ctl pause stage`. Follow [Install and verify](#install-and-verify). Reload the web page after the update and check **PLL8 0.3.5.17** and the increasing uptime.
 3. Before resuming automation, preview the old settings with `sudo dl32ctl restore stage`. If needed, with downstream equipment muted, run `sudo dl32ctl restore stage --apply`. Check the result, then use `sudo dl32ctl arm stage` and wait for the monitoring message in the journal.
 4. For a separate power-cycle test, keep the Pi running. Automatic recall only runs during the first 90 seconds of a detected startup with unchanged factory defaults and no phantom power active. Confirm the result with `sudo dl32ctl status stage`. Recall can alter clock leadership, gain and routing. Verify signal and lock before live use.
 
-The service never sets phantom power. Power cycling the DL32 still resets its internal settings. The Pi stores and reapplies the profile externally. It has no role in audio processing.
+Only inputs explicitly enabled for recall in Companion 0.2.0 can receive phantom commands. Leave this disabled for initial testing. Power cycling the DL32 still resets its internal settings. The Pi stores and reapplies the profile externally. It has no role in audio processing.
 
 ## Automatic bridge at power-up
 
@@ -186,8 +199,8 @@ For other routing, try a [Dante Controller preset](https://dev.audinate.com/GA/d
 1. Read the [bench plan](../../boxes/midas-dl32/aoip/PLL8-TEST.md). Keep the previous working PLL8 package, the [Midas DL32 3.1 updater](https://www.midasconsoles.com/en/products/0606-ACR) and a Windows computer available. Read the [recovery guidance](https://github.com/riegergogi2001/atsb/blob/flasher-0.14.2/flasher/docs/original-firmware.md). Recovery is unverified on this revision.
 2. Switch off amplifiers, powered speakers and phantom power. Disconnect XLRs and headphones. Use an isolated network with only one DL32 unit 1. A network client can enable 48 V.
 3. [Build a local Flasher package](BUILD.md). In ATSB Flasher 0.14.5 or 0.14.2 choose **File → Add firmware…** and select the JSON file printed by the packaging helper. Keep the accompanying `.bit` beside it.
-4. With the DL32 off, connect USB and power up. Confirm **Midas DL32 B**, USB `26a0:000d` and **DL32 PLL8 0.3.5.16 (local)**. Run **Check**. Stop on any mismatch. Let the write finish uninterrupted. After success, unplug USB and power-cycle.
-5. Start at 48 kHz. Verify that the only bridge on the isolated LAN is this unit. Wait for a stable clock and reload the DL32 web page. Check for **PLL8 0.3.5.16**, PLL near 48000 Hz, stable Cells, no increasing ADC errors, and +21 dBu @ 0 dBFS on all 16 outputs. The network version still reads 0.3.5.
+4. With the DL32 off, connect USB and power up. Confirm **Midas DL32 B**, USB `26a0:000d` and **DL32 PLL8 0.3.5.17 (local)**. Run **Check**. Stop on any mismatch. Let the write finish uninterrupted. After success, unplug USB and power-cycle.
+5. Start at 48 kHz. Verify that the only bridge on the isolated LAN is this unit. Wait for a stable clock and reload the DL32 web page. Check for **PLL8 0.3.5.17**, PLL near 48000 Hz, stable Cells, no increasing ADC errors, and +21 dBu @ 0 dBFS on all 16 outputs. The network version still reads 0.3.5.
 6. In Dante Controller check the four multicast groups on the transmitter before adding any routes. Verify the channel assignments above. Power-cycle the DL32 with the controller application closed, then reopen it to check the groups return. A port reconnect alone does not reload this layout.
 7. Once phantom power is verified off at the sockets, check each bank with a low-level source. For output testing keep speakers disconnected. Patch one low-level network signal at a time, starting around −40 dBFS, and measure with a protected meter. Stop on unexpected noise, level, channel order or clock behavior.
 

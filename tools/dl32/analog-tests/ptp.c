@@ -117,6 +117,26 @@ static void run(unsigned hz,int two,int ppm,unsigned link){
 int main(void){
     setbuf(stdout,NULL);
     start(48000,0);
+    for (unsigned i=0;i<4;i++) {
+        follow_t servo={.has_src=1,.has_req=1,.req_seq=3};
+        ptp1_msg_t resp={.kind=PTP1_DELAY_RESP,.seq=3,.sec=1};
+        dev.request_pair=2*i;
+        follow_msg(&servo,&resp,0,10); /* acquisition */
+        assert(dev.acquiring[i]==1 && !dev.rejected[i] && !servo.b.n);
+        servo.state=2; /* TRACK */
+        servo.has_req=1;
+        follow_msg(&servo,&resp,0,11); /* one second out of range */
+        follow_msg(&servo,&resp,0,12); /* duplicate */
+        assert(dev.rejected[i]==1 && !servo.b.n && dev.ptpc[2*i+1]==2);
+        servo.has_req=1;resp.sec=0;
+        follow_msg(&servo,&resp,0,13);
+        assert(servo.b.n==1 && dev.rejected[i]==1 && dev.acquiring[i]==1);
+        dev.rejected[i]=65535;servo.has_req=1;resp.sec=1;
+        follow_msg(&servo,&resp,0,14);
+        assert(!dev.rejected[i]);
+    }
+    puts("PASS v1/v2 A+B counters, acquisition, outliers, duplicates, accepted replies and wrap");
+    start(48000,0);
     make(11,64,2,0);
     for(unsigned i=0;i<64;i++)hear(i,500000,2000);
     assert(!p2.valid);
