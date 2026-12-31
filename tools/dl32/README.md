@@ -1,12 +1,32 @@
-# DL32 PLL8 ADC 0.3.5.14
+# DL32 PLL8 ADC 0.3.5.15
 
 Experimental FPGA image for **Midas DL32 revision B with a Lattice LFE5U-25F only**. Based on ATSB Flasher 0.14.2 and AoIP 0.3.5. Tested in software and simulation. Physical validation is pending. This image changes the FPGA only. The original Midas controller stays in place. Use an isolated bench network, away from a live system.
 
 **Check levels before reconnecting outputs.** Output gain is unchanged from 0.3.5.11. If upgrading from an earlier image with a +18 dBu pad, removing the pad raises that output by 6.02 dB at the same digital level. All 32 inputs automatically transmit on each active audio network, even without subscribers.
 
-## New in 0.3.5.14
+## New in 0.3.5.15
 
-The [ADC monitor](ADC14.md) shows sampled pin transitions, nonzero captured frame counts and first events by eight-channel input bank. It also tracks PLL speed, converter reset release and RUN. At startup the FPGA holds ADC reset until the controller requests release and the PLL speed check has stayed in range continuously for 20 ms. The report separates the first controller request from the release the FPGA drives. PLL speed loss after release does not trigger a new reset. The original MCU controls any subsequent resets. See [the 0.3.5.13 baseline](ADC13.md) for the earlier monitoring-only build. Run `python3 tools/dl32/dl32_status.py --adc DL32_IP` for three snapshots. The web page identifies this build as **PLL8 ADC 0.3.5.14**. The status API still uses the `PLL8 Up 12` compatibility label so Companion 0.1.1 can continue using saved profiles.
+- The exact 64 × Fs generator uses the same rate and signed trim fraction as the FPGA sample clock. The CS2000 ratio stays at ×8. Only the reference arithmetic changes. The SPI sequence, speed monitor and delayed ADC release remain in place.
+- When repatching, the receiver searches all compatible flows for the requested channel before trying to change a running flow. The packet size, receive delay, source and network checks still apply.
+- **Keepalive A+B** in the web header defaults to off. It applies to redundant unicast receive subscriptions. When enabled, keepalives alternate between the two networks and a working B path normally suppresses another start request. It can be switched on an active subscription. The four transmit multicast groups are unaffected. Compare both settings on the bench with each transmitter. Leave it off for a sender that requires a new request over B. It resets on power-up and Companion 0.1.1 does not store it.
+- The DL32 advertises unit rename support to Dante Controller. Check discovery and subscriptions after changing the name. The companion profile already contains the device name. Save the intended name before recalling a previous profile.
+- The status page and command-line tool show the counters below. No new polling request is needed.
+
+### Reading the counters
+
+All twelve counters start at zero on boot, wrap at 65,536 and continue across Clear and link changes. A leader may make no upstream delay requests. A single pending reply is normal. Compare successive readings while following a clock. Check source selection and network reachability if requests keep growing without replies.
+
+| Web control or field | Meaning |
+|---|---|
+| Clock, v1 A through v2 B | Local Delay_Req messages and matching Delay_Resp messages per version and port. Includes v2 standby probes. A matched reply may still be ignored by the clock filter. |
+| RX no slot / refused | Unsuccessful receive slot allocations and sender refusals of start or change requests. One subscription can retry multiple times. |
+| B restart / rebuild | New start requests on a running two-network flow via B, and whole flows rebuilt when changes cannot be applied. These are attempts, not counts of audible dropouts. |
+
+For scripts, GET /s provides dual (0 or 1), ptpc (eight integers in request/reply pairs for v1 A, v1 B, v2 A, v2 B) and rxmon (the four RX counters in the order above). PUT /dual/1 enables both paths and PUT /dual/0 restores the default. GET /e retains the ADC fields and adds v = 15.
+
+## Retained from 0.3.5.14
+
+The [ADC monitor](ADC14.md) shows sampled pin transitions, nonzero captured frame counts and first events by eight-channel input bank. It also tracks PLL speed, converter reset release and RUN. At startup the FPGA holds ADC reset until the controller requests release and the PLL speed check has stayed in range continuously for 20 ms. The report separates the first controller request from the release the FPGA drives. PLL speed loss after release does not trigger a new reset. The original MCU controls any subsequent resets. See [the 0.3.5.13 baseline](ADC13.md) for the earlier monitoring-only build. Run `python3 tools/dl32/dl32_status.py --adc DL32_IP` for three snapshots. The web page identifies this build as **PLL8 ADC 0.3.5.15**. The status API still uses the `PLL8 Up 12` compatibility label so Companion 0.1.1 can continue using saved profiles.
 
 ## Retained from 0.3.5.12
 
@@ -18,8 +38,8 @@ The passive SPI observer, its register bank, the diagnostics panel and the `/i` 
 
 Install [DL32 Companion 0.1.1](companion/README.md) first. It reads the new field with the normal status request and also supports 0.3.5.11. Version 0.1.0 expects the retired endpoint. Existing profiles carry over for the same unit. You do not need a Pi to run the firmware.
 
-1. With the original box still running, use `sudo dl32ctl status stage`. Replace `stage` with its enrolled name. If you want to adopt its current settings, run `sudo dl32ctl save stage`. Preserve an optional named preset with `sudo dl32ctl snapshot stage before12`.
-2. Run `sudo dl32ctl pause stage`. Follow [Install and verify](#install-and-verify). Reload the web page after the update and check **PLL8 ADC 0.3.5.14** and the increasing uptime.
+1. With the original box still running, use `sudo dl32ctl status stage`. Replace `stage` with its enrolled name. If you want to adopt its current settings, run `sudo dl32ctl save stage`. Preserve an optional named preset with `sudo dl32ctl snapshot stage before15`.
+2. Run `sudo dl32ctl pause stage`. Follow [Install and verify](#install-and-verify). Reload the web page after the update and check **PLL8 ADC 0.3.5.15** and the increasing uptime.
 3. Before resuming automation, preview the old settings with `sudo dl32ctl restore stage`. If needed, with downstream equipment muted, run `sudo dl32ctl restore stage --apply`. Check the result, then use `sudo dl32ctl arm stage` and wait for the monitoring message in the journal.
 4. For a separate power-cycle test, keep the Pi running. Automatic recall only runs during the first 90 seconds of a detected startup with unchanged factory defaults and no phantom power active. Confirm the result with `sudo dl32ctl status stage`. Recall can alter clock leadership, gain and routing. Verify signal and lock before live use.
 
@@ -170,9 +190,9 @@ For other routing, try a [Dante Controller preset](https://dev.audinate.com/GA/d
 
 1. Read the [bench plan](../../boxes/midas-dl32/aoip/PLL8-TEST.md). Keep the previous working PLL8 package, the [Midas DL32 3.1 updater](https://www.midasconsoles.com/en/products/0606-ACR) and a Windows computer available. Read the [recovery guidance](https://github.com/riegergogi2001/atsb/blob/flasher-0.14.2/flasher/docs/original-firmware.md). Recovery is unverified on this revision.
 2. Switch off amplifiers, powered speakers and phantom power. Disconnect XLRs and headphones. Use an isolated network with only one DL32 unit 1. A network client can enable 48 V.
-3. [Build a local Flasher package](BUILD.md). In ATSB Flasher 0.14.2 choose **File → Add firmware…** and select the JSON file printed by the packaging helper. Keep the accompanying `.bit` beside it.
-4. With the DL32 off, connect USB and power up. Confirm **Midas DL32 B**, USB `26a0:000d` and **DL32 PLL8 ADC 0.3.5.14 (local)**. Run **Check**. Stop on any mismatch. Let the write finish uninterrupted. After success, unplug USB and power-cycle.
-5. Start at 48 kHz. Verify that the only bridge on the isolated LAN is this unit. Wait for a stable clock and reload the DL32 web page. Check for **PLL8 ADC 0.3.5.14**, PLL near 48000 Hz, stable Cells, no increasing ADC errors, and +21 dBu @ 0 dBFS on all 16 outputs. The network version still reads 0.3.5.
+3. [Build a local Flasher package](BUILD.md). In ATSB Flasher 0.14.5 or 0.14.2 choose **File → Add firmware…** and select the JSON file printed by the packaging helper. Keep the accompanying `.bit` beside it.
+4. With the DL32 off, connect USB and power up. Confirm **Midas DL32 B**, USB `26a0:000d` and **DL32 PLL8 ADC 0.3.5.15 (local)**. Run **Check**. Stop on any mismatch. Let the write finish uninterrupted. After success, unplug USB and power-cycle.
+5. Start at 48 kHz. Verify that the only bridge on the isolated LAN is this unit. Wait for a stable clock and reload the DL32 web page. Check for **PLL8 ADC 0.3.5.15**, PLL near 48000 Hz, stable Cells, no increasing ADC errors, and +21 dBu @ 0 dBFS on all 16 outputs. The network version still reads 0.3.5.
 6. In Dante Controller check the four multicast groups on the transmitter before adding any routes. Verify the channel assignments above. Power-cycle the DL32 with the controller application closed, then reopen it to check the groups return. A port reconnect alone does not reload this layout.
 7. Once phantom power is verified off at the sockets, check each bank with a low-level source. For output testing keep speakers disconnected. Patch one low-level network signal at a time, starting around −40 dBFS, and measure with a protected meter. Stop on unexpected noise, level, channel order or clock behavior.
 

@@ -147,6 +147,9 @@ static void end(rx_flow_t *p, unsigned why, uint32_t ms)
  * to be changed for it: that one would end the same way, and two flows of one sender ended each other without end. */
 static void end_whole(rx_flow_t *p, uint32_t ms)
 {
+#ifdef DL32_LL
+    dev.rxmon[3]++;
+#endif
     for (rx_out_t *o = rx_out; o < rx_out + RX_CHANNELS; o++) if (rx_uses(o, p)) o->whole = 1;
     end(p, 0, ms);
 }
@@ -208,6 +211,12 @@ int rx_join(rx_out_t *o, const rx_flow_t *want, unsigned id, uint32_t ms)
     rx_flow_t *p;
     int whole = o->whole;
     o->whole = 0;
+#ifdef DL32_LL
+    /* Prefer a channel that is already carried over changing a different
+     * flow. Preserve both packet size and delay, even during retries. */
+    if (!want->group) for (p = rx_flow; p < rx_flow + RX_FLOWS; p++)
+        if (p->state && like(p, want) && (slot = slot_for(p, id)) >= 0 && p->id[slot] == id) goto join;
+#endif
     for (p = rx_flow; p < rx_flow + RX_FLOWS; p++)
         if (p->state && like(p, want) && (slot = slot_for(p, id)) >= 0 && !(whole && !p->group && p->state != FLOW_NEW && p->id[slot] != id)) goto join;
     if (!(p = take_place(want, 0, ms))) return 0;
@@ -288,6 +297,9 @@ void rx_reply(const udp_in_t *in, uint32_t ms)
     int good = result == MSG_OK || result & 0x8000;      /* 0x8...: done, but for some of the channels */
     while (p->state < FLOW_ASKED || !(p->sides >> net.port & 1) || in->ip != (net.port && p->sides == 3 ? p->ip_b : p->ip) || p->number != rd16(d + 4)) if (++p == rx_flow + RX_FLOWS) return;
     if (!result) return;
+#ifdef DL32_LL
+    if (!good && (op == OP_START || op == OP_CHANGE)) dev.rxmon[1]++;
+#endif
     /* Another handle for a request that was repeated: the last one counts. A sender that has started again meanwhile knows no other, and could not be told to stop. */
     if (op == OP_START && p->owned && good && in->len >= 16 && memcmp(p->handle, d + 10, 6)) { p->twice = 1; memcpy(p->handle, d + 10, 6); }
     if (op == OP_START && !p->owned && in->len >= (good ? 16 : MSG_HEAD)) {
@@ -460,16 +472,27 @@ int rx_flow_tick(uint32_t ms)
             return 1;
         }
         if (!side && p->known_b) p->again = ms;
-#ifdef BOX_LIFE_ON_BOTH
+#if defined(BOX_LIFE_ON_BOTH) || defined(DL32_LL)
+#ifdef DL32_LL
+        int both = dev.dual;
+#else
+        int both = 1;
+#endif
         /* A genuine unit begins the flow anew at a second request, a hole of 0.4 s, and it stops within a second when the signs of life end. So the sender hears them on both networks all the
          * time, in turns, and when A goes nothing has to change. It is asked again only when B brings nothing either, or to tell it a new address of ours on A. Seen with a WING, and first done so, by Eq-Libre
          * (public issue 3 of ATSB). */
-        if (side && news && !(side_used(SIDE_A) && p->own != net.ips[SIDE_A])) due = 0;
+        if (both && side && news && !(side_used(SIDE_A) && p->own != net.ips[SIDE_A])) due = 0;
 #endif
-        if (side && due && !p->changed) { p->again = ms + AGAIN_MS; return send_request(p, OP_START, ms); }
-#ifdef BOX_LIFE_ON_BOTH
+        if (side && due && !p->changed) {
+#ifdef DL32_LL
+            dev.rxmon[2]++;
+#endif
+            p->again = ms + AGAIN_MS;
+            return send_request(p, OP_START, ms);
+        }
+#if defined(BOX_LIFE_ON_BOTH) || defined(DL32_LL)
         static uint32_t last_on_b;       /* a bit for each flow */
-        if (p->known_b && side_used(SIDE_B) && p->from[SIDE_B]) {
+        if (both && p->known_b && side_used(SIDE_B) && p->from[SIDE_B]) {
             p->next = ms + ALIVE_MS / 2;
             last_on_b ^= 1u << p->place;
             if (last_on_b >> p->place & 1) side = SIDE_B;

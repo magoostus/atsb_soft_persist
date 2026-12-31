@@ -1,25 +1,22 @@
 // Copyright (c) 2026 ATSB contributors and S32 AoIP port contributors
-// DL32 rev B bench build. Use S32Flex+ AoIP's two clock helpers, with the
+// Copyright (c) 2026 Rieger Gergő and the OpenStagebox contributors
+// Reference adapted from ATSB flasher-0.14.5 clock_chip.v. Use the S32 SPI helper with the
 // rate and signed trim of the ATSB sample clock. Only 44.1/48 kHz are enabled.
 module dl32_pll8 (
     input clk16, input clk100, input resetn, input [17:0] rate, input [23:0] trim,
-    input [2:0] ctl, input pll_clk, output ref64,
+    input [2:0] ctl, input pll_clk, output reg ref64 = 0,
     output reg cs_n = 1, output reg sck = 0, output reg din = 0,
     output reg speed_ok = 0
 );
     wire at48 = rate == 18'd48000;
     wire valid = resetn && ctl == 3'b001 && (at48 || rate == 18'd44100);
-    // Same rounded constants as s32_regs.v. Make the two base steps at
-    // compile time. One trim unit = 1/16384 Hz of sample rate.
-    localparam [55:0] STEP48 = 56'd46116860184 * 48000;
-    localparam [55:0] STEP44 = 56'd46116860184 * 44100;
-    wire signed [46:0] adjustment = $signed(trim) * 23'sd2814750;
-    wire [55:0] step = (at48 ? STEP48 : STEP44) + {{9{adjustment[46]}}, adjustment};
-
-    // Bundled data. Hold the entire step still until it has been sampled
-    // across the synchronizer and acknowledged. The NCO phase never resets
-    // on a normal trim update. Request and ack start equal at configuration.
-    reg [55:0] held = STEP48, applied = STEP48;
+    // Count in the same 1/16384 Hz units as sample_clock. No rounded
+    // phase increment. 128 transitions per sample give 64 full periods.
+    wire [32:0] step = {1'b0,rate,14'b0} + {{9{trim[23]}},trim};
+    reg [32:0] held = 0;
+    localparam signed [35:0] TURN = 36'sd25600000000;
+    reg signed [35:0] phase = -TURN, up = 0, back = 0;
+    // Hold the bus until acknowledged. A trim change never resets phase.
     reg request = 0, ack = 0;
     (* async_reg = "true" *) reg [1:0] ack16 = 0;
     (* async_reg = "true" *) reg [2:0] req100 = 0, on100 = 0;
@@ -36,12 +33,19 @@ module dl32_pll8 (
         on100 <= {on100[1:0], on16};
         req100 <= {req100[1:0], request};
         if (req100[2] != ack) begin
-            applied <= held;
+            up <= {2'b0,held,1'b0};
+            back <= $signed({2'b0,held,1'b0}) - TURN;
             ack <= req100[2];
         end
     end
     wire cs, serial_clk, serial_data, done;
-    s32_refclk refgen (.clk100(clk100), .enable(on100[2]), .step16(applied), .ref64(ref64));
+    always @(posedge clk100) begin
+        if (!on100[2]) begin phase <= -TURN; ref64 <= 0; end
+        else begin
+            phase <= phase + (phase[35] ? up : back);
+            if (!phase[35]) ref64 <= ~ref64;
+        end
+    end
     s32_cs2000 #(.HALF_ENABLE(1)) spi (.clk(clk100), .ready(on100[2]),
         .cs_n(cs), .cclk(serial_clk), .cdata(serial_data), .done(done));
     // Align the three pad outputs and suppress decode glitches.

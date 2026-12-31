@@ -12,6 +12,11 @@ int main(int argc, char **argv)
     txflow_boot();
     for(unsigned i=0;i<8;i++) assert(!txflow[i].slots);
     our_ip(side,OUR_IP);txflow_boot();
+    memset(req,0,sizeof req); put(0,0x2729,2); put(6,0x1000,2);
+    assert(arc(10)==MSG_OK && rd16(sent[0].data+10)==0x0031);
+    put(6,0x1001,2); memcpy(req+10,"Stage15",8);
+    assert(arc(18)==MSG_OK && !strcmp(dev.name,"Stage15"));
+    puts("PASS Controller unit rename capability and ARC write");
     uint32_t dest[4];
     for(unsigned bank=0;bank<4;bank++){
         unsigned i=7-bank;

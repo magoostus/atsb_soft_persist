@@ -18,7 +18,7 @@ def get(url):
 s=json.loads(get(b'/s'))
 d=json.loads(get(b'/d'))
 e=json.loads(get(b'/e'))
-assert e['adc13'] == [0]*24 and e['req_ms'] == 0 and len(get(b'/e')) == 389
+assert e['adc13'] == [0]*24 and e['req_ms'] == 0 and e['v'] == 15 and len(get(b'/e')) == 396
 page=ns['gzip'].decompress(get(b'/'))
 assert s['step']==[1]*32 and s['gain']==[0]*32 and s['p48']==[0]*32 and s['label']==d['label']=='PLL8 Up 12'
 assert b'S.step[n]' in page and b'{{' not in page and b'Math.min(60,Math.max(-3,' not in page
@@ -39,6 +39,12 @@ state(mixed)
 for i in range(16):u.ask('O %d 0 3031 5374616765'%i)
 assert json.loads(get(b'/s'))['rx_samples']==[0]*16
 print('Flasher Live state parser, exact Content-Length and boot values OK')
+assert s['dual']==0 and s['ptpc']==[0]*8 and s['rxmon']==[0]*4
+assert b'id=ka' in page and b'0.3.5.15' in page
+for val,code in [(b'1',200),(b'2',400),(b'0x',400),(b'',400),(b'0',200)]:
+ assert u.send(b'PUT /dual/'+val)[0]==code
+ assert json.loads(get(b'/s'))['dual']==(val!=b'0')
+print('PASS keepalive policy, malformed requests, counters, ADC revision')
 assert s["ptp"]==4 and s["priority1"]==248 and s["gm"]==[0]*8
 assert b'id=pr' in page and b'PTPv2 Priority 1' in page
 for val in (128,64,16,248):

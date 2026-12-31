@@ -56,6 +56,11 @@ static uint32_t lost_ms;                 /* and when */
 static uint8_t went;                     /* whose departure is to be told: 1 + network of a Sync, 0 a Delay_Req */
 
 #ifdef DL32_LL
+static void delay_asked(unsigned v2)
+{
+    dev.request_pair = (uint8_t)(4 * v2 + 2 * net.port);
+    dev.ptpc[dev.request_pair]++;
+}
 #include "ptp2_follow.h"
 #endif
 
@@ -322,6 +327,9 @@ int clock_tick(uint32_t ms, uint32_t st)
                 uint8_t us[8];
                 net_use(src);
                 clock_us(us);
+#ifdef DL32_LL
+                delay_asked(0);
+#endif
                 udp_group(GROUP_PTP, PORT_PTP_EVENT, PORT_PTP_EVENT, ptp1_write(udp_data(), PTP1_DELAY_REQ, us, follow.req_seq, 0, 0, 0));
                 net_use(SIDE_A);
                 went = 0;

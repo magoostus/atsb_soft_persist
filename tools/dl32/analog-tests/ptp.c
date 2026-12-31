@@ -37,6 +37,7 @@ static void start(unsigned rate,unsigned link){
 }
 static void run(unsigned hz,int two,int ppm,unsigned link){
     start(hz,link);
+    memset(dev.ptpc,0,sizeof dev.ptpc);
     double local=123456.0, err=0, worst=0;
     unsigned first=0, seq=65460;
     for(unsigned ms=1;ms<=125000;ms++){
@@ -69,7 +70,12 @@ static void run(unsigned hz,int two,int ppm,unsigned link){
             make(9,54,rd16(sent+30),4000);
             stamp(d+34,epoch+ms*1000000ULL+13000);
             memcpy(d+44,sent+20,10);d[53]^=1;hear(54,here,ms);assert(follow.has_req);
+            unsigned counter=4+2*link;
+            assert(dev.ptpc[counter]==dev.ptpc[counter+1]+1);
             d[53]^=1;hear(54,here,ms);assert(!follow.has_req);
+            assert(dev.ptpc[counter]==dev.ptpc[counter+1]);
+            hear(54,here,ms); /* duplicate does not increment */
+            assert(dev.ptpc[counter]==dev.ptpc[counter+1] && !dev.ptpc[counter^2]);
         }
         if(clk.locked && !first)first=ms;
         if(ms>80000){

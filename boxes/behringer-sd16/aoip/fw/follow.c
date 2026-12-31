@@ -209,6 +209,9 @@ void follow_msg(follow_t *f, const ptp1_msg_t *m, uint64_t at, uint32_t ms)
     } else if (m->kind == PTP1_DELAY_RESP && f->has_req && m->seq == f->req_seq) {
         int64_t b = ahead(f, m, f->req_at);
         f->has_req = 0;
+#ifdef DL32_LL
+        dev.ptpc[dev.request_pair+1]++;  /* selected source and sequence matched */
+#endif
 #ifdef BOX_COUNTS_ANSWERS
         follow_seen.fit++;
         follow_seen.far += far_off(b) != 0;

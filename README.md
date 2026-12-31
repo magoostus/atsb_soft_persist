@@ -4,10 +4,12 @@ This is just a thing for me to test modifications with codex.  All of my additio
 
 ## DL32 soft persistence fork
 
-This fork adds experimental AoIP firmware **0.3.5.14** for **Midas DL32 revision B (Lattice), unit 1**, based on ATSB Flasher 0.14.2.
+This fork adds experimental AoIP firmware **0.3.5.15** for **Midas DL32 revision B (Lattice), unit 1**, based on ATSB Flasher 0.14.2.
 The FPGA runs the PLL8 clock setup, analog-only input gain, unity outputs, four eight-channel multicast groups at startup,
 independent receive delays and automatic PTPv1/PTPv2 clock bridging. PTPv2 support covers timing only. The box starts in v2-first bridge mode.
-The first ADC release waits for a controller request and 20 consecutive ms of qualified PLL speed.
+The FPGA uses exact reference arithmetic from upstream 0.3.6. The receiver reuses compatible
+channels first and offers optional dual-port keepalives. Controller rename and delay counters
+are enabled. The first ADC release waits for a controller request and 20 consecutive ms of qualified PLL speed.
 The [ADC monitor](tools/dl32/ADC14.md) shows activity and startup timing across four eight-channel input banks.
 Use a single bridge on an isolated test network. Hardware validation is pending.
 

@@ -24,7 +24,7 @@ enum { UNIT_NAME = offsetof(device_t, name) };
 enum { PROPERTIES = 27, VALUES = MSG_HEAD + 2 + 4 * PROPERTIES, AT_LATENCY = VALUES + 24, AT_MOST = VALUES + 28 };
 
 /* One answer after the other: code and result in 16 bits each, then the steps of its content, which end with 0. A code of 0 ends the table. */
-#ifdef BOX_RENAME                                        /* found by Eq-Libre (public issue 3 of ATSB): docs/protocol-notes.md */
+#if defined(BOX_RENAME) || defined(DL32_LL)                                        /* found by Eq-Libre (public issue 3 of ATSB): docs/protocol-notes.md */
 #define ABILITIES 0x31
 #else
 #define ABILITIES 0x30

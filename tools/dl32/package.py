@@ -21,16 +21,17 @@ from atsb.platform.paths import DataPaths
 def manifest(data):
     if data != (BOARD / "top.bit").read_bytes() or "ATSB midas-dl32 revision B aoip unit 1" not in (BOARD / "checked.txt").read_text():
         raise ValueError("Run make image BOX=dl32 KIND=aoip for unit 1 first")
-    if b"15req_ms" not in (BOARD / "fw/fw.bin").read_bytes():
-        raise ValueError("Expected the 0.3.5.14 PLL8 program")
+    program = (BOARD / "fw/fw.bin").read_bytes()
+    if any(key not in program for key in (b"15req_ms", b"11dual", b"85ptpc", b"45rxmon", b"12v\0")):
+        raise ValueError("Expected the 0.3.5.15 PLL8 program")
     stamp = dict(re.findall(r'^#define FW_(DATE|COMMIT) +"([^"]+)"', (BOARD / "fw/build.h").read_text(), re.M))
     base = json.loads((ROOT / "boxes/midas-dl32/aoip/0.3.5-b.json").read_text())
     digest = hashlib.sha256(data).hexdigest()
     if digest == base["sha256"]:
         raise ValueError("Unexpected upstream image")
-    name = "midas-dl32-b-aoip-pll8-adc-0.3.5.14-" + digest[:12]
+    name = "midas-dl32-b-aoip-pll8-adc-0.3.5.15-" + digest[:12]
     return {
-        "kind": "firmware", "id": name, "name": "DL32 PLL8 ADC", "short": "PLL8 ADC", "version": "0.3.5.14",
+        "kind": "firmware", "id": name, "name": "DL32 PLL8 ADC", "short": "PLL8 ADC", "version": "0.3.5.15",
         "device": "midas-dl32", "revisions": ["B"], "format": "lattice-bit", "backend": "lattice-usb-hid",
         "size": len(data), "path": name + ".bit", "sha256": digest, "payload_sha256": digest,
         "minimum_manager_version": "0.14.2", "level": "simulated",
@@ -39,11 +40,11 @@ def manifest(data):
         "source": "Local build of https://github.com/magoostus/atsb_soft_persist using the S32Flex+ AoIP PLL helper.",
         "redistribution": base["redistribution"] + " Include the S32 AoIP license and copyright notice.",
         "validation": "Experimental local rebuild. Hardware unverified. See the accompanying validation notes.",
-        "purpose": "DL32 B with delayed ADC release at startup, bank diagnostics and optional external settings recall.",
+        "purpose": "DL32 B with exact reference clock, delayed ADC release, unicast flow reuse and optional dual keepalives.",
         "note": "Bench use only. Follow the hardware test plan. One bridge per network.",
         "facts": {
             "Sample rate": "44.1 / 48 kHz",
-            "PLL": "CS2000 CP, 64 Fs x 8",
+            "PLL": "CS2000 CP, exact 64 Fs x 8",
             "Mic gain": "-2.5 to +45 dB in 2.5 dB steps",
             "Outputs": "Unity, nominal +21 dBu",
             "Boot": "Bridge v2 first, P1 248, 4 x 8 multicast",

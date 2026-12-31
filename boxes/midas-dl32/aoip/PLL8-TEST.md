@@ -19,3 +19,17 @@ Copyright (c) 2026 ATSB contributors
 ## Revision B startup gate test, 0.3.5.14
 
 Use the disconnected bench setup above. Leave the companion stopped and keep the network setup and 48 kHz rate constant for comparison with 0.3.5.13. Cold-start at least five times, recording the ADC report before each restart. Check MCU request time, PLL speed qualification, actual ADC reset release, request-to-release interval and the four first-data times. The first release needs a live MCU request and 20 continuous ms of qualified PLL speed. With stable speed and an early request, expect release about 20 ms after qualification. The gate has no timeout bypass. Stop on a missing release, wrong converter rate, unexpected output, stalled bank or repeated reset. Record the result and use the previous working build if needed. On a healthy start only, with all audio disconnected, check 48 to 44.1 to 48 kHz. The delay applies once per FPGA configuration. Verify both the original mute behavior and data on every bank. MCU converter programming timing is unknown. A late reset release may cause the converters to miss setup commands.
+
+## 0.3.5.15 reference and receiver checks
+
+Use the disconnected bench setup and rollback precautions above. Start with one
+designated bridge. On repeated cold starts check PLL speed and ADC request,
+actual release at least 20 ms after stable speed, all four active banks and RUN.
+Try 48 and 44.1 kHz and both directions of rate change. Check that signed trim
+moves smoothly and that the PLL drop count stays constant at a steady rate.
+Run a long loopback test at each rate, watching cells, gaps and delay exchanges.
+With monitoring muted, test a known low-level signal into a recorder.
+Verify all 16 receives while repatching duplicates and mixing packet sizes and
+delays. Compare A loss, B loss, and restoration for both keepalive settings
+with the actual transmitters. Check the four startup multicast groups remain.
+Confirm renaming in Controller, rediscovery and companion recall on the bench.

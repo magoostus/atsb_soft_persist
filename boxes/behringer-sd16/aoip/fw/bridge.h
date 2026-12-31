@@ -229,12 +229,14 @@ static int br_request(uint32_t ms)
     if (p2.valid && p2.have_sync && ms-p2.latest<BR_GONE_MS && clk.ref!=2 &&
         ms-p2.asked>=p2.spacing) {
         net_use(p2.port);
+        dev.ptpc[4+2*p2.port]++;
         br_head(1,44,++v2_request,1,127);
         p2.asked=ms; p2.probe=1; went=BR_PROBE;
         return br_send(PORT_PTP_EVENT,44);
     }
     if (!clk.ref || (clk.ref==2 && ms-follow.asked<p2.spacing) || !follow_tick(&follow,ms)) return 0;
     net_use(src); went=0;
+    delay_asked(clk.ref==2);
     if (clk.ref==2) {
         follow.req_seq=++v2_request;
         br_head(1,44,follow.req_seq,1,127);

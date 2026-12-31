@@ -101,6 +101,7 @@ static void reply_checks(unsigned ms) {
 }
 static void trial(unsigned hz,unsigned priority,unsigned link,int ppm){
     start(hz,link);dev.ptp2=priority;clock_reset();rate=hz;link_id=link;
+    memset(dev.ptpc,0,sizeof dev.ptpc);
     sync1=sync2=ann=requests=qual=last_tx=last_fu=0;
     double local=123456.0;
     unsigned first=0,steps0=0,off0=0,hold=0,initial=priority==3?2:1,other=3-initial;
@@ -136,6 +137,11 @@ static void trial(unsigned hz,unsigned priority,unsigned link,int ppm){
         if(ms==147000)assert(clk.hold && clk.v2tx && clk.v1tx);
     }
     assert(!clk.locked && first<60000 && hold>15000 && qual && requests && last_fu);
+    for (unsigned v=0;v<2;v++) {
+        unsigned n=v*4+link*2;
+        assert(dev.ptpc[n] && dev.ptpc[n+1] && dev.ptpc[n]>=dev.ptpc[n+1]);
+        assert(!dev.ptpc[n^2] && !dev.ptpc[(n^2)+1]);
+    }
     printf("PASS %u Hz %c %+d ppm, v%u preferred, lock %u ms, v1/v2 pairs %u/%u, %u ms hold, no steps or unlock from 80 to 150 s, 2 s jump gated\n",hz,link+'A',ppm,initial,first,sync1,sync2,hold);
 }
 static void cold_to_external(unsigned protocol) {

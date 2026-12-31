@@ -12,7 +12,7 @@
 
 /* Script. The status line: the lamp that says what runs while nothing is locked. The label comes from the unit (../version.h). */
 {{label}}
-{{#analog}}'PLL8 ADC 0.3.5.14'{{#normal}}S.label{{/gain}}
+{{#analog}}'PLL8 ADC 0.3.5.15'{{#normal}}S.label{{/gain}}
 
 /* Rows of the tables of the status block. Address, rate, latency, names and "preferred" are set in the controller, not here, and are lost with
    the power, but on a box that keeps them: it says so at {{kept}}. {{networks}} is for a box that can have one network on both ports. The common row Switch has the position at power-up, "Switch gives" what that stands for (../device.h). The rate is in the common status line. */
@@ -25,11 +25,14 @@
 'Reserve, ms',r(m.reserve)+', least '+r(m.worst),
 ...S.nets[1]>1?['Reserve on B',r(m.reserveb),'Received, late on B',m.rxb+', '+m.lostb,'Damaged on B',m.crcb]:[],
 'Too early',m.early,
-{{#analog}}'RX minimum',S.latency_us/1000+' ms',{{#normal}}'Latency',m.latency+' ms, in use '+(S.behind*1e3/S.rate).toFixed(1),{{/gain}}
+{{#analog}}'RX minimum',S.latency_us/1000+' ms',
+'RX no slot / refused',S.rxmon.slice(0,2).join(' / '),
+'B restart / rebuild',S.rxmon.slice(2).join(' / '),{{#normal}}'Latency',m.latency+' ms, in use '+(S.behind*1e3/S.rate).toFixed(1),{{/gain}}
 'Settings',{{kept}}'until power-off',
 'Switch gives',['automatic address, 48 kHz','automatic address, 96 kHz','fixed address, 96 kHz'][m.switch],
 {{clock_rows}}
 {{#analog}}'Preferred',S.preferred?'yes':'no',
+...['v1 A','v1 B','v2 A','v2 B'].flatMap((x,i)=>[x+' delay req / reply',S.ptpc.slice(i*2,i*2+2).join(' / ')]),
 'Reference',S.refsrc?'PTPv'+S.refsrc+(['',' / A',' / B'][S.uplink]||''):S.clock==3?'Internal':'Searching',
 ...S.ptp>2?['Holdover',S.hold?'active':'off','Lead v1 / v2',[S.v1tx,S.v2tx].map(i=>['-','A','B','A+B'][i]).join(' / '),'Other clock',S.split?'occupied / check sync':'-']:[],
 ...S.ptp>1?['Grandmaster',S.gm.some(x=>x)?S.gm.map(x=>x.toString(16).padStart(2,0)).join(''):S.v2tx?'local':'waiting']:[],{{#normal}}'Preferred',S.preferred?'yes':'no',{{/gain}}

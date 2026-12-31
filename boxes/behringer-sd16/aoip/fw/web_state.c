@@ -62,16 +62,18 @@ static unsigned put_name(uint8_t *d, unsigned n, const char *s)
 #define FIELD_DELAY "14latency_us\0" BOX_PER_OUTPUT "3rx_samples\0"
 #define FIELD_PTP "11ptp\0" "83gm\0" "11refsrc\0" "11hold\0" "11v1tx\0" "11v2tx\0" "11split\0" "11uplink\0" "13priority1\0" "1:uptime_s\0"
 #define LAT_WIDTH "14"
-#define FIELD_ADC13 "H5adc13\0" "15req_ms\0"
+#define FIELD_ADC13 "H5adc13\0" "15req_ms\0" "12v\0"
+#define FIELD_DIAG "11dual\0" "85ptpc\0" "45rxmon\0"
 #else
 #define FIELD_DELAY ""
 #define FIELD_PTP ""
 #define LAT_WIDTH "11"
 #define FIELD_ADC13 ""
+#define FIELD_DIAG ""
 #endif
 static const char ws_fields[] =
     "11locked\0" "11clock\0" "15rate\0" "11preferred\0" "11address\0" "11identify\0" "15damaged\0" "15gaps\0" "17offset\0" "13behind\0" FIELD_DELAY BOX_PER_OUTPUT "1state\0" "21nets\0" BOX_PER_OUTPUT "1ways\0" "\0"
-    BOX_PER_INPUT "2gain\0" FIELD_STEP BOX_PER_INPUT "1p48\0" BOX_PER_ANALOGUE "2ref\0" "\0"
+    BOX_PER_INPUT "2gain\0" FIELD_STEP BOX_PER_INPUT "1p48\0" BOX_PER_ANALOGUE "2ref\0" FIELD_DIAG "\0"
     BOX_PER_INPUT "3in\0" BOX_PER_ANALOGUE "3out\0" BOX_LIST_DIGITAL "3aes\0" FIELD_MUTE_ALL FIELD_KEPT FIELDS_CHAIN FIELD_PTP "\0"
     "63mac\0" "17lease\0" "13reserve\0" "13worst\0" "15lost\0" "15early\0" "63leader\0" "17drift\0" "17delay\0" LAT_WIDTH "latency\0" "11switch\0" "\0"
     "43ip\0" "43mask\0" "43router\0" "21link\0" "21speed\0" "11port\0" "13crc\0"
@@ -88,6 +90,9 @@ enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFF
              RELAY_STEP,
 #endif
              P48, REF,
+#ifdef DL32_LL
+             DUAL, PTPC, RXMON,
+#endif
              IN, OUT, AES,
 #ifdef BOX_MUTE_ALL
              MUTE_ALL,
@@ -104,7 +109,7 @@ enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFF
              MAC, LEASE, RESERVE, WORST, LOST, EARLY, LEADER, DRIFT, DELAY, LATENCY, SWITCH,
              ADDRESS, MASK, ROUTER, LINK, SPEED, PORT, CRC, PLL, CELL, ADC, PHASE, PHASES, TX, RX, CONTROL,
              IP_B, RESERVE_B, LOST_B, RX_B, CRC_B,
-             TO, SLOTS, SIZE, FLOW_WAYS, ADC13, ADC_REQUEST };
+             TO, SLOTS, SIZE, FLOW_WAYS, ADC13, ADC_REQUEST, REVISION };
 /* The digital outputs of a box without any are an empty list. Where there is none, one comparison is the shorter one. */
 #define IS_LIST(n) (RX_CHANNELS > SG_NXLR ? (n) > 1 : (n) != 1)
 /* From ADDRESS to CRC_B a value is `bits` bits of a word, the next one the bits above them. */
@@ -173,6 +178,10 @@ ONE_COPY static int ws_value(const struct view *v, unsigned field, unsigned i)
     case OFFSET: return ws_ns(clk.err);
     case BEHIND: return (int)rx_latency;
 #ifdef DL32_LL
+    case DUAL: return dev.dual;
+    case PTPC: return dev.ptpc[i];
+    case RXMON: return dev.rxmon[i];
+    case REVISION: return 15;
     case ADC_REQUEST: i = 24; /* fall through */
     case ADC13:
 #ifdef __riscv

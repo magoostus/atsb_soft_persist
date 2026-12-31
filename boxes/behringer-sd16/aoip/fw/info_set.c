@@ -40,6 +40,7 @@ static void defaults(int address, uint32_t ms)
 #ifdef DL32_LL
     dev.ptp2 = 3;
     dev.priority1 = 248;
+    dev.dual = 0;
 #endif
     dev.next_rate = device_default_rate();
     if (address) address_default();

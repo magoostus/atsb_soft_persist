@@ -86,8 +86,8 @@
 #ifdef DL32_LL
 /* Uptime occupies ten decimal columns in /s. */
 void web_uptime_tick(uint32_t ms);
-/* latency_us, rx_samples, clock state, priority1 and uptime_s, including separators. */
-#define WEB_US_LEN         (18 + 15 + 4 * BOX_OUTPUTS + 47 + 59 + 16 + 22)
+/* latency_us, rx_samples, clock state, priority1, uptime_s, dual, ptpc and rxmon, including separators. */
+#define WEB_US_LEN         (18 + 15 + 4 * BOX_OUTPUTS + 47 + 59 + 16 + 22 + 9 + 57 + 34)
 #define WEB_MS_EXTRA       3
 #else
 #define WEB_US_LEN         0
@@ -102,8 +102,8 @@ _Static_assert(WEB_DETAILS_LEN <= 9999, "web.c says a length in four digits");
 #ifdef DL32_LL
 /* The adc13 array adds 10 bytes for the key and opening bracket, 24
  * five-column unsigned readings, 23 separators and the closing bracket. */
-/* req_ms adds 15 bytes. GET /e, with the header, is 504 of 512. */
-#define WEB_FLOWS_LEN      (220 + 10 + 24 * 6 + 15)
+/* req_ms and v add 22 bytes. GET /e, with the header, is 511 of 512. */
+#define WEB_FLOWS_LEN      (220 + 10 + 24 * 6 + 15 + 7)
 #else
 #define WEB_FLOWS_LEN      220
 #endif

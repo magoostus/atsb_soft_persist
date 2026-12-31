@@ -24,6 +24,9 @@ static uint32_t pause(unsigned tries) { return SEARCH_MS << (tries < 4 ? tries :
 
 void rx_again(rx_out_t *o, unsigned why, uint32_t ms)
 {
+#ifdef DL32_LL
+    if (why == WHY_NO_RX) dev.rxmon[0]++;
+#endif
     if (o->state == RX_RUN) { o->tries = 0; why = 0; }
     o->state = why ? RX_REFUSED : RX_SEARCH;
     o->why = (uint8_t)why;

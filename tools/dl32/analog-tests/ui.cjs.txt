@@ -100,7 +100,7 @@ const cols=script.split("T('Clock',")[1].split("m.delay/1e3+' us'")[0]+"m.delay/
 function panel(which,over) {
  const rows=vm.runInNewContext("["+cols+"]",{
    O:['search','locked','unlocked','leader'],
-   S:{ptp:which+2,clock:over?3:1,refsrc:over?0:which,split:0,preferred:0,hold:over,
+   S:{ptpc:[22,21,0,0,0,0,19,18],ptp:which+2,clock:over?3:1,refsrc:over?0:which,split:0,preferred:0,hold:over,
       v1tx:over||which===2?1:0,v2tx:over||which===1?1:0,uplink:over?0:1,
       gm:which===2&&!over?[0,1,2,3,4,5,6,7]:[0,0,0,0,0,0,0,0],offset:0},
    m:{leader:[0,1,2,3,4,5],drift:-15670,delay:8000}
@@ -110,6 +110,8 @@ function panel(which,over) {
 }
 for(let r of [1,2]){
  let x=panel(r,false)
+ assert.equal(x['v1 A delay req / reply'],'22 / 21')
+ assert.equal(x['v2 B delay req / reply'],'19 / 18')
  assert.equal(x.Reference,'PTPv'+r+' / A')
  assert.equal(x['Lead v1 / v2'],r===1?'- / A':'A / -')
  assert.equal(x.Grandmaster,r===1?'local':'0001020304050607')
@@ -122,6 +124,13 @@ for(let r of [1,2]){
  assert.equal(x['Lead v1 / v2'],'A / A')
 }
 console.log('OK bridge clock display, identity, holdover, ppm, both TX masks')
+for(let v of [true,false]){
+ get('ka').onchange({target:{checked:v}})
+ assert.equal(s.Q['/dual/'],+v)
+ s.Q={};s.S.dual=+v;s.D()
+ assert.equal(get('ka').checked,v)
+}
+console.log('PASS dual keepalive switch and clock counters')
 s.S.ptp=1;s.S.preferred=0;s.Q={};s.D()
 assert.equal(get('pl').checked,false)
 assert.equal(get('pl').disabled,false)
@@ -149,7 +158,7 @@ for(const [n,txt] of [[0,'0d 00:00:00'],[59,'0d 00:00:59'],[3661,'0d 01:01:01'],
 console.log('OK packed uptime display, SPI table and requests removed')
 
 // Exercise the packed ADC table with synthetic words from the /e snapshot.
-assert(script.includes("PLL8 ADC 0.3.5.14"))
+assert(script.includes("PLL8 ADC 0.3.5.15"))
 const renderADC = new vm.Script("(()=>{let a13="+script.split("let a13=")[1].split("$('o').innerHTML=")[0]+";return diag})()")
 const adc = [0x1f93,9,4,14,4,128,1,0,15,15,65535,65535,15,65535,65535,15,128,0,0,128,22,65535,65535,22]
 s.e={adc13:adc,req_ms:1}
@@ -195,6 +204,6 @@ vm.runInNewContext(refresh.replace('catch(x){X=1;', 'catch(x){throw x;X=1;'),s)
  assert.deepEqual(count,{'/s':36,'/d':4,'/e':4})
  assert(get('o').innerHTML.includes('9-16<td><strong class=c>No edges'))
  assert(get('o').innerHTML.includes('Outputs / RX latency'))
- assert(get('w').innerHTML.includes('PLL8 ADC 0.3.5.14'))
+ assert(get('w').innerHTML.includes('PLL8 ADC 0.3.5.15'))
  console.log('OK 36 offline refreshes including four ADC, startup and output panels')
 })().catch(e=>{console.error(e);process.exitCode=1})

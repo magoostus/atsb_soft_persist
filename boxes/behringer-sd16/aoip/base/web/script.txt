@@ -35,11 +35,13 @@ R=n=>A(`/gain/${n+1}/`,{{#analog}}(S.step[n]-1)*2.5{{#normal}}S.gain[n]{{/gain}}
 $('pt').onchange=e=>{if(confirm('Changing clock interrupts audio. Bridge may lead both networks. Use one bridge only. PTPv2 domain 0. Continue?'))E('/ptp/',Number(e.target.value));else D()};
 $('pr').onchange=e=>{let p=+e.target.value;if(confirm('Set PTPv2 Priority 1 to '+p+'? Lower numbers win. A clock change can interrupt audio.'))E('/priority1/',p);else D()};
 $('pl').onchange=e=>{let v=+e.target.checked;if(!v||confirm('Prefer this DL32 in the PTPv1 election? A clock change can interrupt audio.'))E('/preferred/',v);else D()};
+$('ka').onchange=e=>E('/dual/',+e.target.checked);
 $('ll').onchange=e=>E('/latency/',Number(e.target.value));{{#normal}}{{/gain}}
 D=_=>{
 {{#analog}}$('pt').value=A('/ptp/',S.ptp);$('pt').disabled=!!X;
 $('pr').value=A('/priority1/',S.priority1);$('pr').disabled=!!X||A('/ptp/',S.ptp)<3;
 $('pl').checked=!!A('/preferred/',S.preferred);$('pl').disabled=!!X||A('/ptp/',S.ptp)==2;
+$('ka').checked=!!A('/dual/',S.dual);$('ka').disabled=!!X;
 $('ll').value=A('/latency/',S.latency_us);$('ll').disabled=!!X;
 if($('e').rows)S.rx_samples.forEach((v,i)=>{let x=$('rx'+i);if(x)x.textContent=rxMs(i)});{{#normal}}{{/gain}}
 let L=S.locked||X;

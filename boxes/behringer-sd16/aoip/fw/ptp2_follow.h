@@ -134,6 +134,7 @@ static int p2_packet(const udp_in_t *in, uint32_t ms)
     } else if (kind == 9) {
         if (size < 54 || memcmp(p+44,dev.id,8) || rd16(p+52) != p2.port+1u || !p2_stamp(&m,p+34,-c)) return 0;
         if (using_v2 >= 2 && p2.probe && seq == v2_request) {
+            dev.ptpc[5+2*p2.port]++;
             p2.probe = 0;
             p2.answered = 1;
             p2.answer = ms;
@@ -175,6 +176,7 @@ static int p2_tick(uint32_t ms)
     p[0] = 1; p[1] = 2; p[3] = 44;
     memcpy(p+20,dev.id,8);
     p[29] = (uint8_t)(src+1u);
+    delay_asked(1);
     follow.req_seq = ++v2_request;
     p[30] = (uint8_t)(v2_request >> 8); p[31] = (uint8_t)v2_request;
     p[32] = 1; p[33] = 0x7f;

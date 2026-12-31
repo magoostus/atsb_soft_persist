@@ -52,9 +52,11 @@ For DL32 PLL8 the routed audio comparison continues the two test streams through
 
 The simulation adds independent SPI checks, derives the modeled return from the changed reference, and uses the simulator stdout descriptor so transmitted frames reach the test harness on macOS. Board tests use simulated signals only. No command above programs hardware.
 
-## ADC diagnostics in 0.3.5.14
+## Reference, routing and ADC checks for 0.3.5.15
 
-The distributed source patch applies to `c30db5feef6e4774b414341bc491be586772f72c` of the soft persistence fork. For the packaged build, check out that commit in a clean clone and run `git apply /path/to/dl32-adc14.patch` **before** running the build steps above. Leave changes uncommitted for the `c30db5f+` stamp. A checkout that already contains these changes needs no patch.
+The distributed patch applies to fork commit `988c819133ff56d71a55048b682e16e379ff72dc`. Before building, use a clean checkout of that commit and run `git apply /path/to/dl32-adc15.patch`. Leave changes uncommitted to retain the `988c819+` stamp. If the changes are already present, skip the patch.
+
+The clock reference and its second simulation are adapted from [clock_chip.v](https://github.com/riegergogi2001/atsb/blob/flasher-0.14.5/boxes/shared/lattice/rtl/clock_chip.v) and [clock_chip_tb.v](https://github.com/riegergogi2001/atsb/blob/flasher-0.14.5/boxes/shared/lattice/sim/clock_chip_tb.v). Both the reference and the sample clock use the rate in Hz plus trim divided by 16,384. The reference toggles at 128 times that rate. The SPI and ADC sequence are specific to this fork.
 
 Run the observer and startup guard tests and all three simulated faults from `boxes/shared/lattice` after building the image. Start with a clean build/test/adc-injection folder. The quiet lane option exists only in the simulation.
 
@@ -71,6 +73,7 @@ make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=28" BOX_TESTS=l
 (
     cd ../../behringer-sd16/aoip
     sd=../../shared/lattice/build/test/adc-injection/gateware/system/locked
+    python3 -Bu sim/test_locked.py "$sd"
     for i in 0 1 pair
     do
         python3 -Bu "$PACKAGE_SOURCE/analog-tests/adc_board.py" "$sd" "$sd/bank$i" "$i"
@@ -142,6 +145,7 @@ export B=build/pt-web
 mkdir -p "$B"
 export LOG_FOLDER="$PWD/$B"
 sh "$PACKAGE_SOURCE/analog-tests/run.sh"
+sh "$PACKAGE_SOURCE/analog-tests/repatch.sh"
 node "$PACKAGE_SOURCE/analog-tests/ui.cjs.txt"
 sh "$PACKAGE_SOURCE/analog-tests/ptp.sh"
 sh "$PACKAGE_SOURCE/analog-tests/bridge.sh"

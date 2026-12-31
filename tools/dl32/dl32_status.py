@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read a DL32's ATSB AoIP status. Use python3 dl32_status.py or pass the box's IPv4 address.
-Use --adc <IPv4 address> for only the 0.3.5.13 or 0.3.5.14 ADC monitor (GET /e).
+Use --adc <IPv4 address> for only the 0.3.5.13 through 0.3.5.15 ADC monitor (GET /e).
 Reads the same three status pages as the web UI. No settings changes, no discovery,
 no files saved. Device names, addresses and subscription labels are omitted.
 """
@@ -42,6 +42,17 @@ def summary(s, d):
     roles = ["unknown","PTPv1","PTPv2 follower","bridge, v1 first","bridge, v2 first"]
     print("Mode", roles[s["ptp"]], "| PTPv2 Priority 1", s["priority1"])
     print("Preferred Leader", "on" if s["preferred"] else "off")
+    if "ptpc" in s:
+        counts, rx = s["ptpc"], s["rxmon"]
+        if not all(isinstance(x, list) and len(x) == n and
+                   all(type(i) is int and 0 <= i <= 65535 for i in x)
+                   for x, n in ((counts, 8), (rx, 4))):
+            raise ValueError("Invalid diagnostic counters")
+        print("Delay requests / matched replies since boot (wrap 65536)")
+        for i, proto in enumerate(("PTPv1 A", "PTPv1 B", "PTPv2 A", "PTPv2 B")):
+            print("  %s  %d / %d" % (proto, counts[2*i], counts[2*i+1]))
+        print("Keepalive A+B", "on" if s["dual"] else "off")
+        print("RX no slot %d | sender refused %d | B restart requests %d | flow rebuilds %d" % tuple(rx))
     if s["ptp"] in (3,4):
         port = ["none","A","B","A+B"]
         ref = ["local" if s["clock"] == 3 else "searching", "PTPv1", "PTPv2"][s["refsrc"]]
@@ -108,7 +119,7 @@ def flows(e, rate):
 def adc_summary(e):
     a = e.get("adc13")
     if not isinstance(a, list) or len(a) != 24 or any(type(x) is not int or not 0 <= x <= 65535 for x in a):
-        raise ValueError("ADC diagnostics unavailable. Expected 0.3.5.13 or 0.3.5.14.")
+        raise ValueError("ADC diagnostics unavailable. Expected 0.3.5.13 through 0.3.5.15.")
     flags = a[0]
     def when(x):
         return "never" if x == 65535 else "65534+" if x == 65534 else str(x)
@@ -116,7 +127,7 @@ def adc_summary(e):
     req = e.get("req_ms")
     if req is not None and (type(req) is not int or not 0 <= req <= 65535):
         raise ValueError("Invalid MCU request timestamp")
-    print("\nDL32 B PLL8 ADC 0.3.5.%d | ms from FPGA startup" % (14 if req is not None else 13))
+    print("\nDL32 B PLL8 ADC 0.3.5.%d | ms from FPGA startup" % (15 if e.get("v") == 15 else 14 if req is not None else 13))
     if req is not None:
         if a[2] == 65535:
             delta = "held" if flags & 8192 else "waiting for request"
@@ -167,7 +178,7 @@ def run(ip):
         d = get(ip, "d")
         print("\n+%.1fs" % (time.monotonic() - start))
         if s.get("label") != "PLL8 Up 12":
-            raise ValueError("This utility expects 0.3.5.12 through 0.3.5.14")
+            raise ValueError("This utility expects 0.3.5.12 through 0.3.5.15")
         if not i:
             print("AoIP version", str(d.get("version", "?"))[:32].encode('unicode_escape').decode())
             print("Web label", str(s.get("label", "?"))[:40].encode('unicode_escape').decode())

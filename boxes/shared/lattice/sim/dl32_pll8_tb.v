@@ -24,12 +24,12 @@ module dl32_pll8_tb;
         reg signed [63:0] expected;
         begin
             #3000;
-            expected = samples * 64'sd46116860184 + delta * 64'sd2814750;
-            if (uut.applied !== expected[55:0]) $fatal(1,"bad trim step %h expected %h",uut.applied,expected);
+            expected = samples * 64'sd32768 + delta * 64'sd2;
+            if (uut.up !== expected[35:0]) $fatal(1,"bad trim step %h expected %h",uut.up,expected);
             start_at=edges;
             #1000000;
             if (edges-start_at < (samples*64)/1000-1 || edges-start_at > (samples*64)/1000+1) $fatal(1,"bad reference");
-            $display("REF %0d Hz trim %0d units: %0d edges/ms, step %h",samples,delta,edges-start_at,uut.applied);
+            $display("REF %0d Hz trim %0d units: %0d edges/ms, step %h",samples,delta,edges-start_at,uut.up);
         end
     endtask
     initial begin
