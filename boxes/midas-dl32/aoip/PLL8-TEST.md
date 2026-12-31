@@ -16,20 +16,8 @@ The FPGA owns only the PLL configuration pins. S32Flex+ AoIP uses a 64 times sam
 
 Copyright (c) 2026 ATSB contributors
 
-## Revision B startup gate test, 0.3.5.14
+## 0.3.5.16 bench checks
 
-Use the disconnected bench setup above. Leave the companion stopped and keep the network setup and 48 kHz rate constant for comparison with 0.3.5.13. Cold-start at least five times, recording the ADC report before each restart. Check MCU request time, PLL speed qualification, actual ADC reset release, request-to-release interval and the four first-data times. The first release needs a live MCU request and 20 continuous ms of qualified PLL speed. With stable speed and an early request, expect release about 20 ms after qualification. The gate has no timeout bypass. Stop on a missing release, wrong converter rate, unexpected output, stalled bank or repeated reset. Record the result and use the previous working build if needed. On a healthy start only, with all audio disconnected, check 48 to 44.1 to 48 kHz. The delay applies once per FPGA configuration. Verify both the original mute behavior and data on every bank. MCU converter programming timing is unknown. A late reset release may cause the converters to miss setup commands.
-
-## 0.3.5.15 reference and receiver checks
-
-Use the disconnected bench setup and rollback precautions above. Start with one
-designated bridge. On repeated cold starts check PLL speed and ADC request,
-actual release at least 20 ms after stable speed, all four active banks and RUN.
-Try 48 and 44.1 kHz and both directions of rate change. Check that signed trim
-moves smoothly and that the PLL drop count stays constant at a steady rate.
-Run a long loopback test at each rate, watching cells, gaps and delay exchanges.
-With monitoring muted, test a known low-level signal into a recorder.
-Verify all 16 receives while repatching duplicates and mixing packet sizes and
-delays. Compare A loss, B loss, and restoration for both keepalive settings
-with the actual transmitters. Check the four startup multicast groups remain.
-Confirm renaming in Controller, rediscovery and companion recall on the bench.
+- Pause the companion for the first boot. Retain 0.3.5.15 as the previous test package. Repeat cold starts at 48 kHz. The 20 ms guard is unchanged and the FPGA no longer records its timestamps. After the safety checks above, verify signals on channels 1, 9, 17 and 25, then the other channels. Check the PLL and ordinary ADC link error count.
+- On separate primary and secondary test LANs, check a redundant unicast source through A loss, recovery, B loss and recovery. Watch packet loss and the restart and rebuild counts. A sender that insists on a fresh start on B may interrupt audio. There is no switch for the old behavior in this image.
+- Set minimum receive latency in Dante Controller. Check the per-output web readout against the subscription type and sender limits. Confirm all four multicast groups remain and that the companion can still restore the intended rate, delay and routing.

@@ -97,13 +97,9 @@ def main():
         assert 0 <= s['uptime_s'] <= sim.now // (1000 * MS)
         assert s['step'] == [1, 1, 3] + [1] * 29
         code, e = put(web, b'GET /e', 1042)
-        a = e['adc13']
-        print('ADC14 MCU release request', e['req_ms'], 'snapshot', a)
-        assert 0 <= e['req_ms'] <= a[1] and 20 <= a[2]-a[1] <= 21
-        assert a[0] & 12288 == 8192 and a[2] <= a[3] and a[2] <= a[4]
-        assert code == 200 and len(a) == 24 and (a[0] & 4095) == 4095, a
-        assert all(0 <= n < 65534 for n in a[1:5] + a[8:16] + a[20:]), a
-        assert a[6] >= 1 and 6100 <= a[5] <= 6180 and a[16:20] == [a[5]] * 4, a
+        assert code == 200 and e['v'] == 16 and 'adc13' not in e and 'req_ms' not in e
+        assert s['dual'] == 1 and s['latency_us'] == 1000
+        assert len(s['rx_samples']) == OUTPUTS and len(e['slots']) == 8
     off = sim.now
     if PREAMPS:
         code, s = put(web, b'PUT /48v/1/off', 1043)

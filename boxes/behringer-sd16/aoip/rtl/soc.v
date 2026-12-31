@@ -55,10 +55,6 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     input mb_full, input [15:0] mb_acks, input [15:0] adda_frames,
     output reg adda_seat = 0, input [7:0] dac_cell,       // converter frame: seat request (toggle), place of the DAC samples
     output reg [1:0] adc_cap = 0, input [15:0] adc_spare, // capture instant of the ADC data, frames misread
-`ifdef DL32_PLL8
-    input watch_ok, input watch_release, input watch_run, input watch_clk,
-    input [3:0] watch_pins, input watch_frame, input [767:0] watch_data,
-`endif
     output reg mcu_run = 0,
     output reg pre_ok = 0,               // preamps released: gain relays and 48 V may be driven
     input pre_on,                        // the gateware drives them (top.v)
@@ -157,14 +153,6 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     reg [2:0] txn = 0; reg [31:0] tx_ts = 0; reg [8:0] tx_tc = 0;
     always @(posedge clk) begin txn <= {txn[1:0], tx_on}; if (txn[1] && !txn[2]) {tx_ts, tx_tc} <= {st, cyc}; end
 
-`ifdef DL32_PLL8
-    // Read-only diagnostics at REG(0x100..0x160), outside the audio registers.
-    wire read_adc = sel_reg && mem_addr[10:7] == 4'b0010 && mem_wstrb == 0;
-    wire [15:0] adc_word;
-    dl32_adc monitor (.clk(clk), .ms(ms), .pll_ok(watch_ok), .requested(mcu_r0e[28]), .released(watch_release), .run(watch_run),
-        .aclk(watch_clk), .pins(watch_pins), .frame(watch_frame), .adc(watch_data),
-        .latch(first && read_adc && mem_addr[6:2] == 0), .index(mem_addr[6:2]), .value(adc_word));
-`endif
     wire sel_aud = sel_reg && mem_addr[7];
     assign aud_we = wr && sel_aud;
     assign aud_re = first && sel_aud && mem_wstrb == 0;
@@ -251,9 +239,6 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
             6'd26: reg_q <= {dna_done, 6'b0, dna[56:32]};
             default: reg_q <= 32'h0;
         endcase
-`ifdef DL32_PLL8
-        if (read_adc) reg_q <= {16'd0,adc_word};
-`endif
     end
 
     always @* begin

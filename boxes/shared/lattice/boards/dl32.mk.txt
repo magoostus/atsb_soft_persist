@@ -18,6 +18,6 @@ include boards/lattice_board.mk.txt
 # requests converter releases. Only the first ADC release is delayed. See PLL8-TEST.md.
 ifeq ($(KIND),aoip)
 BOARD_DEFINES += DL32_PLL8 DL32_ANALOG_GAIN DL32_LL
-BOARD_FWDEFS += -DDL32_PLL8 -DDL32_ANALOG_GAIN -DDL32_MC_BOOT -DDL32_LL
+BOARD_FWDEFS += -DDL32_PLL8 -DDL32_ANALOG_GAIN -DDL32_MC_BOOT -DDL32_LL -DBOX_LIFE_ON_BOTH
 BOARD_RTL += ../../behringer-s32/s32flex-plus/aoip/rtl/s32_clock.v rtl/dl32_pll8.v rtl/dl32_adc.v
 endif

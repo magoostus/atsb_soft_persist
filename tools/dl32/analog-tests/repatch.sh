@@ -4,16 +4,12 @@
 set -eu
 test -f "$B/rx_world.c"
 sed 's/48000, 88200, 96000/48000, 44100, 48000/' tests/test_rx_two.c > "$B/routes.c"
-for mode in 0 1; do
-    # Enable the strict sender expectations in the test, then select the
-    # runtime policy in the simulated device after every cold restart.
-    sed "s/device_init(mac, OUT_1_8);/device_init(mac, OUT_1_8); assert(!dev.dual); dev.dual=$mode;/" "$B/rx_world.c" > "$B/world$mode.c"
-    if [ "$mode" = 1 ]; then sed 's/#ifdef BOX_LIFE_ON_BOTH/#if 1/' "$B/routes.c" > "$B/routes1.c"
-    else cp "$B/routes.c" "$B/routes0.c"; fi
-    cc -std=c11 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -DBOX=dl32 $BOARD_FWDEFS -DTEST_INPUTS=32 -DTEST_OUTPUTS=16 -DTEST_NAME_LEN=4 -Ifw -Ibase/sd16/fw -Itests -include fw/shadow.h -o "$B/route$mode" "$B/routes$mode.c" fw/rx.c fw/rx_arc.c fw/rx_find.c fw/rx_flow.c fw/arc.c fw/arc_set.c fw/names.c fw/mdns.c fw/stencil.c fw/txflow.c fw/side.c "$B/world$mode.c" tests/rx_sender.c fw/device.c fw/rate.c fw/msg.c fw/dns.c tests/platform.c base/sd16/fw/util.c
-    echo "Keepalive A+B = $mode"
-    "$B/route$mode" 80
-done
 here=$(cd "$(dirname "$0")" && pwd)
+case " $BOARD_FWDEFS " in
+    *" -DBOX_LIFE_ON_BOTH "*) ;;
+    *) echo "Expected permanent keepalives in the board flags" >&2; exit 1 ;;
+esac
+cc -std=c11 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -DBOX=dl32 $BOARD_FWDEFS -DTEST_INPUTS=32 -DTEST_OUTPUTS=16 -DTEST_NAME_LEN=4 -Ifw -Ibase/sd16/fw -Itests -include fw/shadow.h -o "$B/routes" "$B/routes.c" fw/rx.c fw/rx_arc.c fw/rx_find.c fw/rx_flow.c fw/arc.c fw/arc_set.c fw/names.c fw/mdns.c fw/stencil.c fw/txflow.c fw/side.c "$B/rx_world.c" tests/rx_sender.c fw/device.c fw/rate.c fw/msg.c fw/dns.c tests/platform.c base/sd16/fw/util.c
+"$B/routes" 80
 cc -std=c11 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -DBOX=dl32 $BOARD_FWDEFS -DTEST_INPUTS=32 -DTEST_OUTPUTS=16 -DTEST_NAME_LEN=4 -Ifw -Ibase/sd16/fw -Itests -include fw/shadow.h -o "$B/keepalive" "$here/keepalive.c" fw/rx.c fw/rx_arc.c fw/rx_find.c fw/rx_flow.c fw/arc.c fw/arc_set.c fw/names.c fw/mdns.c fw/stencil.c fw/txflow.c fw/side.c "$B/rx_world.c" tests/rx_sender.c fw/device.c fw/rate.c fw/msg.c fw/dns.c tests/platform.c base/sd16/fw/util.c
 "$B/keepalive"

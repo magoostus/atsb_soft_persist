@@ -472,16 +472,11 @@ int rx_flow_tick(uint32_t ms)
             return 1;
         }
         if (!side && p->known_b) p->again = ms;
-#if defined(BOX_LIFE_ON_BOTH) || defined(DL32_LL)
-#ifdef DL32_LL
-        int both = dev.dual;
-#else
-        int both = 1;
-#endif
+#ifdef BOX_LIFE_ON_BOTH
         /* A genuine unit begins the flow anew at a second request, a hole of 0.4 s, and it stops within a second when the signs of life end. So the sender hears them on both networks all the
          * time, in turns, and when A goes nothing has to change. It is asked again only when B brings nothing either, or to tell it a new address of ours on A. Seen with a WING, and first done so, by Eq-Libre
          * (public issue 3 of ATSB). */
-        if (both && side && news && !(side_used(SIDE_A) && p->own != net.ips[SIDE_A])) due = 0;
+        if (side && news && !(side_used(SIDE_A) && p->own != net.ips[SIDE_A])) due = 0;
 #endif
         if (side && due && !p->changed) {
 #ifdef DL32_LL
@@ -490,9 +485,9 @@ int rx_flow_tick(uint32_t ms)
             p->again = ms + AGAIN_MS;
             return send_request(p, OP_START, ms);
         }
-#if defined(BOX_LIFE_ON_BOTH) || defined(DL32_LL)
+#ifdef BOX_LIFE_ON_BOTH
         static uint32_t last_on_b;       /* a bit for each flow */
-        if (both && p->known_b && side_used(SIDE_B) && p->from[SIDE_B]) {
+        if (p->known_b && side_used(SIDE_B) && p->from[SIDE_B]) {
             p->next = ms + ALIVE_MS / 2;
             last_on_b ^= 1u << p->place;
             if (last_on_b >> p->place & 1) side = SIDE_B;

@@ -1,5 +1,7 @@
 # DL32 B · PLL8 ADC 0.3.5.14
 
+> Historical build notes. The startup report and the --adc command were retired in 0.3.5.16. The first-release guard remains.
+
 This experimental **FPGA-only** build is for the **Midas DL32 revision B, Lattice LFE5U-25F, unit 1**. It changes the first ADC reset release and adds timing details to 0.3.5.13. The original Midas controller firmware, DAC reset, PLL8 programming, gains, unity outputs, multicast defaults, per-output receive delays, clock bridging, uptime and companion protocol are unchanged. Hardware validation is pending.
 
 ## What changed at startup

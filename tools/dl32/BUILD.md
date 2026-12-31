@@ -52,40 +52,32 @@ For DL32 PLL8 the routed audio comparison continues the two test streams through
 
 The simulation adds independent SPI checks, derives the modeled return from the changed reference, and uses the simulator stdout descriptor so transmitted frames reach the test harness on macOS. Board tests use simulated signals only. No command above programs hardware.
 
-## Reference, routing and ADC checks for 0.3.5.15
+## Reference, routing and ADC checks for 0.3.5.16
 
-The distributed patch applies to fork commit `988c819133ff56d71a55048b682e16e379ff72dc`. Before building, use a clean checkout of that commit and run `git apply /path/to/dl32-adc15.patch`. Leave changes uncommitted to retain the `988c819+` stamp. If the changes are already present, skip the patch.
+The distributed patch applies to fork commit `988c819133ff56d71a55048b682e16e379ff72dc`. Before building, use a clean checkout of that commit and run `git apply /path/to/dl32-pll8-16.patch`. Leave changes uncommitted to retain the `988c819+` stamp. If the changes are already present, skip the patch.
 
 The clock reference and its second simulation are adapted from [clock_chip.v](https://github.com/riegergogi2001/atsb/blob/flasher-0.14.5/boxes/shared/lattice/rtl/clock_chip.v) and [clock_chip_tb.v](https://github.com/riegergogi2001/atsb/blob/flasher-0.14.5/boxes/shared/lattice/sim/clock_chip_tb.v). Both the reference and the sample clock use the rate in Hz plus trim divided by 16,384. The reference toggles at 128 times that rate. The SPI and ADC sequence are specific to this fork.
 
-Run the observer and startup guard tests and all three simulated faults from `boxes/shared/lattice` after building the image. Start with a clean build/test/adc-injection folder. The quiet lane option exists only in the simulation.
+Test the unchanged reset guard and the real audio path from boxes/shared/lattice after building the image. This test selects DL32 explicitly.
 
 ```sh
-export PACKAGE_SOURCE="$(git rev-parse --show-toplevel)/tools/dl32"
-export BOARD_FWDEFS="$(cut -d ' ' -f2- build/dl32-b-aoip/fw/built_with.txt)"
 export BOX=dl32
+export BOARD_FWDEFS="$(cut -d ' ' -f2- build/dl32-b-aoip/fw/built_with.txt)"
 mkdir -p build/test
-iverilog -g2005 -s dl32_adc_tb -o build/test/adc13 rtl/dl32_adc.v sim/dl32_adc_tb.v
-vvp -N build/test/adc13
-iverilog -g2005 -s dl32_adc_start_tb -o build/test/adc14 rtl/dl32_adc.v sim/dl32_adc_start_tb.v
-vvp -N build/test/adc14
-make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=28" BOX_TESTS=locked-bench TEST_B=build/test/adc-injection BOX=dl32 KIND=aoip SIMULATOR=verilator
+iverilog -g2005 -s dl32_adc_start_tb -o build/test/start rtl/dl32_adc.v sim/dl32_adc_start_tb.v
+vvp -N build/test/start
+make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=28" BOX_TESTS=locked-bench TEST_B=build/test/r16 BOX=dl32 KIND=aoip SIMULATOR=verilator
 (
     cd ../../behringer-sd16/aoip
-    sd=../../shared/lattice/build/test/adc-injection/gateware/system/locked
-    python3 -Bu sim/test_locked.py "$sd"
-    for i in 0 1 pair
-    do
-        python3 -Bu "$PACKAGE_SOURCE/analog-tests/adc_board.py" "$sd" "$sd/bank$i" "$i"
-    done
+    python3 -Bu sim/test_locked.py ../../shared/lattice/build/test/r16/gateware/system/locked
 )
 ```
 
-The 28 ms bridge listening interval accelerates the simulation while allowing a full 20 ms reset guard. The production image uses the original listening interval. Only the simulation can force a serial line low. The image observes registered samples, holds the first events, and snapshots the most recent complete 128 ms window at the first diagnostic read. No new writes or interrupts are required. Register offsets 0x100 through 0x15C map to the 24 words described in [ADC14.md](ADC14.md). Offset 0x160 gives the first MCU release request in the same snapshot.
+The simulated bridge listening interval is 28 ms. The production image uses 3,100 ms. The board build enables BOX_LIFE_ON_BOTH. A+B is always enabled for redundant unicast subscriptions. The routing suite runs that configuration with both supported sample rates. GET /e carries the original flow table and revision. All ADC startup instrumentation has been removed.
 
 ## Uptime retained from 0.3.5.12
 
-The SPI observer remains removed. The ADC observer is separate from the uptime logic. The standard SoC register R_MS already counts at 1 kHz. The 50 ms housekeeping callback advances two 32-bit values in firmware RAM. Whenever the unsigned elapsed time is at least 1,000 ms, the base advances by exactly 1,000 ms, retaining any fractional remainder. This works across the 32-bit wrap and assumes the regular housekeeping task runs at least once per second. The displayed value can lag a whole-second boundary by one housekeeping interval. It saturates at 2,147,483,647 seconds.
+The SPI observer remains removed. The standard SoC register R_MS already counts at 1 kHz. The 50 ms housekeeping callback advances two 32-bit values in firmware RAM. Whenever the unsigned elapsed time is at least 1,000 ms, the base advances by exactly 1,000 ms, retaining any fractional remainder. This works across the 32-bit wrap and assumes the regular housekeeping task runs at least once per second. The displayed value can lag a whole-second boundary by one housekeeping interval. It saturates at 2,147,483,647 seconds.
 
 The status serializer writes an integer in ten columns with leading spaces. The host test in `analog-tests/analog_web.py` advances the production timer through unsigned rollover and checks the response length, including when the page has been idle. The UI test evaluates the actual packed expression. The existing 32-input test bench gains a host-only U command for these tests. Run the analog checks below with BOARD_FWDEFS from this build.
 

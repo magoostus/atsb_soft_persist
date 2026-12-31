@@ -65,7 +65,7 @@ typedef struct device {
     /* Boot counters, modulo 65536. Delay requests and their matched replies
      * for v1 A, v1 B, v2 A, v2 B. Only one servo request can be in flight.
      * The bridge tracks its standby v2 probe separately. */
-    uint8_t dual, request_pair;
+    uint8_t request_pair;
     uint16_t ptpc[8], rxmon[4];
 #endif
     uint32_t identify_until;             /* the LEDs blink until then, ms; 0: no. net_turn.h sets it back to 0 */

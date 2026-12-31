@@ -18,7 +18,7 @@ def get(url):
 s=json.loads(get(b'/s'))
 d=json.loads(get(b'/d'))
 e=json.loads(get(b'/e'))
-assert e['adc13'] == [0]*24 and e['req_ms'] == 0 and e['v'] == 15 and len(get(b'/e')) == 396
+assert 'adc13' not in e and 'req_ms' not in e and e['v']==16 and len(get(b'/e'))==227
 page=ns['gzip'].decompress(get(b'/'))
 assert s['step']==[1]*32 and s['gain']==[0]*32 and s['p48']==[0]*32 and s['label']==d['label']=='PLL8 Up 12'
 assert b'S.step[n]' in page and b'{{' not in page and b'Math.min(60,Math.max(-3,' not in page
@@ -39,12 +39,14 @@ state(mixed)
 for i in range(16):u.ask('O %d 0 3031 5374616765'%i)
 assert json.loads(get(b'/s'))['rx_samples']==[0]*16
 print('Flasher Live state parser, exact Content-Length and boot values OK')
-assert s['dual']==0 and s['ptpc']==[0]*8 and s['rxmon']==[0]*4
-assert b'id=ka' in page and b'0.3.5.15' in page
-for val,code in [(b'1',200),(b'2',400),(b'0x',400),(b'',400),(b'0',200)]:
- assert u.send(b'PUT /dual/'+val)[0]==code
- assert json.loads(get(b'/s'))['dual']==(val!=b'0')
-print('PASS keepalive policy, malformed requests, counters, ADC revision')
+assert s['dual']==1 and s['ptpc']==[0]*8 and s['rxmon']==[0]*4
+assert b'0.3.5.16' in page
+for old in (b'id=ka',b'id=ll',b'RX minimum',b'/latency/',b'/dual/',b'Keepalive A+B',b'adc13',b'req_ms',b'ADC banks',b'Startup / ms'):
+ assert old not in page,old
+for val in (b'0',b'1',b'2',b''):
+ assert u.send(b'PUT /dual/'+val)[0]==404
+ assert json.loads(get(b'/s'))['dual']==1
+print('PASS permanent A+B keepalive, removed writes, counters and slim flow report')
 assert s["ptp"]==4 and s["priority1"]==248 and s["gm"]==[0]*8
 assert b'id=pr' in page and b'PTPv2 Priority 1' in page
 for val in (128,64,16,248):
@@ -68,7 +70,7 @@ for value,expected in [(2,200),(0,400),(5,400),(3,200),(4,200),(1,200)]:
  assert c==expected,(c,x)
  assert json.loads(get(b"/s"))["ptp"]==(value if c==200 else 2)
 print("Bridge v2-first default, v2 priority presets and invalid writes, PTPv2 mode switch and invalid settings OK")
-assert b'id=ll' in page and b'/latency/' in page
+assert b'Outputs / RX latency' in page
 for us in (250,500,1000,2000,4000,5000,1000):
  c,x=u.send(('PUT /latency/%d'%us).encode())
  assert c==200 and x['latency_us']==us,(c,x)

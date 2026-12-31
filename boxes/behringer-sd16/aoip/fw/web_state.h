@@ -100,10 +100,8 @@ void web_uptime_tick(uint32_t ms);
 _Static_assert(WEB_DETAILS_LEN <= 9999, "web.c says a length in four digits");
 #define WEB_FLOWS_PART     (WEB_STATE_PARTS + WEB_DETAILS_PARTS)
 #ifdef DL32_LL
-/* The adc13 array adds 10 bytes for the key and opening bracket, 24
- * five-column unsigned readings, 23 separators and the closing bracket. */
-/* req_ms and v add 22 bytes. GET /e, with the header, is 511 of 512. */
-#define WEB_FLOWS_LEN      (220 + 10 + 24 * 6 + 15 + 7)
+/* The local build revision adds seven bytes to GET /e. */
+#define WEB_FLOWS_LEN      (220 + 7)
 #else
 #define WEB_FLOWS_LEN      220
 #endif

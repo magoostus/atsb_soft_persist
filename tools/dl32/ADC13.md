@@ -1,5 +1,7 @@
 # DL32 B · PLL8 ADC 0.3.5.13
 
+> Historical build notes. The startup report and the --adc command were retired in 0.3.5.16. The first-release guard remains.
+
 This experimental **FPGA-only** build is for the **Midas DL32 revision B, Lattice LFE5U-25F, unit 1**. It adds passive input diagnostics to 0.3.5.12. It leaves the original Midas controller, PLL setup, reset sequence, gain, routing, uptime and companion protocol in place. There is no automatic reset, mute override or retry. Hardware validation is pending.
 
 ## First bench run

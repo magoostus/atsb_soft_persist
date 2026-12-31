@@ -312,7 +312,6 @@ module top #(
     wire pre_en = pre_ok & (NO_PREAMPS == 0);
 `ifdef DL32_PLL8
     wire pll_speed_ok;
-    wire [3:0] observe_pins;
     wire adc_started;
     wire run = mcu_run & adda_alive & pll_speed_ok & adc_started;
 `else
@@ -373,8 +372,7 @@ module top #(
     assign cs_da_n = ds_act ? ds_cs_n : ~(~sel1_n & (r0b[2:0] == 3'd3));
     reg slat_q = 0, soen_q = 1, latched = 0;
 `ifdef DL32_PLL8
-    // Only the DL32 B AoIP image. ADC reset is active low. The MCU's
-    // request and the actual output are observed independently.
+    // Hold the first active-low ADC reset through PLL qualification.
     dl32_adc_start startup (.clk16(clk16), .pll_ok(pll_speed_ok), .request(r0e[28]),
                             .reset_n(adda_rst_n), .started(adc_started));
 `else
@@ -467,10 +465,6 @@ module top #(
              .tick(tick), .aud_we(aud_we), .aud_re(aud_re), .aud_a(aud_a), .aud_wd(aud_wd), .aud_rd(aud_rd),
              .mb_we(mb_we), .mb_a(mb_a), .mb_wd(mb_wd), .mb_go(mb_go), .mb_full(mb_full),
              .mb_acks(mb_acks), .adda_frames(adda_frames), .adda_seat(adda_seat), .dac_cell(dac_cell),
-`ifdef DL32_PLL8
-             .watch_ok(pll_speed_ok), .watch_release(adda_rst_n), .watch_run(run),
-             .watch_clk(pll_clk), .watch_pins(observe_pins), .watch_frame(adc_new), .watch_data(adc_v),
-`endif
              .adc_cap(adc_cap), .adc_spare(adc_spare), .mcu_run(mcu_run), .pre_ok(pre_ok), .pre_on(pre_en),
              .mcu_r0e_n(r0e_n), .dna(dna), .dna_done(dna_done), .led(led),
              .rxphase(rxphase), .rx_check(rx_port ? {n_start[15:8], n_bad[23:16], n_crc[31:16]} : {n_start[7:0], n_bad[7:0], n_crc[15:0]}),
@@ -506,9 +500,6 @@ module top #(
 `ifdef WIDE_AUDIO
     // The frame clock is one bit long, as the original controller of the box expects it, which sets the converters up. The instant of the capture is that of the S32: no JTAG here.
     adda #(.FS_CELLS(1), .FS_EARLY(1)) ad (.aclk(pll_clk), .dbl(clkctl[2]), .cfg(8'h0B), .mclk(mclk), .bclk(bclk), .fs(fsync), .dout(dac_d0), .dout1(dac_d1),
-`ifdef DL32_PLL8
-             .observe_pins(observe_pins),
-`endif
              .din(adc_d0), .din1(adc_d1), .din2(adc_d2), .din3(adc_d3), .c16(clk16), .hold(aud_busy), .adc(adc_v), .adc_new(adc_new), .dac(aud_dac),
 `else
     adda ad (.aclk(pll_clk), .dbl(clkctl[2]), .cfg(j0[7:0]), .cap(adc_cap), .mclk(mclk), .bclk(bclk), .fs(fsync), .dout(dac_d0),

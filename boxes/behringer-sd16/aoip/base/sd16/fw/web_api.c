@@ -96,12 +96,6 @@ ONE_COPY unsigned web_api(const char *p, uint32_t ms)
     if (step && i) return 404;
     if (i == 3) {
 #ifdef DL32_LL
-        if (api_skip(&p, "dual/")) {
-            if (api_skip(&p, "0 ")) dev.dual = 0;
-            else if (api_skip(&p, "1 ")) dev.dual = 1;
-            else return 400;
-            return 200;
-        }
         if (api_skip(&p, "priority1/")) {
             if (dev.ptp2 < 2) return 400;
             if (api_skip(&p, "248 ")) dev.priority1 = 248;

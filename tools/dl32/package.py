@@ -22,25 +22,27 @@ def manifest(data):
     if data != (BOARD / "top.bit").read_bytes() or "ATSB midas-dl32 revision B aoip unit 1" not in (BOARD / "checked.txt").read_text():
         raise ValueError("Run make image BOX=dl32 KIND=aoip for unit 1 first")
     program = (BOARD / "fw/fw.bin").read_bytes()
-    if any(key not in program for key in (b"15req_ms", b"11dual", b"85ptpc", b"45rxmon", b"12v\0")):
-        raise ValueError("Expected the 0.3.5.15 PLL8 program")
+    if (any(key not in program for key in (b"11dual", b"85ptpc", b"45rxmon", b"12v\0"))
+            or any(key in program for key in (b"15req_ms", b"H5adc13", b"dual/"))
+            or "-DBOX_LIFE_ON_BOTH" not in (BOARD / "fw/built_with.txt").read_text().split()):
+        raise ValueError("Expected the 0.3.5.16 PLL8 program")
     stamp = dict(re.findall(r'^#define FW_(DATE|COMMIT) +"([^"]+)"', (BOARD / "fw/build.h").read_text(), re.M))
     base = json.loads((ROOT / "boxes/midas-dl32/aoip/0.3.5-b.json").read_text())
     digest = hashlib.sha256(data).hexdigest()
     if digest == base["sha256"]:
         raise ValueError("Unexpected upstream image")
-    name = "midas-dl32-b-aoip-pll8-adc-0.3.5.15-" + digest[:12]
+    name = "midas-dl32-b-aoip-pll8-0.3.5.16-" + digest[:12]
     return {
-        "kind": "firmware", "id": name, "name": "DL32 PLL8 ADC", "short": "PLL8 ADC", "version": "0.3.5.15",
+        "kind": "firmware", "id": name, "name": "DL32 PLL8", "short": "PLL8", "version": "0.3.5.16",
         "device": "midas-dl32", "revisions": ["B"], "format": "lattice-bit", "backend": "lattice-usb-hid",
         "size": len(data), "path": name + ".bit", "sha256": digest, "payload_sha256": digest,
         "minimum_manager_version": "0.14.2", "level": "simulated",
-        "build": {"name": "DL32-B-PLL8-ADC", "commit": stamp["COMMIT"], "date": stamp["DATE"]},
+        "build": {"name": "DL32-B-PLL8", "commit": stamp["COMMIT"], "date": stamp["DATE"]},
         "authors": base["authors"] + ["S32 AoIP port contributors"], "licence": base["licence"],
         "source": "Local build of https://github.com/magoostus/atsb_soft_persist using the S32Flex+ AoIP PLL helper.",
         "redistribution": base["redistribution"] + " Include the S32 AoIP license and copyright notice.",
         "validation": "Experimental local rebuild. Hardware unverified. See the accompanying validation notes.",
-        "purpose": "DL32 B with exact reference clock, delayed ADC release, unicast flow reuse and optional dual keepalives.",
+        "purpose": "DL32 B with exact reference clock, delayed ADC release, unicast flow reuse and always-on dual-network unicast keepalives.",
         "note": "Bench use only. Follow the hardware test plan. One bridge per network.",
         "facts": {
             "Sample rate": "44.1 / 48 kHz",
