@@ -18,6 +18,7 @@ def get(url):
 s=json.loads(get(b'/s'))
 d=json.loads(get(b'/d'))
 e=json.loads(get(b'/e'))
+assert e['adc13'] == [0]*24 and len(get(b'/e')) == 374
 page=ns['gzip'].decompress(get(b'/'))
 assert s['step']==[1]*32 and s['gain']==[0]*32 and s['p48']==[0]*32 and s['label']==d['label']=='PLL8 Up 12'
 assert b'S.step[n]' in page and b'{{' not in page and b'Math.min(60,Math.max(-3,' not in page

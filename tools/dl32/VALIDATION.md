@@ -1,4 +1,39 @@
-# DL32 B PLL8 Up 0.3.5.12 validation
+# DL32 B PLL8 ADC 0.3.5.13 validation
+
+**Hardware pending.** This experimental unit 1 image was built for Midas DL32 revision B, Lattice LFE5U-25F. No stagebox was flashed, reset or configured during the build. These results apply to the FPGA file with SHA-256 `fdba3fe31e65e00a32a274d972ff916633bc19eb60e595b35766ed14898cab04` and source stamp `c30db5f+`.
+
+## Image checks
+
+| Resource | 0.3.5.12 | 0.3.5.13 | Capacity |
+|---|---:|---:|---:|
+| FPGA image bytes | 444,636 | 460,137 | 582,690 |
+| USB pages | 218 | 225 | 285 |
+| RISC-V binary bytes | 46,380 | 46,824 | 49,152 |
+| Combinational cells | 14,593 | 15,406 | 24,288 |
+| Flip-flops | 10,611 | 11,515 | 24,288 |
+| Block RAMs | 47 | 47 | 56 |
+| Estimated stack bytes | 976 | 976 | 1,280 |
+
+- The Flasher 0.14.2 local importer accepted the manifest for Midas DL32 B, reproduced the FPGA payload byte for byte and matched IDCODE `0x41111043`. No MCU payload is included. The board checker verified all 59 pins and the four constant outputs.
+- Using the default placement seed, final routed estimates passed all four constraints. Audio reached 103.11 MHz against 100 MHz, the 16 MHz domain reached 66.23 MHz, the incoming clock reached 64.34 MHz against 49.15 MHz, and the auxiliary 100 MHz domain reached 605.33 MHz. The 100 MHz audio margin is narrower than in .12. These are static estimates.
+- The bitstream comparison found the routed wiring, lookup tables, register initialization and six program memory files matched the build. With a common test program loaded into its two models, the audio comparison reported SAME through 4.856 ms and 25 frames.
+
+## Simulation
+
+- The normal 48 kHz board simulation checked 4,524 packets across four eight-channel transmit groups. Outputs 1, 8, 9 and 16 played. Gain and phantom commands reached the simulated controller and 96 kHz was refused. The ADC window reported 6,144 frames and 6,144 nonzero frames on each bank.
+- Two separate runs held the modeled ADC input line for channels 1–8 or 9–16 low. In each run the selected bank showed no sampled edges, no first data and 0/6,144 frames with nonzero data. The other three each showed 6,144/6,144. We checked 789 packets per bank per run against the injected condition.
+- The observer test also covered changing pin data with no captured samples, static nonzero data, repeated release, clock loss, snapshot consistency, saturation and timer wrap. The PLL and board checks covered 44.1/48 kHz clock generation, signed trim, startup, SPI ownership, clock-loss mute and recovery. Network tests used shortened waits.
+- **Interpretation** — The healthy model released ADC reset before PLL frequency qualification. That event by itself cannot identify a failed bank. The real clock and Midas controller timing may differ. The tests establish detection of simulated faults and leave the physical cause open.
+
+## Software
+
+- Host tests covered analog-only steps, 48 V interlocks, unity outputs, receive delays, 4/8/16 FPP, multicast creation, 48 slots, bandwidth limits, network reporting, Preferred Leader, PTPv2 priority, clock bridging, failover and uptime rollover.
+- The packed web code passed the control tests and 36 simulated refreshes with four detailed panels. The `/e` response length is 374 bytes. The command-line reader decoded both simulated faults. The companion's 24 offline unit tests passed. Existing `/s` fields and the API identity label are preserved.
+- A physical bench test must confirm the startup order, signal paths, performance under traffic, real controller compatibility and recovery. No automatic fault recovery has been added.
+
+---
+
+# Prior DL32 B PLL8 Up 0.3.5.12 validation
 
 **Original bench image, built with the source stamp `fc774bb+`.** The numbers and hash below describe that exact image. Rebuilds from this Git history have a different source stamp and need their own checks. Tested in software and simulation. No physical DL32 was connected, programmed or reset. The real converter clock, audio, routing, Pi service, USB operation and hardware recovery require a bench test. Use only Midas DL32 B with the Lattice LFE5U-25F, unit 1.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read a DL32's ATSB AoIP status. Use python3 dl32_status.py or pass the box's IPv4 address.
+Use --adc <IPv4 address> for only the 0.3.5.13 ADC monitor (GET /e).
 Reads the same three status pages as the web UI. No settings changes, no discovery,
 no files saved. Device names, addresses and subscription labels are omitted.
 """
@@ -104,6 +105,48 @@ def flows(e, rate):
         print("Flow sizes, destinations or port states differ from the startup layout.")
 
 
+def adc_summary(e):
+    a = e.get("adc13")
+    if not isinstance(a, list) or len(a) != 24 or any(type(x) is not int or not 0 <= x <= 65535 for x in a):
+        raise ValueError("ADC diagnostics unavailable. Check that 0.3.5.13 is running.")
+    flags = a[0]
+    def when(x):
+        return "never" if x == 65535 else "65534+" if x == 65534 else str(x)
+
+    print("\nDL32 B PLL8 ADC 0.3.5.13 | ms from FPGA startup")
+    print("First PLL speed %s | ADC released %s%s | RUN %s | first frame %s" %
+          (when(a[1]), when(a[2]), " (before PLL speed)" if flags & 4096 else "", when(a[3]), when(a[4])))
+    print("Now | PLL %s | ADC %s | RUN %s | releases %d | PLL speed drops %d" %
+          ("in range" if flags & 512 else "waiting", "released" if flags & 1024 else "reset",
+           "yes" if flags & 2048 else "no", a[6], a[7]))
+    print("Previous 128 ms window | %s | first times are for edge / nonzero frame / 8th consecutive nonzero frame" %
+          ("%d frames" % a[5] if flags & 256 else "pending"))
+    for i in range(4):
+        edge = bool(flags & (1 << i))
+        count = a[16+i]
+        if not flags & 1024:
+            status = "reset"
+        elif not flags & 256:
+            status = "waiting"
+        elif not a[5]:
+            status = "no frames"
+        elif count:
+            status = "active" if edge else "static nonzero data"
+        else:
+            status = "edges but capture zero" if edge else "no edges, all zero"
+        print("Inputs %02d-%02d | %-22s | %s | %s ms" %
+              (1+i*8, 8+i*8, status, "%d/%d nonzero" % (count, a[5]) if flags & 256 else "pending",
+               " / ".join(when(a[j+i]) for j in (8, 12, 20))))
+
+
+def adc_only(ip):
+    print("Read-only ADC check | 3 snapshots | no audio or settings collected")
+    for i in range(3):
+        adc_summary(get(ip, "e"))
+        if i != 2:
+            time.sleep(0.55)
+
+
 def run(ip):
     print("DL32 AoIP status | 4 snapshots | packet and ADC counters wrap at 65536")
     start = time.monotonic()
@@ -112,7 +155,7 @@ def run(ip):
         d = get(ip, "d")
         print("\n+%.1fs" % (time.monotonic() - start))
         if s.get("label") != "PLL8 Up 12":
-            raise ValueError("This utility expects the PLL8 Up 12 test build")
+            raise ValueError("This utility expects 0.3.5.12 or 0.3.5.13")
         if not i:
             print("AoIP version", str(d.get("version", "?"))[:32].encode('unicode_escape').decode())
             print("Web label", str(s.get("label", "?"))[:40].encode('unicode_escape').decode())
@@ -124,13 +167,17 @@ def run(ip):
         if i < 3:
             time.sleep(1.35)
     e = get(ip, "e")
+    if "adc13" in e:
+        adc_summary(e)
     flows(e,s["rate"])
     print("Output state 3 means playing.")
 
 
 if __name__ == "__main__":
     try:
-        target = sys.argv[1] if len(sys.argv) > 1 else input("DL32 IPv4 address (numbers only) > ")
-        run(str(ipaddress.IPv4Address(target.strip())))
+        adc = sys.argv[1:2] == ["--adc"]
+        pos = 2 if adc else 1
+        target = sys.argv[pos] if len(sys.argv) > pos else input("DL32 IPv4 address (numbers only) > ")
+        (adc_only if adc else run)(str(ipaddress.IPv4Address(target.strip())))
     except (OSError, ValueError, KeyError, IndexError, TypeError, http.client.HTTPException) as error:
         sys.exit("Could not read ATSB AoIP status. Check the DL32 web page and address. " + str(error))

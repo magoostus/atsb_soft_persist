@@ -62,10 +62,12 @@ static unsigned put_name(uint8_t *d, unsigned n, const char *s)
 #define FIELD_DELAY "14latency_us\0" BOX_PER_OUTPUT "3rx_samples\0"
 #define FIELD_PTP "11ptp\0" "83gm\0" "11refsrc\0" "11hold\0" "11v1tx\0" "11v2tx\0" "11split\0" "11uplink\0" "13priority1\0" "1:uptime_s\0"
 #define LAT_WIDTH "14"
+#define FIELD_ADC13 "H5adc13\0"
 #else
 #define FIELD_DELAY ""
 #define FIELD_PTP ""
 #define LAT_WIDTH "11"
+#define FIELD_ADC13 ""
 #endif
 static const char ws_fields[] =
     "11locked\0" "11clock\0" "15rate\0" "11preferred\0" "11address\0" "11identify\0" "15damaged\0" "15gaps\0" "17offset\0" "13behind\0" FIELD_DELAY BOX_PER_OUTPUT "1state\0" "21nets\0" BOX_PER_OUTPUT "1ways\0" "\0"
@@ -75,7 +77,7 @@ static const char ws_fields[] =
     "43ip\0" "43mask\0" "43router\0" "21link\0" "21speed\0" "11port\0" "13crc\0"
     "16pll\0" "23cell\0" "15adc\0" "11phase\0" "13phases\0" "15tx\0" "15rx\0" "25control\0"
     "43ipb\0" "13reserveb\0" "15lostb\0" "15rxb\0" "13crcb\0" "\0"
-    "P3to\0" "81slots\0" "82size\0" "81ways\0" "\0";
+    "P3to\0" "81slots\0" "82size\0" "81ways\0" FIELD_ADC13 "\0";
 enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFFSET, BEHIND,
 #ifdef DL32_LL
              SELECTED_US, PLAYOUT,
@@ -102,7 +104,7 @@ enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFF
              MAC, LEASE, RESERVE, WORST, LOST, EARLY, LEADER, DRIFT, DELAY, LATENCY, SWITCH,
              ADDRESS, MASK, ROUTER, LINK, SPEED, PORT, CRC, PLL, CELL, ADC, PHASE, PHASES, TX, RX, CONTROL,
              IP_B, RESERVE_B, LOST_B, RX_B, CRC_B,
-             TO, SLOTS, SIZE, FLOW_WAYS };
+             TO, SLOTS, SIZE, FLOW_WAYS, ADC13 };
 /* The digital outputs of a box without any are an empty list. Where there is none, one comparison is the shorter one. */
 #define IS_LIST(n) (RX_CHANNELS > SG_NXLR ? (n) > 1 : (n) != 1)
 /* From ADDRESS to CRC_B a value is `bits` bits of a word, the next one the bits above them. */
@@ -171,6 +173,13 @@ ONE_COPY static int ws_value(const struct view *v, unsigned field, unsigned i)
     case OFFSET: return ws_ns(clk.err);
     case BEHIND: return (int)rx_latency;
 #ifdef DL32_LL
+    case ADC13:
+#ifdef __riscv
+        /* First read snapshots all 24 words. No ADC control writes. */
+        return (int)REG(0x100u + 4u * i);
+#else
+        return 0; /* No FPGA in the HTTP host bench. */
+#endif
     case PRIORITY1: return dev.priority1;
     case UPTIME_S: return (int)uptime_seconds;
     case PTP_MODE: return 1 + dev.ptp2;

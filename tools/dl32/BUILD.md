@@ -50,9 +50,35 @@ The DL32_PLL8 define is set only in the Lattice DL32 AoIP board makefile. A sync
 
 The simulation adds independent SPI checks, derives the modeled return from the changed reference, and uses the simulator stdout descriptor so transmitted frames reach the test harness on macOS. Board tests use simulated signals only. No command above programs hardware.
 
-## Uptime in 0.3.5.12
+## ADC diagnostics in 0.3.5.13
 
-This fork contains the PLL8 features without the diagnostic observer. The RTL matches the pre-observer 0.3.5.9 audio design. The standard SoC register R_MS already counts at 1 kHz. The 50 ms housekeeping callback advances two 32-bit values in firmware RAM. Whenever the unsigned elapsed time is at least 1,000 ms, the base advances by exactly 1,000 ms, retaining any fractional remainder. This works across the 32-bit wrap and assumes the regular housekeeping task runs at least once per second. The displayed value can lag a whole-second boundary by one housekeeping interval. It saturates at 2,147,483,647 seconds.
+The distributed source patch applies to `c30db5feef6e4774b414341bc491be586772f72c` of the soft persistence fork. For the packaged build, check out that commit in a clean clone and run `git apply /path/to/dl32-adc13.patch` **before** running the build steps above. Leave changes uncommitted for the `c30db5f+` stamp. A checkout that already contains these changes needs no patch.
+
+Run the observer test and both simulated faults from `boxes/shared/lattice` after building the image. Start with a clean build/test/adc-injection folder. The quiet lane option exists only in the simulation.
+
+```sh
+export PACKAGE_SOURCE="$(git rev-parse --show-toplevel)/tools/dl32"
+export BOARD_FWDEFS="$(cut -d ' ' -f2- build/dl32-b-aoip/fw/built_with.txt)"
+export BOX=dl32
+mkdir -p build/test
+iverilog -g2005 -s dl32_adc_tb -o build/test/adc13 rtl/dl32_adc.v sim/dl32_adc_tb.v
+vvp -N build/test/adc13
+make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=12" BOX_TESTS=locked-bench TEST_B=build/test/adc-injection BOX=dl32 KIND=aoip SIMULATOR=verilator
+(
+    cd ../../behringer-sd16/aoip
+    sd=../../shared/lattice/build/test/adc-injection/gateware/system/locked
+    for i in 0 1
+    do
+        python3 -Bu "$PACKAGE_SOURCE/analog-tests/adc_board.py" "$sd" "$sd/bank$i" "$i"
+    done
+)
+```
+
+Only the simulation can force a serial line low. The image observes registered samples, holds the first events, and snapshots the most recent complete 128 ms window at the first diagnostic read. No new writes or interrupts are required. Register offsets 0x100 through 0x15C map to the 24 words described in [ADC13.md](ADC13.md).
+
+## Uptime retained from 0.3.5.12
+
+The SPI observer remains removed. The ADC observer is separate from the uptime logic. The standard SoC register R_MS already counts at 1 kHz. The 50 ms housekeeping callback advances two 32-bit values in firmware RAM. Whenever the unsigned elapsed time is at least 1,000 ms, the base advances by exactly 1,000 ms, retaining any fractional remainder. This works across the 32-bit wrap and assumes the regular housekeeping task runs at least once per second. The displayed value can lag a whole-second boundary by one housekeeping interval. It saturates at 2,147,483,647 seconds.
 
 The status serializer writes an integer in ten columns with leading spaces. The host test in `analog-tests/analog_web.py` advances the production timer through unsigned rollover and checks the response length, including when the page has been idle. The UI test evaluates the actual packed expression. The existing 32-input test bench gains a host-only U command for these tests. Run the analog checks below with BOARD_FWDEFS from this build.
 

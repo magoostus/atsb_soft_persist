@@ -96,6 +96,12 @@ def main():
         assert s['ref'] == [21] * 16 and s['label'] == 'PLL8 Up 12'
         assert 0 <= s['uptime_s'] <= sim.now // (1000 * MS)
         assert s['step'] == [1, 1, 3] + [1] * 29
+        code, e = put(web, b'GET /e', 1042)
+        a = e['adc13']
+        print('ADC13 register snapshot', a)
+        assert code == 200 and len(a) == 24 and (a[0] & 4095) == 4095, a
+        assert all(0 <= n < 65534 for n in a[1:5] + a[8:16] + a[20:]), a
+        assert a[6] >= 1 and 6100 <= a[5] <= 6180 and a[16:20] == [a[5]] * 4, a
     off = sim.now
     if PREAMPS:
         code, s = put(web, b'PUT /48v/1/off', 1043)

@@ -44,6 +44,9 @@ module adda #(parameter FS_CELLS = 128, parameter FS_EARLY = 0, parameter ADC_FI
     input [7:0] cfg,
     output mclk, output bclk, output fs, output dout, output dout1,
     input din, input din1, input din2, input din3,
+`ifdef DL32_PLL8
+    output [3:0] observe_pins,
+`endif
     input c16,
     input hold,
     output reg [767:0] adc = 0, output reg adc_new = 0,
@@ -115,6 +118,10 @@ module adda #(parameter FS_CELLS = 128, parameter FS_EARLY = 0, parameter ADC_FI
     IDDRX1F i1 (.SCLK(aclk), .RST(1'b0), .D(din1), .Q0(di1), .Q1(dn1));
     IDDRX1F i2 (.SCLK(aclk), .RST(1'b0), .D(din2), .Q0(di2), .Q1(dn2));
     IDDRX1F i3 (.SCLK(aclk), .RST(1'b0), .D(din3), .Q0(di3), .Q1(dn3));
+`endif
+`ifdef DL32_PLL8
+    // Already sampled at the input pads, before slot selection and framing.
+    assign observe_pins = {di3, di2, di1, di};
 `endif
     wire late = cf[2] ^ hi;
     wire dq0 = late ? dn : di, dq1 = late ? dn1 : di1;

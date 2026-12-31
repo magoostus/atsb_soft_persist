@@ -99,7 +99,13 @@ void web_uptime_tick(uint32_t ms);
 #define WEB_DETAILS_LEN    (593 + WEB_MS_EXTRA + (WEB_FROM_LEN + 3) * BOX_OUTPUTS + sizeof FW_LABEL + sizeof FW_VERSION + sizeof FW_DATE + sizeof FW_COMMIT)
 _Static_assert(WEB_DETAILS_LEN <= 9999, "web.c says a length in four digits");
 #define WEB_FLOWS_PART     (WEB_STATE_PARTS + WEB_DETAILS_PARTS)
+#ifdef DL32_LL
+/* The adc13 array adds 10 bytes for the key and opening bracket, 24
+ * five-column unsigned readings, 23 separators and the closing bracket. */
+#define WEB_FLOWS_LEN      (220 + 10 + 24 * 6)
+#else
 #define WEB_FLOWS_LEN      220
+#endif
 
 /* Writes part `part` at `d`, those of the details behind those of the state, then the flows, and returns its length. */
 unsigned web_state(unsigned part, uint8_t *d, uint32_t ms);

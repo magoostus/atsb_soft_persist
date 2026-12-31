@@ -101,7 +101,15 @@ module tb_top;
     always @(dac_fsync) dfs_b <= #8 dac_fsync;
     always @(dac_d) dac_b <= #8 dac_d;
     always @(st_d) st_b <= #8 st_d;
+    // Optional DL32 bench fault. Tie selected converter outputs to zero
+    // before the FPGA pins. The ordinary system test keeps all four inputs.
+`ifdef DL32_PLL8
+    reg [3:0] quiet_adc = 0;
+    initial if (!$value$plusargs("quiet_adc=%h",quiet_adc)) quiet_adc = 0;
+    always @(sd) adc_b <= #6 adc_rst_n ? sd & ~quiet_adc : 4'd0;
+`else
     always @(sd) adc_b <= #6 adc_rst_n ? sd : 4'd0;
+`endif
     genvar g;
     generate for (g = 0; g < 4; g = g + 1) begin : line
         adc_model #(.FIRST(8 * g), .ID(5), .BACKWARDS(1), .SET(1)) a (.mclk(mclk_b), .sclk(bclk_b), .fs(fs_b), .sdout(sd[g]));

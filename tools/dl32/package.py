@@ -21,25 +21,25 @@ from atsb.platform.paths import DataPaths
 def manifest(data):
     if data != (BOARD / "top.bit").read_bytes() or "ATSB midas-dl32 revision B aoip unit 1" not in (BOARD / "checked.txt").read_text():
         raise ValueError("Run make image BOX=dl32 KIND=aoip for unit 1 first")
-    if b"PLL8 Up 12" not in (BOARD / "fw/fw.bin").read_bytes():
-        raise ValueError("Expected the 0.3.5.12 PLL8 program")
+    if b"H5adc13" not in (BOARD / "fw/fw.bin").read_bytes():
+        raise ValueError("Expected the 0.3.5.13 PLL8 program")
     stamp = dict(re.findall(r'^#define FW_(DATE|COMMIT) +"([^"]+)"', (BOARD / "fw/build.h").read_text(), re.M))
     base = json.loads((ROOT / "boxes/midas-dl32/aoip/0.3.5-b.json").read_text())
     digest = hashlib.sha256(data).hexdigest()
     if digest == base["sha256"]:
         raise ValueError("Unexpected upstream image")
-    name = "midas-dl32-b-aoip-pll8-uptime-0.3.5.12-" + digest[:12]
+    name = "midas-dl32-b-aoip-pll8-adc-0.3.5.13-" + digest[:12]
     return {
-        "kind": "firmware", "id": name, "name": "DL32 PLL8 Up", "short": "PLL8 Up", "version": "0.3.5.12",
+        "kind": "firmware", "id": name, "name": "DL32 PLL8 ADC", "short": "PLL8 ADC", "version": "0.3.5.13",
         "device": "midas-dl32", "revisions": ["B"], "format": "lattice-bit", "backend": "lattice-usb-hid",
         "size": len(data), "path": name + ".bit", "sha256": digest, "payload_sha256": digest,
         "minimum_manager_version": "0.14.2", "level": "simulated",
-        "build": {"name": "DL32-B-PLL8-Uptime", "commit": stamp["COMMIT"], "date": stamp["DATE"]},
+        "build": {"name": "DL32-B-PLL8-ADC", "commit": stamp["COMMIT"], "date": stamp["DATE"]},
         "authors": base["authors"] + ["S32 AoIP port contributors"], "licence": base["licence"],
         "source": "Local build of https://github.com/magoostus/atsb_soft_persist using the S32Flex+ AoIP PLL helper.",
         "redistribution": base["redistribution"] + " Include the S32 AoIP license and copyright notice.",
-        "validation": "Experimental local rebuild. Hardware unverified. See tools/dl32/VALIDATION.md for prior simulation results.",
-        "purpose": "DL32 B with uptime on the status page and optional external settings recall.",
+        "validation": "Experimental local rebuild. Hardware unverified. See the accompanying validation notes.",
+        "purpose": "DL32 B with per-bank ADC diagnostics, startup timing, uptime and optional external settings recall.",
         "note": "Bench use only. Follow the hardware test plan. One bridge per network.",
         "facts": {
             "Sample rate": "44.1 / 48 kHz",

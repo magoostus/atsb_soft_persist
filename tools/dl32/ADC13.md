@@ -1,0 +1,57 @@
+# DL32 B · PLL8 ADC 0.3.5.13
+
+This experimental **FPGA-only** build is for the **Midas DL32 revision B, Lattice LFE5U-25F, unit 1**. It adds passive input diagnostics to 0.3.5.12. It leaves the original Midas controller, PLL setup, reset sequence, gain, routing, uptime and companion protocol in place. There is no automatic reset, mute override or retry. Hardware validation is pending.
+
+## First bench run
+
+1. Keep the companion stopped for the first tests. Leave the saved profile intact. Use an isolated network with one bridge. Keep the previous working image and the Midas 3.1 recovery package available. Recovery on this revision is unverified.
+2. Read PLL8-TEST.md before connecting the unit. Switch off amplifiers and phantom power. Disconnect XLRs and headphones. The four 8-channel groups transmit automatically.
+3. Extract the whole ZIP. In ATSB Flasher 0.14.2 use **File → Add firmware** and select the JSON beside its matching bitstream. Confirm **Midas DL32 B**, USB `26a0:000d`, local version **0.3.5.13**. Run **Check** and stop on a mismatch. Allow the update to finish uninterrupted. After success disconnect USB and cold-boot at 48 kHz.
+4. Wait at least ten seconds. Hard-refresh the page and check for **PLL8 ADC 0.3.5.13**. Look in the side panel above Outputs for **ADC banks / 128 ms** and **Startup / ms**. The older `PLL8 Up 12` label in the JSON is intentional for Companion 0.1.1 compatibility. The wire version remains 0.3.5.
+5. Note PLL, Cells and ADC errors. Stop if the converter rate is unstable or incorrect. You can test the noise floor with every input disconnected. A meter at −94 dBFS can hide low-level converter noise.
+6. For a short report close the browser tab and run the included Python tool from this folder, substituting the DL32 primary IPv4 address for DL32_IP.
+
+```sh
+python3 dl32_status.py --adc DL32_IP
+```
+
+This reads three snapshots of `/e` and prints no device names, addresses or audio. It needs only Python 3. It leaves reserve measurement and settings alone. The original full status command also works and reads `/d`, which starts a new reserve interval.
+
+Collect the report on a healthy and a failed boot if possible. Use the same cables and the same 48 kHz clock setup on both. The first-event times persist until FPGA reconfiguration or power loss, so copy the results before restarting. Keep the companion stopped until you have your baseline.
+
+## Interpreting a bank
+
+Each row covers eight physical input slots on one serial line, independent of the multicast assignments. A snapshot reports activity during the previous complete 128 ms window. At 48 kHz there are normally about 6,144 frames per window. The numerator counts frames with **at least one nonzero 24-bit word** among the eight slots before gain, metering and network routing. This does not verify every channel or the correctness of the samples.
+
+| Status | Meaning |
+|---|---|
+| Active | The sampled pin changed and the FPGA captured at least one nonzero frame. Compare the count with the total. |
+| No edges | The sampled pin stayed constant and the captured bank was all zero. Investigate converter setup, the data path and input sampling. |
+| Capture zero | The sampled pin changed while all eight captured words stayed zero. Investigate slot alignment, padding and capture timing. |
+| Static data | Captured words included nonzero data but the sampled pin showed no transitions. A stuck high line is one possibility. |
+| No frames | No frame strobes reached the monitor in a complete window. Check clocks and reset first. |
+| Reset / Waiting | ADC reset is asserted or a complete observation window is pending. |
+
+The raw check watches rising-edge input register samples, upstream of slot selection. It cannot see electrical activity between sampling edges or distinguish a disconnected input from a driven constant. The existing ADC error counter checks padding. A quiet bank may have zero padding errors.
+
+## Startup timing
+
+All times are whole milliseconds from the FPGA timer, independent of PTP and the companion. The report shows the first PLL qualification, first ADC reset release, first RUN indication, first frame after release, release count and losses of PLL speed qualification. **Before speed** means the first reset release occurred while the PLL speed check was false. This alone does not establish a fault. The speed check measures frequency over two consecutive 1 ms intervals and cannot prove physical PLL lock.
+
+For each bank, the three first times are the first observed pin transition after release, first captured nonzero frame, and the eighth consecutive nonzero frame. A single startup transient can set the first two. Compare those with the sustained reading and current activity. A dash or `never` means unseen, 0 is a real first-millisecond reading, and 65534+ means at least 65.534 seconds. The live window restarts after reset. First events last for that FPGA boot. Activity is sampled periodically by the page and short interruptions between reads can be missed.
+
+## Read-only data format
+
+`GET /e` keeps the original flow fields and adds `adc13`, a single snapshot of 24 unsigned 16-bit words. Indexing starts at zero. Within each group of four, the order is 1–8, 9–16, 17–24 and 25–32.
+
+| Index | Field |
+|---|---|
+| 0 | Bits 0–3 sampled edges, 4–7 captured nonzero, 8 complete window, 9 PLL speed in range, 10 ADC released, 11 RUN, 12 first release before speed |
+| 1–4 | First PLL qualification, reset release, RUN and captured frame in ms |
+| 5–7 | Frames in window, release count, loss-of-speed count |
+| 8–11 | First sampled edge times |
+| 12–15 | First nonzero frame times |
+| 16–19 | Frames containing nonzero data in the last window |
+| 20–23 | First eighth consecutive nonzero frame times |
+
+Unseen time is 65535. Times and release/loss counters saturate at 65534. No additional HTTP polling endpoint is required.

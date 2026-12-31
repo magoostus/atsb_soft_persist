@@ -147,3 +147,46 @@ for(const [n,txt] of [[0,'0d 00:00:00'],[59,'0d 00:00:59'],[3661,'0d 01:01:01'],
  assert.equal(vm.runInNewContext(uptimeCode,s),txt)
 }
 console.log('OK packed uptime display, SPI table and requests removed')
+
+// Exercise the packed ADC table with synthetic words from the /e snapshot.
+assert(script.includes("PLL8 ADC 0.3.5.13"))
+const renderADC = new vm.Script("(()=>{let a13="+script.split("let a13=")[1].split("$('o').innerHTML=")[0]+";return diag})()")
+const adc = [0x1f93,9,4,14,4,128,1,0,15,15,65535,65535,15,65535,65535,15,128,0,0,128,22,65535,65535,22]
+s.e={adc13:adc}
+const adcPanel=renderADC.runInNewContext(s)
+for(const text of ["Active","No edges","Capture zero","Static data","4 (before speed)","15 / 15 / 22","128/128","- / - / -"])assert(adcPanel.includes(text),text)
+adc[0]=0
+assert(renderADC.runInNewContext(s).includes("Reset"))
+adc[0]=1024
+assert(renderADC.runInNewContext(s).includes("Waiting"))
+adc[0]=1280
+adc[5]=0
+assert(renderADC.runInNewContext(s).includes("No frames"))
+s.e={}
+assert.equal(renderADC.runInNewContext(s),'')
+console.log("OK packed ADC report, first events, missing data, window and no frames")
+
+// Complete browser polling loop using the packed script and offline responses.
+const refresh=script.slice(script.indexOf('F=async'),script.indexOf(';F();onresize'))
+const replay={'/s':'state','/d':'device','/e':'flows'}
+const count={'/s':0,'/d':0,'/e':0}
+s.AbortController=AbortController
+s.setTimeout=()=>1
+s.fetch=async url=>{
+   count[url]++
+   const data=JSON.parse(fs.readFileSync(logs+replay[url]+'.json'))
+   if(url=='/e')data.adc13=[8157,5,0,6,2,6144,1,0,2,65535,2,2,2,65535,2,2,6144,0,6144,6144,2,65535,2,2]
+   return {ok:true,json:async()=>data}
+}
+get('e').rows=Array.from({length:16},()=>({cells:[field(),field(),field()]}))
+s.Q={}
+s.y=0
+vm.runInNewContext(refresh.replace('catch(x){X=1;', 'catch(x){throw x;X=1;'),s)
+;(async()=>{
+ for(let i=0;i<36;i++)await s.F()
+ assert.deepEqual(count,{'/s':36,'/d':4,'/e':4})
+ assert(get('o').innerHTML.includes('9-16<td><strong class=c>No edges'))
+ assert(get('o').innerHTML.includes('Outputs / RX latency'))
+ assert(get('w').innerHTML.includes('PLL8 ADC 0.3.5.13'))
+ console.log('OK 36 offline refreshes including four ADC, startup and output panels')
+})().catch(e=>{console.error(e);process.exitCode=1})
