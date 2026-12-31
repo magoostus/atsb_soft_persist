@@ -9,13 +9,13 @@ Experimental FPGA image for **Midas DL32 revision B with a Lattice LFE5U-25F onl
 - **Outputs / RX latency** reports the programmed playout delay and negotiated frames per packet (FPP) for each playing output. Idle outputs have no values. At 48 kHz, 48 samples of delay with 16 frames per packet reads **1.000 ms / 16 FPP**. The packet itself spans 0.333 ms. No extra buffering is involved.
 - **Sent to** shows each packet size and the minimum delay in its ARC flow record. Unicast 4, 8 and 16 FPP report 0.250, 0.500 and 1.000 ms respectively. Multicast stays at 16 FPP and 1.000 ms. A receiver may add delay. The general unicast discovery minimum remains 0.250 ms.
 - Read the per-port rejected PTP delay samples on the clock panel. Run `python3 dl32_status.py` for acquisition counts and the latest receive failure, including the affected outputs, local flow ID, path, sender result if available and uptime. Neither feature changes the clock or packet handling.
-- [Companion 0.2.0](companion/README.md) retains unit renames, finds changed primary addresses, distinguishes saved subscriptions from playback and supports optional per-input phantom recall. A+B stays redundant. There is no switched mode.
+- [Companion 0.3.0](companion/README.md) retains unit renames, finds changed primary addresses, distinguishes saved subscriptions from playback and saves and restores all 32 phantom switches. A+B stays redundant. There is no switched mode.
 
 ## Retained from 0.3.5.16
 
 - The first ADC reset release still requires the controller request and 20 continuous milliseconds of qualified PLL speed. The FPGA no longer collects bank activity windows, startup events or timestamps. The ordinary ADC link error count remains. Use the input meters or check the transmitted audio to verify the banks.
 - Redundant unicast reception always uses the A+B keepalive behavior when both paths are available. The receiver avoids a second start request while B is delivering. The web switch and its write endpoint are gone. The four multicast transmit groups and the two isolated network interfaces are unchanged.
-- Set the receive minimum in Dante Controller. Each active output still shows its programmed delay in the web interface. Companion 0.2.0 retains the latency API for recall.
+- Set the receive minimum in Dante Controller. Each active output still shows its programmed delay in the web interface. Companion 0.3.0 retains the latency API for recall.
 - The exact 64 × Fs clock reference, ×8 PLL setup, compatible channel reuse, unit rename, network status and PTP counters from 0.3.5.15 remain enabled. The status label remains PLL8 Up 12 for companion compatibility.
 
 ### Reading the last failure
@@ -44,14 +44,14 @@ The passive SPI observer, its register bank, the diagnostics panel and the `/i` 
 
 ### If you use the Raspberry Pi companion
 
-Install [DL32 Companion 0.2.0](companion/README.md) first. It reads the new field with the normal status request and also supports 0.3.5.11. Version 0.1.0 expects the retired endpoint. Existing profiles carry over for the same unit. You do not need a Pi to run the firmware.
+Install [DL32 Companion 0.3.0](companion/README.md) first. It reads the new field with the normal status request and also supports 0.3.5.11. Version 0.1.0 expects the retired endpoint. Existing profiles carry over for the same unit. You do not need a Pi to run the firmware.
 
 1. With the original box still running, use `sudo dl32ctl status stage`. Replace `stage` with its enrolled name. If you want to adopt its current settings, run `sudo dl32ctl save stage`. Preserve an optional named preset with `sudo dl32ctl snapshot stage before17`.
 2. Run `sudo dl32ctl pause stage`. Follow [Install and verify](#install-and-verify). Reload the web page after the update and check **PLL8 0.3.5.17** and the increasing uptime.
 3. Before resuming automation, preview the old settings with `sudo dl32ctl restore stage`. If needed, with downstream equipment muted, run `sudo dl32ctl restore stage --apply`. Check the result, then use `sudo dl32ctl arm stage` and wait for the monitoring message in the journal.
 4. For a separate power-cycle test, keep the Pi running. Automatic recall only runs during the first 90 seconds of a detected startup with unchanged factory defaults and no phantom power active. Confirm the result with `sudo dl32ctl status stage`. Recall can alter clock leadership, gain and routing. Verify signal and lock before live use.
 
-Only inputs explicitly enabled for recall in Companion 0.2.0 can receive phantom commands. Leave this disabled for initial testing. Power cycling the DL32 still resets its internal settings. The Pi stores and reapplies the profile externally. It has no role in audio processing.
+Companion 0.3.0 saves all 32 phantom switches automatically. Check the saved profile and connected gear before enabling automation. Power cycling the DL32 still resets its internal settings. The Pi stores and reapplies the profile externally. It has no role in audio processing.
 
 ## Automatic bridge at power-up
 

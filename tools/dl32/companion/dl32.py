@@ -19,7 +19,9 @@ import sys
 import tempfile
 import time
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
+FORMAT = 2
+INPUTS = tuple(str(i) for i in range(1, 33))
 BASE = Path("/var/lib/dl32")
 POLL, STABLE, WINDOW = 5, 10, 90
 LABEL = "PLL8 Up 12"
@@ -64,26 +66,30 @@ def integer(n, values):
     return type(n) is int and n in values
 
 
-def default(mac, channels=()):
+def default(mac):
     settings = dict(name="DL32-" + mac.replace(":", "")[-6:], rate=48000, ptp=4,
                 priority1=248, preferred=0, latency_us=1000, step=[1]*32,
                 inputs=[f"{i:02}" for i in range(1, 33)],
                 outputs=[f"{i:02}" for i in range(1, 17)],
                 routes=[None]*16,
                 groups={str(8-i): list(range(1+8*i, 9+8*i)) for i in range(4)})
-    if channels:
-        settings["p48"] = {str(n): 0 for n in channels}
+    settings["p48"] = dict.fromkeys(INPUTS, 0)
     return settings
 
 
-def validate(p):
-    if isinstance(p, dict) and "p48" in p:
-        values = p["p48"]
-        check(isinstance(values, dict) and values and
-              all(k in {str(n) for n in range(1, 33)} and integer(v, (0, 1))
-                  for k, v in values.items()), "Invalid 48 V settings.")
-    check(isinstance(p, dict) and set(p)-{"p48"} == set(default("")),
+def validate_power(values, legacy=False):
+    check(isinstance(values, dict) and values and
+          (set(values) <= set(INPUTS) if legacy else set(values) == set(INPUTS))
+          and all(integer(v, (0, 1)) for v in values.values()), "Invalid 48 V settings.")
+
+
+def validate(p, *, legacy=False):
+    keys = set(default(""))
+    check(isinstance(p, dict) and
+          (set(p) == keys or (legacy and set(p) == keys-{"p48"})),
           "Profile has missing or unknown settings.")
+    if "p48" in p:
+        validate_power(p["p48"], legacy)
     check(isinstance(p["name"], str) and re.fullmatch(r"[A-Za-z0-9-]{1,31}", p["name"])
           and p["name"].strip("-") == p["name"], "Invalid device name.")
     for key, choices in dict(rate=(44100, 48000), ptp=(1, 2, 3, 4), preferred=(0, 1),
@@ -157,7 +163,6 @@ def gain(step):
 
 class Box:
     """Control a single primary IP. Discovery is a separate, read-only step."""
-    allowed = ()
     last_status = None
     def __init__(self, ip, mac=None):
         self.ip = address(ip)
@@ -254,14 +259,13 @@ class Box:
         age = self.uptime(s)
         check(s.get("locked") == 0 and age >= 3 and s.get("nets", [0])[0] in (2, 3),
               "Waiting for preamp unlock and primary network.")
-        check(len(s["p48"]) == 32 and all(integer(v, (0, 1)) for v in s["p48"]), "Bad 48 V status.")
+        check(isinstance(s.get("p48"), list) and len(s["p48"]) == 32, "Bad 48 V status.")
         p = {k: s[k] for k in ("rate", "ptp", "priority1", "preferred", "latency_us", "step")}
         # Priority 1 is ignored and cannot be written in the two non-bridge modes.
         if p["ptp"] in (1, 2):
             p["priority1"] = 248
         self.last_status = s
-        if self.allowed:
-            p["p48"] = {str(n): s["p48"][n-1] for n in self.allowed}
+        p["p48"] = dict(zip(INPUTS, s["p48"]))
         p["name"] = text_at(self.arc(0x1002), 10, 10)
         p["inputs"], _ = self.channels(True)
         p["outputs"], p["routes"] = self.channels(False)
@@ -286,9 +290,9 @@ class Box:
         check(state.get("label") in (LABEL, LEGACY_LABEL), "Unexpected response to setting change.")
 
     def power(self, before, target, start):
-        """Only the local enrollment grants permission. A preset never can."""
-        check(set(before) == set(target) == {str(n) for n in self.allowed},
-              "48 V permissions changed.")
+        """Write only changed inputs, finishing all OFF changes before any ON."""
+        validate_power(before)
+        validate_power(target)
         expected = before.copy()
         for key in sorted(target, key=lambda k: (target[k], int(k))):
             if expected[key] == target[key]:
@@ -296,7 +300,8 @@ class Box:
             self.identify()
             state = self.http("/s")
             check(same(start, marker(self.uptime(state))) and state.get("locked") == 0
-                  and state.get("nets", [0])[0] in (2, 3) and len(state["p48"]) == 32
+                  and state.get("nets", [0])[0] in (2, 3)
+                  and isinstance(state.get("p48"), list) and len(state["p48"]) == 32
                   and all(integer(v, (0, 1)) for v in state["p48"])
                   and all(state["p48"][int(k)-1] == v for k, v in expected.items()),
                   "48 V state, boot or preamp lock changed. Check inputs.")
@@ -391,27 +396,39 @@ def lock(path, wait=True):
         yield
 
 
+def stored(item):
+    # Pre-0.3 history and preset entries did not have a format tag.
+    fmt = item.get("format", 1)
+    check(integer(fmt, (1, FORMAT)), "Unknown profile format.")
+    return validate(item["settings"], legacy=fmt == 1)
+
+
 def load(path):
     r = read_file(path)
-    check(isinstance(r, dict) and r["format"] == 1 and r["mode"] in ("armed", "paused", "hold"),
+    check(isinstance(r, dict) and "format" in r and r.get("mode") in ("armed", "paused", "hold"),
           "Unknown record format or mode.")
     identity(r["mac"])
     address(r["ip"])
-    validate(r["settings"])
-    ch = r.get("phantom_channels", [])
-    check(isinstance(ch, list) and all(integer(n, range(1, 33)) for n in ch)
-          and ch == sorted(set(ch)) and set(r["settings"].get("p48", {})) == set(map(str, ch)),
-          "48 V permissions do not match the enrolled profile.")
+    stored(r)
+    if r["format"] == 1:
+        ch = r.get("phantom_channels", [])
+        check(isinstance(ch, list) and all(integer(n, range(1, 33)) for n in ch)
+              and ch == sorted(set(ch)) and set(r["settings"].get("p48", {})) == set(map(str, ch)),
+              "Inconsistent legacy 48 V settings.")
     check(isinstance(r["history"], list) and len(r["history"]) <= KEEP, "Invalid history.")
     for prev in r["history"]:
-        validate(prev["settings"])
+        stored(prev)
     return r
 
 
 def history(r, p):
+    validate(p)
     if p != r["settings"]:
-        r["history"] = [dict(saved=r["saved"], settings=r["settings"])] + r["history"][:KEEP-1]
+        prev = dict(format=r["format"], saved=r["saved"], settings=r["settings"])
+        r["history"] = [prev] + r["history"][:KEEP-1]
         r.update(settings=p, saved=stamp())
+    r["format"] = FORMAT
+    r.pop("phantom_channels", None)
 
 
 def boot_time():
@@ -459,16 +476,11 @@ def compare(p, q):
             yield f"{key}   {p[key]} -> {q[key]}"
 
 
-def authorized(target, live, r):
-    """Project a preset onto the current permissions. Leave unspecified channels alone."""
-    validate(target)
-    selected = {str(i) for i in r.get("phantom_channels", [])}
-    check(selected == set(live.get("p48", {})), "Unexpected live 48 V channel set.")
-    profile = dict(target)
-    saved = profile.pop("p48", {})
-    if selected:
-        profile["p48"] = {k: saved.get(k, v) for k, v in live["p48"].items()}
-    return profile
+def complete_profile(target, live):
+    """Missing pre-0.3 entries inherit the current state without a power command."""
+    if len(target.get("p48", {})) == len(INPUTS):
+        return target
+    return validate(dict(target, p48={**live["p48"], **target.get("p48", {})}))
 
 
 def observed(box, first=None):
@@ -483,12 +495,11 @@ def observed(box, first=None):
 
 
 def restore(path, r, box, state, target, auto=False):
-    validate(target)
     old, age, phantom, uni = observed(box, state)
-    target = authorized(target, old, r)
+    target = validate(complete_profile(target, old))
     if target != old:
         if auto:
-            check(not phantom and age <= WINDOW and old == default(box.mac, r.get("phantom_channels", [])), "Startup window closed.")
+            check(not phantom and age <= WINDOW and old == default(box.mac), "Startup window closed.")
         check(not uni or (old["groups"] == target["groups"] and old["rate"] == target["rate"]),
               "Unicast TX in use. Stop it before changing rate or groups.")
         # Persist a hold before the first command. A crash, timeout or incomplete
@@ -498,7 +509,7 @@ def restore(path, r, box, state, target, auto=False):
         write_file(path, r)
         start = marker(age)
         box.apply(old, target, uni)
-        if old.get("p48") != target.get("p48"):
+        if old["p48"] != target["p48"]:
             # Verify the ordinary settings and the same boot before switching power.
             time.sleep(.25)
             check_live, check_age, _, _ = box.read()
@@ -556,9 +567,16 @@ class Watch:
             self.ready = False
             self.candidate = self.waiting = None
         self.boot, self.last = mark, now
-        want = r["settings"]
+        want = complete_profile(r["settings"], live)
         if live == want:
-            if not self.ready and not same(r["boot"], mark):
+            migrating = r["format"] == 1
+            if migrating:
+                # A matching old profile can adopt the missing inputs without
+                # waiting for an unrelated edit. Never change the live device.
+                observed(box, state)
+                history(r, live)
+                log.info("%s · captured 48 V for all 32 inputs", name)
+            if migrating or (not self.ready and not same(r["boot"], mark)):
                 r["boot"] = mark
                 write_file(path, r)
                 self.revision = path.stat().st_mtime_ns
@@ -566,7 +584,7 @@ class Watch:
             self.candidate = self.waiting = None
             self.note(name, "monitoring")
             return
-        fresh = live == default(r["mac"], r.get("phantom_channels", []))
+        fresh = live == default(r["mac"])
         if fresh and age <= WINDOW and not phantom and not same(r["boot"], mark) and not self.ready:
             if self.waiting is None:
                 self.waiting = now
@@ -587,7 +605,7 @@ class Watch:
             self.revision = path.stat().st_mtime_ns
         # Switching off the only powered input must clear its saved ON state,
         # even if every other control already has its factory value.
-        power_only_off = fresh and "p48" in want and dict(want, p48=live["p48"]) == live
+        power_only_off = fresh and dict(want, p48=live["p48"]) == live
         if not self.ready or (fresh and not power_only_off):
             self.candidate = None
             self.note(name, "different settings, no automatic action. Use status, save or restore.")
@@ -630,9 +648,7 @@ class Watch:
 
 
 def enrolled(r):
-    box = Box(r["ip"], r["mac"])
-    box.allowed = tuple(r.get("phantom_channels", []))
-    return box
+    return Box(r["ip"], r["mac"])
 
 
 def advertised_id(mac):
@@ -750,7 +766,6 @@ def parser():
         ("snapshot", "save the live settings under a separate preset name"),
         ("history", "list earlier versions and named presets"),
         ("restore", "preview a recall, or write and verify with --apply"),
-        ("phantom", "opt in to 48 V recall for specific inputs, or disable it"),
         ("arm", "enable autosave and guarded startup recall"),
         ("pause", "pause automatic actions"),
         ("move", "change a box address after checking its MAC"),
@@ -760,9 +775,6 @@ def parser():
             sp.add_argument("name", help="local name of the box")
         if cmd in ("add", "move"):
             sp.add_argument("ip", help="primary IPv4 address")
-        if cmd == "phantom":
-            sp.add_argument("channels", help="comma-separated input numbers (1–32), or off")
-            sp.add_argument("--confirm", action="store_true", help="authorize future 48 V changes on these inputs")
         if cmd == "snapshot":
             sp.add_argument("preset")
         if cmd == "restore":
@@ -773,10 +785,16 @@ def parser():
     return p
 
 
+def powered(values):
+    active = [ch for ch in INPUTS if values.get(ch)]
+    return ",".join(active) or "none"
+
+
 def summary(name, r):
-    chans = ",".join(map(str, r.get("phantom_channels", []))) or "disabled"
+    values = r["settings"].get("p48", {})
     print(f"{name}  Dante {r['settings']['name']}  {r['ip']}  {r['mac']}  {r['mode']}  "
-          f"saved {r['saved']}  recalled {r.get('recalled', 'never')}  48 V recall {chans}")
+          f"saved {r['saved']}  recalled {r.get('recalled', 'never')}  "
+          f"48 V saved {len(values)}/32, on {powered(values)}")
 
 
 def command(a):
@@ -810,7 +828,7 @@ def command(a):
                 existing = load(f)
                 check(existing["mac"] != box.mac and existing["ip"] != box.ip,
                       "Box already enrolled. Use move for an address change.")
-            r = dict(format=1, ip=box.ip, mac=box.mac, saved=stamp(), settings=p,
+            r = dict(format=FORMAT, ip=box.ip, mac=box.mac, saved=stamp(), settings=p,
                      history=[], mode="paused", boot=marker(age))
             write_file(path, r)
             summary(name, r)
@@ -818,27 +836,7 @@ def command(a):
         check(path.exists(), "Unknown box. Use add first.")
         r = load(path)
         box = enrolled(r)
-        if cmd == "phantom":
-            target = dict(r["settings"])
-            target.pop("p48", None)
-            ch = []
-            if a.channels != "off":
-                check(r["mode"] != "hold" and a.confirm,
-                      "Check each connected device supports phantom power, mute downstream, then add --confirm.")
-                check(re.fullmatch(r"[1-9][0-9]?(,[1-9][0-9]?)*", a.channels), "Use input numbers or off.")
-                ch = sorted(set(map(int, a.channels.split(","))))
-                check(ch[-1] <= 32, "Use inputs 1 through 32.")
-                box.allowed = tuple(ch)
-                live, _, _, _ = observed(box)
-                target["p48"] = live["p48"]
-            r["phantom_channels"] = ch
-            history(r, validate(target))
-            write_file(path, r)
-            print("Saved recall permissions. No live inputs changed.")
-            if ch:
-                active = [str(n) for n in ch if target["p48"][str(n)]]
-                print("Saved 48 V on inputs " + (", ".join(active) or "none"))
-        elif cmd in ("arm", "pause"):
+        if cmd in ("arm", "pause"):
             check(cmd != "arm" or r["mode"] != "hold", "Incomplete recall. Verify with restore --apply or save.")
             if cmd == "pause" and r["mode"] == "hold":
                 summary(name, r)
@@ -865,7 +863,7 @@ def command(a):
             if cmd == "snapshot":
                 f = presets / (alias(a.preset)+".json")
                 check(not f.exists(), "Preset already exists. Choose another name.")
-                write_file(f, dict(mac=r["mac"], saved=stamp(), settings=p))
+                write_file(f, dict(format=FORMAT, mac=r["mac"], saved=stamp(), settings=p))
                 print(f"Created preset {a.preset}")
                 return
             history(r, p)
@@ -880,15 +878,17 @@ def command(a):
             if cmd == "restore" and a.preset is not None:
                 item = read_file(presets / (alias(a.preset)+".json"))
                 check(item["mac"] == r["mac"], "Preset belongs to another box.")
-                target = validate(item["settings"])
+                target = stored(item)
             if cmd == "restore" and a.previous is not None:
                 check(1 <= a.previous <= len(r["history"]), "Unknown history number.")
                 target = r["history"][a.previous-1]["settings"]
-            live, age, phantom, uni = state = box.read()
+            live, age, _, uni = state = box.read()
             print(f"{live['name']}  {age}s up  {live['rate']} Hz  RX minimum {live['latency_us']} µs  "
-                  f"{len(live['groups'])} multicast  {len(uni)} unicast  48 V {'in use' if phantom else 'off'}")
+                  f"{len(live['groups'])} multicast  {len(uni)} unicast  48 V on {powered(live['p48'])}")
             route_status(box, live)
-            target = authorized(target, live, r)
+            if len(target.get("p48", {})) < len(INPUTS):
+                print("Legacy profile. Missing 48 V entries keep their current state.")
+            target = complete_profile(target, live)
             diff = list(compare(live, target))
             print("Live -> requested" if diff else "Settings match.")
             for change in diff:

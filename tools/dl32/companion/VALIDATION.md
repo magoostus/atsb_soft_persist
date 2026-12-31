@@ -1,12 +1,16 @@
-# DL32 Companion 0.2.0 verification
+# DL32 Companion 0.3.0 verification
 
 **Experimental.** Software tests ran on macOS with a simulated DL32. No hardware was contacted. Installation on Raspberry Pi OS, systemd startup and operation with a physical stagebox are pending.
 
 ## Included offline checks
 
-Run `python3 -B -m unittest discover -s tests -v` in the companion directory. All 36 tests passed on Python 3.9.6 and 3.15.3. They cover startup timing, host restarts, reconnection, rejecting live edits at startup, phantom suppression, delayed saving, history rotation, presets, partial recall, device identity, storage failures, invalid settings, occupied unicast slots, the single-process lock SIGTERM handling, a single HTTP query per new-firmware snapshot, invalid uptime data and compatibility with the old image. The installer passed a shell syntax check. The test suite needs no network or administrator permissions.
+Run `python3 -B -m unittest discover -s tests -v` from the companion directory. All 43 tests passed on Python 3.9.6 and 3.15.3. The installer passed a shell syntax check. Tests use synthetic settings and simulated communications.
 
-New tests exercise explicit per-input permission, off-only autosave, preview, manual and boot recall, name restore, lock and reboot checks, interrupted 48 V commands, older presets, revoked channels, route state, candidate filtering, duplicate and secondary rejection, and address migration. A separate offline check passed the companion query through the 0.3.5.17 C mDNS responder and fed its reply into the companion over simulated sockets. The packaged systemd unit and installer have not run in a real LXC container here.
+- Enrollment, automatic saves, startup recall, snapshots, preview, manual recall, history, and turning off the last powered input all include 48 V.
+- Migration covers absent and partial legacy values, matching and mismatched configurations, a fresh boot and an older preset. Incomplete new profiles and invalid live data are rejected.
+- The suite checks all 32 inputs, writes only differences in off-before-on order, and exercises identity, locks, reboot checks, interrupted writes, recovery holds, route reporting and IP rediscovery.
+
+A separate offline integration test used the 0.3.5.17 C web handler. The companion commanded all 32 inputs on, switched even channels off and then switched odd channels off. The handler received exactly 64 power commands and reported the expected states. Addressing, identity, routing, clock and time were simulated. This verifies the command path only. The installer and systemd unit have not run in a live Linux container here.
 
 ## Historical firmware interoperability bench for 0.1.1
 

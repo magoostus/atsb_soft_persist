@@ -1,4 +1,4 @@
-"""Offline 0.2 companion tests. All network operations are simulated."""
+"""Offline DL32 companion tests. All network operations are simulated."""
 import contextlib
 import io
 from pathlib import Path
@@ -82,72 +82,143 @@ class BoxTest(unittest.TestCase):
         self.tick()
         self.tick()
 
-    def test_opt_in_recalls_name_and_selected_inputs(self):
-        self.s["p48"][:3] = [1, 1, 1]
-        self.cli("phantom stage 1,3 --confirm")
+    def legacy(self, saved=None):
+        r = d.load(self.path)
+        r["format"] = 1
+        r["settings"].pop("p48")
+        if saved:
+            r["settings"]["p48"] = saved
+            r["phantom_channels"] = sorted(map(int, saved))
+        d.write_file(self.path, r)
+
+    def saved(self):
+        return d.load(self.path)["settings"]["p48"]
+
+    def test_enrollment_captures_every_input_and_does_not_write(self):
+        self.path.unlink()
+        self.s["p48"] = [0, 1]*16
+        self.cli("add stage "+IP)
+        self.assertEqual(self.saved(), dict(zip(d.INPUTS, [0, 1]*16)))
+        self.assertEqual(d.load(self.path)["mode"], "paused")
+        self.assertIn("48 V saved 32/32", self.cli("list"))
+        self.assertFalse(self.calls)
+
+    def test_automatic_capture_and_cold_boot_recall(self):
+        self.tick()
+        self.s["p48"][:3] = [1, 0, 1]
+        self.s["p48"][31] = 1
+        self.tick()
+        self.tick()
+        self.assertEqual(sum(self.saved().values()), 0)
+        self.tick()
+        self.assertEqual(d.powered(self.saved()), "1,3,32")
         self.assertFalse(self.calls)
         self.boot()
         self.assertEqual(self.name, "DL32-Stage")
-        self.assertEqual(self.calls, ["/48v/1/on?confirm=yes", "/48v/3/on?confirm=yes"])
+        self.assertEqual(self.calls, [f"/48v/{ch}/on?confirm=yes" for ch in (1, 3, 32)])
         self.assertIn("recalled "+d.load(self.path)["recalled"], self.cli("list"))
         self.assertIn("Dante DL32-Stage", self.cli("list"))
         self.assertIn("Settings match", self.cli("status stage"))
         self.tick()
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 3)
+
+    def test_save_and_restore_all_32(self):
+        self.s["p48"] = [1]*32
+        self.cli("save stage")
+        self.assertEqual(self.saved(), dict.fromkeys(d.INPUTS, 1))
+        self.boot()
+        self.assertEqual(self.calls, [f"/48v/{i}/on?confirm=yes" for i in range(1, 33)])
+        self.assertEqual(self.s["p48"], [1]*32)
 
     def test_off_is_saved_even_when_otherwise_default(self):
         self.name = d.default(MAC)["name"]
         self.s["p48"][31] = 1
-        self.cli("phantom stage 32 --confirm")
         self.cli("save stage")
         self.tick()
         self.s["p48"][31] = 0
         for _ in range(3):
             self.tick()
-        self.assertEqual(d.load(self.path)["settings"]["p48"], {"32": 0})
+        self.assertEqual(self.saved(), dict.fromkeys(d.INPUTS, 0))
         self.boot()
         self.assertFalse(self.calls)
 
-    def test_old_preset_without_48v_leaves_live_power_untouched(self):
-        self.cli("snapshot stage old")
-        self.cli("phantom stage 1 --confirm")
-        self.s["p48"][0] = 1
-        self.cli("restore stage --preset old --apply")
-        self.assertEqual(d.load(self.path)["settings"]["p48"], {"1": 1})
+    def test_legacy_capture_when_other_settings_match(self):
+        self.legacy()
+        self.s["p48"][5] = 1
+        self.assertIn("Legacy profile", self.cli("status stage"))
+        self.assertEqual(d.load(self.path)["format"], 1)
+        self.tick()
+        self.assertEqual(d.load(self.path)["format"], 2)
+        self.assertEqual(self.saved()["6"], 1)
+        self.assertEqual(len(self.saved()), 32)
         self.assertFalse(self.calls)
+        self.boot()
+        self.assertEqual(self.calls, ["/48v/6/on?confirm=yes"])
 
-    def test_preset_cannot_allow_extra_inputs_or_reenable(self):
-        self.s["p48"][0] = 1
-        self.cli("phantom stage 1 --confirm")
-        self.cli("snapshot stage first")
-        self.cli("phantom stage 2 --confirm")
-        self.s["p48"][0] = 0
-        self.cli("restore stage --preset first --apply")
-        self.cli("phantom stage off")
-        self.cli("restore stage --preset first --apply")
-        self.assertFalse(self.calls)
-        self.assertNotIn("p48", d.load(self.path)["settings"])
-
-    def test_manual_preview_and_confirmed_off(self):
-        self.cli("phantom stage 4 --confirm")
-        self.s["p48"][3] = 1
-        self.assertIn("p48", self.cli("restore stage"))
+    def test_legacy_mismatch_never_adopts_or_forces_without_consent(self):
+        self.legacy({"1": 1})
+        self.s["p48"][7] = 1
+        for _ in range(5):
+            self.tick()
+        self.assertEqual(self.saved(), {"1": 1})
         self.assertFalse(self.calls)
         self.cli("restore stage --apply")
-        self.assertEqual(self.calls, ["/48v/4/off"])
+        self.assertEqual(self.calls, ["/48v/1/on?confirm=yes"])
+        self.assertEqual(d.powered(self.saved()), "1,8")
+        self.assertNotIn("phantom_channels", d.load(self.path))
+
+    def test_partial_legacy_profile_at_boot(self):
+        self.legacy({"1": 0, "32": 1})
+        self.boot()
+        self.assertEqual(self.calls, ["/48v/32/on?confirm=yes"])
+        self.assertEqual(d.powered(self.saved()), "32")
+        self.assertEqual(len(self.saved()), 32)
+
+    def test_legacy_profile_on_fresh_boot_only_reapplies_known_settings(self):
+        self.legacy()
+        self.boot()
+        self.assertEqual(self.name, "DL32-Stage")
+        self.assertFalse(self.calls)
+        self.assertEqual(self.saved(), dict.fromkeys(d.INPUTS, 0))
+
+    def test_old_preset_without_48v_leaves_live_power_untouched(self):
+        self.legacy()
+        d.write_file(self.root/"presets"/"stage"/"old.json",
+                     dict(mac=MAC, settings=d.load(self.path)["settings"], saved=d.stamp()))
+        self.s["p48"][0] = 1
+        self.cli("restore stage --preset old --apply")
+        self.assertEqual(self.saved()["1"], 1)
+        self.assertFalse(self.calls)
+
+    def test_snapshot_preview_history_off_then_on_only_differences(self):
+        self.s["p48"][0] = self.s["p48"][16] = 1
+        self.cli("snapshot stage first")
+        self.s["p48"][0] = 0
+        self.s["p48"][31] = 1
+        self.cli("save stage")
+        preview = self.cli("restore stage --preset first")
+        self.assertIn("p48 input 01", preview)
+        self.assertIn("p48 input 32", preview)
+        self.assertNotIn("p48 input 17", preview)
+        self.assertFalse(self.calls)
+        self.cli("restore stage --preset first --apply")
+        self.assertEqual(self.calls, ["/48v/32/off", "/48v/1/on?confirm=yes"])
+        self.cli("restore stage --previous 1 --apply")
+        self.assertEqual(self.calls[2:], ["/48v/1/off", "/48v/32/on?confirm=yes"])
+        self.assertEqual(d.powered(self.saved()), "17,32")
 
     def test_lock_or_restart_blocks_48v(self):
-        self.box.allowed = (1,)
+        before = dict.fromkeys(d.INPUTS, 0)
         mark = d.marker(321)
         for age, locked in ((321, 1), (4, 0)):
             self.s.update(uptime_s=age, locked=locked)
             with self.assertRaises(d.Error):
-                self.box.power({"1": 0}, {"1": 1}, mark)
+                self.box.power(before, {**before, "1": 1}, mark)
         self.assertFalse(self.calls)
 
     def test_partial_failure_holds(self):
         self.s["p48"][2] = 1
-        self.cli("phantom stage 3 --confirm")
+        self.cli("save stage")
         self.broken = True
         with self.assertRaises(TimeoutError):
             self.boot()
@@ -155,12 +226,34 @@ class BoxTest(unittest.TestCase):
         self.tick()
         self.assertEqual(len(self.calls), 1)
 
-    def test_phantom_selection(self):
-        for args in ["2", "0 --confirm", "33 --confirm", "all --confirm", "1, --confirm"]:
-            with self.assertRaises(d.Error):
-                self.cli("phantom stage "+args)
+    def test_manual_power_at_start_blocks_autorestore(self):
+        self.s.update(p48=[1]*32, uptime_s=0)
+        self.name = d.default(MAC)["name"]
+        self.tick()
+        self.s["p48"] = [0]*32
+        for _ in range(3):
+            self.tick()
+        self.assertEqual(self.name, d.default(MAC)["name"])
         self.assertFalse(self.calls)
-        self.assertNotIn("p48", d.load(self.path)["settings"])
+
+    def test_bad_or_incomplete_profile_is_rejected(self):
+        full = dict.fromkeys(d.INPUTS, 0)
+        for bad in ({}, {"1": 1}, {**full, "1": True}, {**full, "32": 2}, {**full, "33": 0}):
+            with self.assertRaises(d.Error):
+                d.validate(dict(d.default(MAC), p48=bad))
+        r = d.load(self.path)
+        del r["settings"]["p48"]
+        d.write_file(self.path, r)
+        with self.assertRaises(d.Error):
+            self.cli("restore stage --apply")
+        self.assertFalse(self.calls)
+
+    def test_bad_live_power_is_rejected(self):
+        for bad in ([], [0]*31, [1]*33, [True]*32, [2]*32, "0"*32, None):
+            self.s["p48"] = bad
+            with self.assertRaises(d.Error):
+                self.cli("save stage")
+        self.assertFalse(self.calls)
 
     def test_separate_live_playing_from_saved(self):
         self.s["routes"][:2] = [["01", "Mixer"], ["02", "Mixer"]]

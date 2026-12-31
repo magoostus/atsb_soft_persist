@@ -13,8 +13,8 @@ are enabled. The first ADC release waits for a controller request and 20 consecu
 Set minimum receive latency in Dante Controller. The web page shows RX delay and frames per packet, plus the advertised minimum delay of each TX flow.
 Use a single bridge on an isolated test network. Hardware validation is pending.
 
-The optional **DL32 Companion 0.2.0** saves settings on a Raspberry Pi or other Linux host and restores them after a detected cold boot.
-The original Midas controller stays in place. No stagebox flash writes are needed to save settings. 48 V recall is disabled by default. Only explicitly approved inputs can be saved and powered by the companion.
+The optional **DL32 Companion 0.3.0** saves settings on a Raspberry Pi or other Linux host and restores them after a detected cold boot.
+The original Midas controller stays in place. No stagebox flash writes are needed to save settings. The companion saves all 32 phantom switches. A startup recall can enable 48 V automatically.
 
 - [Firmware features and bench setup](tools/dl32/README.md)
 - [Install the companion and see what it saves](tools/dl32/companion/README.md)

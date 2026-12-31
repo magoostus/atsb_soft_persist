@@ -137,7 +137,7 @@ class Cases(unittest.TestCase):
         self.tick()
         self.tick()
         self.assertEqual(0, self.box.writes)
-        self.assertNotIn("p48", self.record()["settings"])
+        self.assertEqual(self.record()["settings"]["p48"], dict.fromkeys(d.INPUTS, 0))
 
     def test_pause(self):
         self.cli("pause stage")
@@ -269,7 +269,7 @@ class Network(unittest.TestCase):
     def test_zero_and_full_gain(self):
         self.assertEqual([d.gain(i) for i in (0, 1, 2, 19)], ["-2.5", "0", "2.5", "45"])
 
-    def test_no_phantom_commands(self):
+    def test_gain_only_change_never_writes_phantom(self):
         box = d.Box("192.0.2.1", MAC)
         writes = []
         box.identify = lambda: None

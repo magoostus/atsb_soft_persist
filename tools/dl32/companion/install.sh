@@ -16,7 +16,8 @@ install -o root -g root -m 0755 dl32.py /usr/local/bin/dl32ctl
 install -o root -g root -m 0644 dl32.service.txt /etc/systemd/system/dl32.service
 systemctl daemon-reload
 systemctl enable dl32.service
+echo 'Profiles include 48 V for all 32 inputs. Armed boxes resume automatic recall.'
 systemctl restart dl32.service
 systemctl is-active --quiet dl32.service
 echo 'DL32 companion running. Existing profiles preserved.'
-echo 'Enroll a configured stagebox with sudo dl32ctl add stage PRIMARY_IP'
+echo 'Enroll a new stagebox only with sudo dl32ctl add stage PRIMARY_IP'
