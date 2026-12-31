@@ -42,19 +42,21 @@ sh sim/test_dl32_pll8.sh
 sh sim/test_dl32_pll8_board.sh
 make test-check test-stereo_out BOX=dl32 KIND=aoip
 export BOARD_FWDEFS="$(cut -d ' ' -f2- build/dl32-b-aoip/fw/built_with.txt)"
-make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=12" BOX_TESTS=test-locked TEST_B=build/test/auto-final-locked BOX=dl32 KIND=aoip SIMULATOR=verilator
+make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=28" BOX_TESTS=test-locked TEST_B=build/test/auto-final-locked BOX=dl32 KIND=aoip SIMULATOR=verilator
 make -C netlist compare-audio BUILD="$PWD/build/dl32-b-aoip" SOURCE="$(git rev-parse --show-toplevel)" JOBS=5
 ```
 
 The DL32_PLL8 define is set only in the Lattice DL32 AoIP board makefile. A synchronous request and acknowledgment transfer complete NCO steps between the 16 MHz and 100 MHz domains. The oscillator continues through normal signed trim changes. The speed check counts PLL output divided by 256 for 16,000 crystal cycles. At 48 kHz it accepts 95–97 edges, and at 44.1 kHz it accepts 87–89. The web monitor retains the original divide-by-512 measurement over a second. The speed check offers coarse protection against large errors and cannot verify physical lock.
 
+For DL32 PLL8 the routed audio comparison continues the two test streams through sample 1536 at 48 kHz. This exercises the output pins after the initial 20 ms guard. The original comparison stopped after 4.856 ms.
+
 The simulation adds independent SPI checks, derives the modeled return from the changed reference, and uses the simulator stdout descriptor so transmitted frames reach the test harness on macOS. Board tests use simulated signals only. No command above programs hardware.
 
-## ADC diagnostics in 0.3.5.13
+## ADC diagnostics in 0.3.5.14
 
-The distributed source patch applies to `c30db5feef6e4774b414341bc491be586772f72c` of the soft persistence fork. For the packaged build, check out that commit in a clean clone and run `git apply /path/to/dl32-adc13.patch` **before** running the build steps above. Leave changes uncommitted for the `c30db5f+` stamp. A checkout that already contains these changes needs no patch.
+The distributed source patch applies to `c30db5feef6e4774b414341bc491be586772f72c` of the soft persistence fork. For the packaged build, check out that commit in a clean clone and run `git apply /path/to/dl32-adc14.patch` **before** running the build steps above. Leave changes uncommitted for the `c30db5f+` stamp. A checkout that already contains these changes needs no patch.
 
-Run the observer test and both simulated faults from `boxes/shared/lattice` after building the image. Start with a clean build/test/adc-injection folder. The quiet lane option exists only in the simulation.
+Run the observer and startup guard tests and all three simulated faults from `boxes/shared/lattice` after building the image. Start with a clean build/test/adc-injection folder. The quiet lane option exists only in the simulation.
 
 ```sh
 export PACKAGE_SOURCE="$(git rev-parse --show-toplevel)/tools/dl32"
@@ -63,18 +65,20 @@ export BOX=dl32
 mkdir -p build/test
 iverilog -g2005 -s dl32_adc_tb -o build/test/adc13 rtl/dl32_adc.v sim/dl32_adc_tb.v
 vvp -N build/test/adc13
-make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=12" BOX_TESTS=locked-bench TEST_B=build/test/adc-injection BOX=dl32 KIND=aoip SIMULATOR=verilator
+iverilog -g2005 -s dl32_adc_start_tb -o build/test/adc14 rtl/dl32_adc.v sim/dl32_adc_start_tb.v
+vvp -N build/test/adc14
+make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=28" BOX_TESTS=locked-bench TEST_B=build/test/adc-injection BOX=dl32 KIND=aoip SIMULATOR=verilator
 (
     cd ../../behringer-sd16/aoip
     sd=../../shared/lattice/build/test/adc-injection/gateware/system/locked
-    for i in 0 1
+    for i in 0 1 pair
     do
         python3 -Bu "$PACKAGE_SOURCE/analog-tests/adc_board.py" "$sd" "$sd/bank$i" "$i"
     done
 )
 ```
 
-Only the simulation can force a serial line low. The image observes registered samples, holds the first events, and snapshots the most recent complete 128 ms window at the first diagnostic read. No new writes or interrupts are required. Register offsets 0x100 through 0x15C map to the 24 words described in [ADC13.md](ADC13.md).
+The 28 ms bridge listening interval accelerates the simulation while allowing a full 20 ms reset guard. The production image uses the original listening interval. Only the simulation can force a serial line low. The image observes registered samples, holds the first events, and snapshots the most recent complete 128 ms window at the first diagnostic read. No new writes or interrupts are required. Register offsets 0x100 through 0x15C map to the 24 words described in [ADC14.md](ADC14.md). Offset 0x160 gives the first MCU release request in the same snapshot.
 
 ## Uptime retained from 0.3.5.12
 
@@ -148,7 +152,7 @@ The host clock test uses production timing constants and a synthetic grandmaster
 ```sh
 (
     cd ../../shared/lattice
-    make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=12 -DP2_DELAY_MS=7 -DASK_MS=7 -DSPEED_MS=43 -DWINDOW_MS=18" BOX_TESTS=locked-bench TEST_B=build/test/ptp2-wire BOX=dl32 KIND=aoip SIMULATOR=verilator
+    make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DBR_LISTEN_MS=28 -DP2_DELAY_MS=7 -DASK_MS=7 -DSPEED_MS=43 -DWINDOW_MS=18" BOX_TESTS=locked-bench TEST_B=build/test/ptp2-wire BOX=dl32 KIND=aoip SIMULATOR=verilator
 )
 SD=../../shared/lattice/build/test/ptp2-wire/gateware/system/locked
 mkdir -p "$B/p2wire"
@@ -161,7 +165,7 @@ To boot the board in automatic mode and test each upstream protocol separately (
 ```sh
 (
     cd ../../shared/lattice
-    make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DP2_DELAY_MS=12 -DASK_MS=7 -DSPEED_MS=43 -DWINDOW_MS=18 -DBR_GONE_MS=65 -DBR_ANN_TIMEOUT=145 -DBR_LISTEN_MS=12 -DBR_SYNC_MS=12 -DBR_ANN_MS=48" BOX_TESTS=locked-bench TEST_B=build/test/auto-final SIMULATOR=verilator BOX=dl32 KIND=aoip
+    make test-box AS_BUILT=1 BOX_LOCKS="$BOARD_FWDEFS -DP2_DELAY_MS=12 -DASK_MS=7 -DSPEED_MS=43 -DWINDOW_MS=18 -DBR_GONE_MS=65 -DBR_ANN_TIMEOUT=145 -DBR_LISTEN_MS=28 -DBR_SYNC_MS=12 -DBR_ANN_MS=48" BOX_TESTS=locked-bench TEST_B=build/test/auto-final SIMULATOR=verilator BOX=dl32 KIND=aoip
 )
 SD=../../shared/lattice/build/test/auto-final/gateware/system/locked
 dest="$B/leader-test"

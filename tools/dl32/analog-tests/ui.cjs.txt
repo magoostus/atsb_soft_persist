@@ -149,12 +149,17 @@ for(const [n,txt] of [[0,'0d 00:00:00'],[59,'0d 00:00:59'],[3661,'0d 01:01:01'],
 console.log('OK packed uptime display, SPI table and requests removed')
 
 // Exercise the packed ADC table with synthetic words from the /e snapshot.
-assert(script.includes("PLL8 ADC 0.3.5.13"))
+assert(script.includes("PLL8 ADC 0.3.5.14"))
 const renderADC = new vm.Script("(()=>{let a13="+script.split("let a13=")[1].split("$('o').innerHTML=")[0]+";return diag})()")
 const adc = [0x1f93,9,4,14,4,128,1,0,15,15,65535,65535,15,65535,65535,15,128,0,0,128,22,65535,65535,22]
-s.e={adc13:adc}
+s.e={adc13:adc,req_ms:1}
 const adcPanel=renderADC.runInNewContext(s)
 for(const text of ["Active","No edges","Capture zero","Static data","4 (before speed)","15 / 15 / 22","128/128","- / - / -"])assert(adcPanel.includes(text),text)
+adc[0]=0x2fff;adc[1]=14;adc[2]=34
+assert(renderADC.runInNewContext(s).includes('Request delay<td>33'))
+assert(renderADC.runInNewContext(s).includes('MCU request<td>1'))
+adc[2]=65535
+assert(renderADC.runInNewContext(s).includes('Request delay<td>Held'))
 adc[0]=0
 assert(renderADC.runInNewContext(s).includes("Reset"))
 adc[0]=1024
@@ -175,7 +180,10 @@ s.setTimeout=()=>1
 s.fetch=async url=>{
    count[url]++
    const data=JSON.parse(fs.readFileSync(logs+replay[url]+'.json'))
-   if(url=='/e')data.adc13=[8157,5,0,6,2,6144,1,0,2,65535,2,2,2,65535,2,2,6144,0,6144,6144,2,65535,2,2]
+   if(url=='/e'){
+      data.req_ms=1
+      data.adc13=[12253,14,34,508,34,6144,1,0,245,65535,245,245,245,65535,245,245,6144,0,6144,6144,245,65535,245,245]
+   }
    return {ok:true,json:async()=>data}
 }
 get('e').rows=Array.from({length:16},()=>({cells:[field(),field(),field()]}))
@@ -187,6 +195,6 @@ vm.runInNewContext(refresh.replace('catch(x){X=1;', 'catch(x){throw x;X=1;'),s)
  assert.deepEqual(count,{'/s':36,'/d':4,'/e':4})
  assert(get('o').innerHTML.includes('9-16<td><strong class=c>No edges'))
  assert(get('o').innerHTML.includes('Outputs / RX latency'))
- assert(get('w').innerHTML.includes('PLL8 ADC 0.3.5.13'))
+ assert(get('w').innerHTML.includes('PLL8 ADC 0.3.5.14'))
  console.log('OK 36 offline refreshes including four ADC, startup and output panels')
 })().catch(e=>{console.error(e);process.exitCode=1})

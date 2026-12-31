@@ -21,16 +21,16 @@ from atsb.platform.paths import DataPaths
 def manifest(data):
     if data != (BOARD / "top.bit").read_bytes() or "ATSB midas-dl32 revision B aoip unit 1" not in (BOARD / "checked.txt").read_text():
         raise ValueError("Run make image BOX=dl32 KIND=aoip for unit 1 first")
-    if b"H5adc13" not in (BOARD / "fw/fw.bin").read_bytes():
-        raise ValueError("Expected the 0.3.5.13 PLL8 program")
+    if b"15req_ms" not in (BOARD / "fw/fw.bin").read_bytes():
+        raise ValueError("Expected the 0.3.5.14 PLL8 program")
     stamp = dict(re.findall(r'^#define FW_(DATE|COMMIT) +"([^"]+)"', (BOARD / "fw/build.h").read_text(), re.M))
     base = json.loads((ROOT / "boxes/midas-dl32/aoip/0.3.5-b.json").read_text())
     digest = hashlib.sha256(data).hexdigest()
     if digest == base["sha256"]:
         raise ValueError("Unexpected upstream image")
-    name = "midas-dl32-b-aoip-pll8-adc-0.3.5.13-" + digest[:12]
+    name = "midas-dl32-b-aoip-pll8-adc-0.3.5.14-" + digest[:12]
     return {
-        "kind": "firmware", "id": name, "name": "DL32 PLL8 ADC", "short": "PLL8 ADC", "version": "0.3.5.13",
+        "kind": "firmware", "id": name, "name": "DL32 PLL8 ADC", "short": "PLL8 ADC", "version": "0.3.5.14",
         "device": "midas-dl32", "revisions": ["B"], "format": "lattice-bit", "backend": "lattice-usb-hid",
         "size": len(data), "path": name + ".bit", "sha256": digest, "payload_sha256": digest,
         "minimum_manager_version": "0.14.2", "level": "simulated",
@@ -39,7 +39,7 @@ def manifest(data):
         "source": "Local build of https://github.com/magoostus/atsb_soft_persist using the S32Flex+ AoIP PLL helper.",
         "redistribution": base["redistribution"] + " Include the S32 AoIP license and copyright notice.",
         "validation": "Experimental local rebuild. Hardware unverified. See the accompanying validation notes.",
-        "purpose": "DL32 B with per-bank ADC diagnostics, startup timing, uptime and optional external settings recall.",
+        "purpose": "DL32 B with delayed ADC release at startup, bank diagnostics and optional external settings recall.",
         "note": "Bench use only. Follow the hardware test plan. One bridge per network.",
         "facts": {
             "Sample rate": "44.1 / 48 kHz",
@@ -57,6 +57,7 @@ def manifest(data):
             "All 32 inputs multicast automatically at startup, even without listeners. Other session settings reset at power off.",
             "Use an isolated test network. A network client can turn on 48 V. Verify it is off at every input before reconnecting sources.",
             "USB out after a completed write. Cold boot at 48 kHz. Stop if the measured converter rate is wrong or unstable.",
+            "ADC reset waits for 20 ms of qualified PLL speed on first release. MCU setup timing and converter operation require bench tests.",
             "Assumes CS2000-CP compatibility. PLL presence, clock lock, analog levels and channel order are unverified.",
             "Experimental 0.25 / 0.5 ms unicast may fail on 100 Mb/s. Default and multicast floor 1 ms. Limit 80 Mb/s audio TX.",
             "Unit 1 only. Other DL32 B AoIP units with that address must stay off this network. No 96 kHz mode."

@@ -62,7 +62,7 @@ static unsigned put_name(uint8_t *d, unsigned n, const char *s)
 #define FIELD_DELAY "14latency_us\0" BOX_PER_OUTPUT "3rx_samples\0"
 #define FIELD_PTP "11ptp\0" "83gm\0" "11refsrc\0" "11hold\0" "11v1tx\0" "11v2tx\0" "11split\0" "11uplink\0" "13priority1\0" "1:uptime_s\0"
 #define LAT_WIDTH "14"
-#define FIELD_ADC13 "H5adc13\0"
+#define FIELD_ADC13 "H5adc13\0" "15req_ms\0"
 #else
 #define FIELD_DELAY ""
 #define FIELD_PTP ""
@@ -104,7 +104,7 @@ enum field { LOCKED, CLOCK, RATE, PREFERRED, GIVEN, IDENTIFY, DAMAGED, GAPS, OFF
              MAC, LEASE, RESERVE, WORST, LOST, EARLY, LEADER, DRIFT, DELAY, LATENCY, SWITCH,
              ADDRESS, MASK, ROUTER, LINK, SPEED, PORT, CRC, PLL, CELL, ADC, PHASE, PHASES, TX, RX, CONTROL,
              IP_B, RESERVE_B, LOST_B, RX_B, CRC_B,
-             TO, SLOTS, SIZE, FLOW_WAYS, ADC13 };
+             TO, SLOTS, SIZE, FLOW_WAYS, ADC13, ADC_REQUEST };
 /* The digital outputs of a box without any are an empty list. Where there is none, one comparison is the shorter one. */
 #define IS_LIST(n) (RX_CHANNELS > SG_NXLR ? (n) > 1 : (n) != 1)
 /* From ADDRESS to CRC_B a value is `bits` bits of a word, the next one the bits above them. */
@@ -173,9 +173,10 @@ ONE_COPY static int ws_value(const struct view *v, unsigned field, unsigned i)
     case OFFSET: return ws_ns(clk.err);
     case BEHIND: return (int)rx_latency;
 #ifdef DL32_LL
+    case ADC_REQUEST: i = 24; /* fall through */
     case ADC13:
 #ifdef __riscv
-        /* First read snapshots all 24 words. No ADC control writes. */
+        /* First read snapshots all 25 words. No ADC control writes. */
         return (int)REG(0x100u + 4u * i);
 #else
         return 0; /* No FPGA in the HTTP host bench. */

@@ -15,7 +15,7 @@ BOARD_LEVELS := D2=1 E2=1 F2=1 E19=1
 include boards/lattice_board.mk.txt
 
 # PLL8 bench build. The Lattice DL32 AoIP image only. The original controller
-# keeps the converter resets, preamps and mailbox. See PLL8-TEST.md.
+# requests converter releases. Only the first ADC release is delayed. See PLL8-TEST.md.
 ifeq ($(KIND),aoip)
 BOARD_DEFINES += DL32_PLL8 DL32_ANALOG_GAIN DL32_LL
 BOARD_FWDEFS += -DDL32_PLL8 -DDL32_ANALOG_GAIN -DDL32_MC_BOOT -DDL32_LL

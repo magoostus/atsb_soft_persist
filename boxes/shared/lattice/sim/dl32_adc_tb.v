@@ -11,7 +11,7 @@ module dl32_adc_tb;
     always #5 clk=~clk;
     always #3 aclk=~aclk;
     always @(negedge aclk) pins <= pins ^ moving;
-    dl32_adc dut(clk,ms,ok,up,run,aclk,pins,frame,samples,latch,idx,value);
+    dl32_adc dut(clk,ms,ok,up,up,run,aclk,pins,frame,samples,latch,idx,value);
     task step;
         input [31:0] t;
         integer j;
@@ -40,8 +40,8 @@ module dl32_adc_tb;
         // lane 3 a stuck nonzero value. Include boundary-adjacent samples.
         ms=15; moving=3; nz=9;
         for(k=15;k<=256;k=k+1) step(k);
-        snap; check_word(0,16'h1f93);
-        check_word(1,9); check_word(2,4); check_word(3,14); check_word(4,4);
+        snap; check_word(0,16'h3f93);
+        check_word(1,9); check_word(2,4); check_word(3,14); check_word(24,4); check_word(4,4);
         check_word(5,128); check_word(6,1); check_word(7,0);
         check_word(8,15); check_word(9,15); check_word(10,65535); check_word(11,65535);
         check_word(12,15); check_word(13,65535); check_word(14,65535); check_word(15,15);
@@ -51,7 +51,7 @@ module dl32_adc_tb;
         check_word(7,0); check_word(16,128); // coherent snapshot through a reset
         snap; check_word(7,1); check_word(16,0); check_word(1,9);
         @(negedge clk); ms=258; ok=1; up=1; moving=15; nz=3; step(258);
-        snap; check_word(6,2); check_word(13,258); check_word(2,4);
+        snap; check_word(6,2); check_word(13,258); check_word(24,4); check_word(2,4);
         step(65534); nz=15; step(65540); snap; check_word(14,65534);
         step(0); snap; check_word(1,9); check_word(14,65534); check_word(31,0);
         $display("PASS DL32 ADC windows, raw/capture disagreement, reset, snapshot, late event, wrap");

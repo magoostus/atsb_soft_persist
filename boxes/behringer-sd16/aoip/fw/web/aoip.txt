@@ -12,7 +12,7 @@
 
 /* Script. The status line: the lamp that says what runs while nothing is locked. The label comes from the unit (../version.h). */
 {{label}}
-{{#analog}}'PLL8 ADC 0.3.5.13'{{#normal}}S.label{{/gain}}
+{{#analog}}'PLL8 ADC 0.3.5.14'{{#normal}}S.label{{/gain}}
 
 /* Rows of the tables of the status block. Address, rate, latency, names and "preferred" are set in the controller, not here, and are lost with
    the power, but on a box that keeps them: it says so at {{kept}}. {{networks}} is for a box that can have one network on both ports. The common row Switch has the position at power-up, "Switch gives" what that stands for (../device.h). The rate is in the common status line. */
@@ -50,7 +50,8 @@ let h=a13[0],tm=x=>x==65535?'-':x==65534?'65534+':x,ok=h&256;
 diag=T('ADC banks / 128 ms',...['1-8','9-16','17-24','25-32'].flatMap((b,i)=>{
 let raw=h>>i&1,n=a13[16+i],q=!(h&1024)?'Reset':!ok?'Waiting':!a13[5]?'No frames':n?(raw?'Active':'Static data'):raw?'Capture zero':'No edges';
 return [b,'<strong class='+(q=='Active'?'d':'c')+'>'+q+'</strong><br>Raw '+(ok?raw?'edges':'quiet':'-')+' / '+(ok?n+'/'+a13[5]:'-')]
-}))+T('Startup / ms','PLL speed',tm(a13[1]),'ADC release',tm(a13[2])+(h&4096?' (before speed)':''),'RUN',tm(a13[3]),'First frame',tm(a13[4]),'Releases / PLL drops',a13[6]+' / '+a13[7], 'Now','PLL '+(h&512?'in range':'waiting')+' / '+(h&2048?'RUN':'idle'))+
+}))+T('Startup / ms','MCU request',tm(e.req_ms),'PLL speed',tm(a13[1]),'ADC release',tm(a13[2])+(h&4096?' (before speed)':''),
+'Request delay',a13[2]<65534&&e.req_ms<65534?a13[2]-e.req_ms:a13[2]==65535?(h&8192?'Held':'Waiting'):'-','RUN',tm(a13[3]),'First frame',tm(a13[4]),'Releases / PLL drops',a13[6]+' / '+a13[7], 'Now','PLL '+(h&512?'in range':'waiting')+' / '+(h&2048?'RUN':'idle'))+
 T('First edge / sample / 8 in a row (ms)',...['1-8','9-16','17-24','25-32'].flatMap((b,i)=>[b,[8,12,20].map(j=>tm(a13[j+i])).join(' / ')]))
 }
 {{#normal}}{{/gain}}

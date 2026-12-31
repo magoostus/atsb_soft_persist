@@ -1,4 +1,44 @@
-# DL32 B PLL8 ADC 0.3.5.13 validation
+# DL32 B PLL8 ADC 0.3.5.14 validation
+
+**Hardware pending.** This experimental FPGA image targets the Midas DL32 revision B with a Lattice LFE5U-25F, unit 1. No physical stagebox was flashed or configured. The first-release change tests a possible cause of the missing inputs. Only repeated cold starts on hardware can establish whether it helps.
+
+The bitstream has SHA-256 `79da054ac3c0c6cafc31230573833d80bfca8ebc2ee4cc9edf54357e43180f78`. The build used source stamp `c30db5f+` and the standard placement seed of 1.
+
+## Image checks
+
+| Resource | 0.3.5.13 | 0.3.5.14 | Capacity |
+|---|---:|---:|---:|
+| FPGA image bytes | 460,137 | 460,036 | 582,690 |
+| USB pages | 225 | 225 | 285 |
+| RISC-V binary bytes | 46,824 | 46,913 | 49,152 |
+| Combinational cells | 15,406 | 15,433 | 24,288 |
+| Flip-flops | 11,515 | 11,567 | 24,288 |
+| Block RAMs | 47 | 47 | 56 |
+| Estimated stack bytes | 976 | 976 | 1,280 |
+
+- The Flasher 0.14.2 local importer and Lattice backend accepted the package for a simulated DL32 B, IDCODE `0x41111043`. The two checksums matched the build and the payload was byte-identical. A wrong device and revision A were rejected. There is no controller image. The board check passed all 59 pin assignments and four held outputs.
+- All four routed clock estimates met their constraints. Audio reached 108.35 MHz against 100 MHz, the 16 MHz domain reached 63.26 MHz, the incoming PLL domain reached 81.90 MHz against 49.15 MHz and the auxiliary 100 MHz domain reached 651.89 MHz. These are static estimates.
+- Wiring, 13,712 LUT tables, register and memory initialization, and all six program memory files were checked against the final image. The logic comparison ran with a common test program in both the routed model and source model. The original 4.856 ms test ended in reset and produced no audio. Extending both streams through sample 1536 without changing the image or comparison criteria gave a match through 33.531 ms with 111 transmitted frames and 19,036 changes on output lines.
+
+## Simulated
+
+- The 16 MHz startup test verified a complete 320,000-cycle delay after a one-cycle dropout at the last qualifying edge. It covered a withdrawn request, a late request, subsequent speed loss and later MCU resets. The observer passed rolling windows, raw versus captured activity, coherent snapshot, reset, late events and timer rollover.
+- With the built program, the board test checked PLL programming, ADC held with DAC released, RUN gating, clock-loss mute, automatic clock recovery and a later explicit MCU reset without a repeated delay. The separate PLL test covered 44.1 and 48 kHz, signed trim and rejection of invalid frequencies.
+- A full 48 kHz simulation ran for 432 ms. The simulated MCU requested release at 0 ms. PLL qualification appeared at 5 ms and actual release at 25 ms. Each bank reported 6,144 of 6,144 frames with nonzero data. The simulation checked 4,736 packets across four multicast groups, playback on outputs 1, 8, 9 and 16, gain and phantom messaging, and rejection of 96 kHz. This network simulation used a 28 ms bridge listening interval. The image keeps 3,100 ms.
+- Three fault runs held the sampled input for 1–8, 9–16 or both low. In every run only the affected banks had no sampled edges, zero of 6,144 nonzero frames and no first-data timestamps. The outgoing payloads agreed across 739 packets per group per run. This verifies fault detection. It does not model the cause of a real converter failure.
+
+## Software
+
+- The packed web UI passed 36 simulated refreshes and checks of the first MCU request, held state and elapsed delay. The new `/e` body is 389 bytes. The command-line reader decoded all three simulated faults, a 33 ms request delay, missing and saturated events, and the earlier 0.3.5.13 format.
+- Regression checks covered analog-only gain, phantom interlocks, unity outputs, independent receive delays, 4/8/16 FPP, 48 transmit slots, bandwidth checks, multicast defaults, network reporting, clock bridging, priority, Preferred Leader, failover and uptime. All 24 companion unit tests passed. The existing `/s` label remains `PLL8 Up 12` for compatibility.
+
+## Pending on hardware
+
+Use the included bench plan. Keep the companion stopped, keep the test setup constant at 48 kHz and record the first five cold starts, stopping at the first failure. Compare the first MCU request and PLL qualification with the actual release and first sustained data on all four banks. An MCU converter command could arrive during the new hold interval. The internal event timestamps cannot measure the physical pins, verify analog levels or prove PLL lock. Keep the previous working image available. There is no automatic retry.
+
+---
+
+# Prior DL32 B PLL8 ADC 0.3.5.13 validation
 
 **Hardware pending.** This experimental unit 1 image was built for Midas DL32 revision B, Lattice LFE5U-25F. No stagebox was flashed, reset or configured during the build. These results apply to the FPGA file with SHA-256 `fdba3fe31e65e00a32a274d972ff916633bc19eb60e595b35766ed14898cab04` and source stamp `c30db5f+`.
 

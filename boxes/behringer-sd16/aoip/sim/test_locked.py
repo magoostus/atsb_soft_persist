@@ -98,7 +98,9 @@ def main():
         assert s['step'] == [1, 1, 3] + [1] * 29
         code, e = put(web, b'GET /e', 1042)
         a = e['adc13']
-        print('ADC13 register snapshot', a)
+        print('ADC14 MCU release request', e['req_ms'], 'snapshot', a)
+        assert 0 <= e['req_ms'] <= a[1] and 20 <= a[2]-a[1] <= 21
+        assert a[0] & 12288 == 8192 and a[2] <= a[3] and a[2] <= a[4]
         assert code == 200 and len(a) == 24 and (a[0] & 4095) == 4095, a
         assert all(0 <= n < 65534 for n in a[1:5] + a[8:16] + a[20:]), a
         assert a[6] >= 1 and 6100 <= a[5] <= 6180 and a[16:20] == [a[5]] * 4, a

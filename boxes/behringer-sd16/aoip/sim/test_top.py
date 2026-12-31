@@ -33,13 +33,13 @@ def audio(date, flow):
     return struct.pack('>BII', 2, *divmod(date, RATE)) + b''.join(w.to_bytes(3, 'big') for w in v)
 
 
-def rows(two):
+def rows(two, stop_sample=150):
     out, us = [], {'to': MAC_B} if two else {}
     for i, j in enumerate([FIRST_B] * two + ASKED):
         out.append((tick_ns(j) + 1370 * i, question(i, **us)))
-    for j in range(48, 150, 16):
+    for j in range(48, stop_sample, 16):
         out.append((tick_ns(j + 16) + 9000, udp(14336 + 3, audio(j + OFFSET, 3), sport=5000, **us)))
-    for j in range(48, 150, 8):
+    for j in range(48, stop_sample, 8):
         out.append((tick_ns(j + 8) + 13000, udp(4321, audio(j + OFFSET, 4), dst=bytes([239, 254 if two else 255, 7, 9]))))
     return [(int(t / 10), f, 0) for t, f in sorted(out)]
 

@@ -102,7 +102,8 @@ _Static_assert(WEB_DETAILS_LEN <= 9999, "web.c says a length in four digits");
 #ifdef DL32_LL
 /* The adc13 array adds 10 bytes for the key and opening bracket, 24
  * five-column unsigned readings, 23 separators and the closing bracket. */
-#define WEB_FLOWS_LEN      (220 + 10 + 24 * 6)
+/* req_ms adds 15 bytes. GET /e, with the header, is 504 of 512. */
+#define WEB_FLOWS_LEN      (220 + 10 + 24 * 6 + 15)
 #else
 #define WEB_FLOWS_LEN      220
 #endif

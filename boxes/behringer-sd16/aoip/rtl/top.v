@@ -313,7 +313,8 @@ module top #(
 `ifdef DL32_PLL8
     wire pll_speed_ok;
     wire [3:0] observe_pins;
-    wire run = mcu_run & adda_alive & pll_speed_ok;
+    wire adc_started;
+    wire run = mcu_run & adda_alive & pll_speed_ok & adc_started;
 `else
     wire run = mcu_run & adda_alive;
 `endif
@@ -370,18 +371,28 @@ module top #(
     assign ada_sdout = rp_act ? rp_sdo : ds_act ? ds_sdo : (cnv_sel & spi_mosi);
     assign cs_ad_n = ~(~sel1_n & (r0b[2:0] == 3'd2));
     assign cs_da_n = ds_act ? ds_cs_n : ~(~sel1_n & (r0b[2:0] == 3'd3));
-    reg slat_q = 0, soen_q = 1, arst_q = 0, latched = 0;
+    reg slat_q = 0, soen_q = 1, latched = 0;
+`ifdef DL32_PLL8
+    // Only the DL32 B AoIP image. ADC reset is active low. The MCU's
+    // request and the actual output are observed independently.
+    dl32_adc_start startup (.clk16(clk16), .pll_ok(pll_speed_ok), .request(r0e[28]),
+                            .reset_n(adda_rst_n), .started(adc_started));
+`else
+    reg arst_q = 0;
+    assign adda_rst_n = arst_q;
+`endif
     always @(posedge clk16) begin
         slat_q <= slat;
         // Forgotten when the processor starts again: what the relays hold then is the old state, 48 V included.
         if (!pre_ok) latched <= 0; else if (slat) latched <= 1;
         // outputs of the 595s on only after a first valid latch since the firmware has released the preamps AND bit 27
         soen_q <= ~(r0e[27] & latched & pre_en) | j0[16];
+`ifndef DL32_PLL8
         arst_q <= (j0[9:8] == 2'd0) ? r0e[28] : (j0[9:8] == 2'd1);
+`endif
     end
     assign ada_slat = slat_q;
     assign ada_soen_n = soen_q;
-    assign adda_rst_n = arst_q;
 `ifdef DAC_CARD
     reg drst_q = 0;
     always @(posedge clk16) drst_q <= r0e[27];

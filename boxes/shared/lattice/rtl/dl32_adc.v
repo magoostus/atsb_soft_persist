@@ -3,7 +3,7 @@
 // Milliseconds use the SoC's free-running configuration time, independent of PTP.
 // Word 0 at 0x100 snapshots all words. 65535 unseen, 65534 late or saturated.
 module dl32_adc(
-    input clk, input [31:0] ms, input pll_ok, input released, input run,
+    input clk, input [31:0] ms, input pll_ok, input requested, input released, input run,
     input aclk, input [3:0] pins, input frame, input [767:0] adc,
     input latch, input [4:0] index, output [15:0] value);
 
@@ -40,6 +40,7 @@ module dl32_adc(
     reg sat = 0, old_pll = 0, old_release = 0, before_speed = 0;
     wire [15:0] stamp = sat ? 16'hfffe : ms[15:0];
     reg [15:0] pll_ms = 16'hffff, reset_ms = 16'hffff, run_ms = 16'hffff, frame_ms = 16'hffff;
+    reg [15:0] request_ms = 16'hffff;
     reg [15:0] releases = 0, losses = 0;
     // Rolling history is separate from immutable first events. Skip the
     // partial window at startup and after any reset of the converters.
@@ -48,13 +49,14 @@ module dl32_adc(
     reg [15:0] frames = 0, total = 0;
     reg [3:0] changed = 0, raw = 0;
     wire [3:0] captured;
-    wire [15:0] flags = {3'b0, before_speed, run, released, pll_ok, ready, captured, raw};
+    wire [15:0] flags = {2'b0, requested, before_speed, run, released, pll_ok, ready, captured, raw};
     wire [383:0] live;
     assign live[127:0] = {losses,releases,total,frame_ms,run_ms,reset_ms,pll_ms,flags};
     always @(posedge clk) begin
         if (ms[15:0]==16'hfffe) sat <= 1;
         old_pll <= pll_ok;
         old_release <= released;
+        if (requested && &request_ms) request_ms <= stamp;
         if (pll_ok && &pll_ms) pll_ms <= stamp;
         if (run && &run_ms) run_ms <= stamp;
         if (take && &frame_ms) frame_ms <= stamp;
@@ -99,8 +101,28 @@ module dl32_adc(
             end
         end
     end endgenerate
-    reg [367:0] snapshot = 0;
-    always @(posedge clk) if (latch) snapshot <= live[383:16];
-    wire [511:0] data = {128'b0,snapshot,flags};
+    reg [383:0] snapshot = 0;
+    always @(posedge clk) if (latch) snapshot <= {request_ms,live[383:16]};
+    wire [511:0] data = {112'b0,snapshot,flags};
     assign value = data[16*index+:16];
+endmodule
+
+// Boot only. One count per 16 MHz edge, independent of PTP, RX and Fs.
+// A low request always wins. A speed interruption before first release
+// restarts the interval, even while waiting for the MCU. After first release
+// the reset pin follows the MCU on each clock, including explicit resets.
+module dl32_adc_start(
+    input clk16, input pll_ok, input request,
+    output reg reset_n = 0, output reg started = 0);
+    localparam [18:0] LAST = 19'd319999;
+    reg [18:0] stable = 0;
+    wire eligible = pll_ok && stable == LAST;
+    always @(posedge clk16) begin
+        if (!started) begin
+            if (!pll_ok) stable <= 0;
+            else if (stable != LAST) stable <= stable + 1'b1;
+            if (eligible && request) started <= 1;
+        end
+        reset_n <= request && (started || eligible);
+    end
 endmodule

@@ -20,7 +20,7 @@ module dl32_pll8_board;
         .dac_d(dac_d), .dac_mclk(dac_mclk), .dac_bclk(dac_bclk), .dac_fsync(dac_fsync), .dac_rst_n(dac_rst_n),
         .st_d(st_d), .st_mclk(st_mclk), .st_bclk(st_bclk), .st_lrck(st_lrck), .held_high(held_high),
         .sim_clk100(clk100), .sim_clk16(clk16), .sim_dbg(), .sim_drck(1'b0), .sim_shift(1'b0), .sim_tdo());
-    initial begin #15000000 $fatal(1, "timeout"); end
+    initial begin #45000000 $fatal(1, "timeout"); end
     always @(posedge clk16) must(held_high === 4'hf && !dut.unit.trap,"board levels or trap");
     initial begin
         force pll_out = 0;
@@ -39,21 +39,30 @@ module dl32_pll8_board;
         force dut.unit.mcu_run=1; // request only, both hardware watchdogs remain in circuit
         #100000 must(!dut.unit.run && !dut.unit.adda_alive,"allowed missing PLL");
         release pll_out;
-        #3200000 must(dut.unit.run && dut.unit.pll_speed_ok,"failed 48 kHz qualification");
+        wait (dut.unit.pll_speed_ok === 1); #1;
+        must(!adc_rst_n && !dut.unit.run,"released at qualification");
+        repeat (319999) @(posedge clk16);
+        #1 must(!adc_rst_n && !dut.unit.run,"release before 20 ms");
+        @(posedge clk16);
+        #1 must(adc_rst_n && dut.unit.run && dut.unit.pll_speed_ok,"failed release after 20 ms");
+        $display("PASS reset held for 320000 edges after speed qualification");
         force pll_out=0;
-        #130000 must(!dut.unit.run && !dut.unit.adda_alive,"no lost-frame mute");
+        #130000 must(!dut.unit.run && !dut.unit.adda_alive && adc_rst_n,"no lost-frame mute or ADC re-armed");
         read_reg(32'h0F); must(!got[31],"run still advertised after clock loss");
         #2000000 must(!dut.unit.pll_speed_ok,"speed lock survived no clock");
         release pll_out;
         #3200000 must(dut.unit.run,"failed to recover after clock loss");
+        must(adc_rst_n,"unexpected reset on speed loss");
         release dut.unit.mcu_run;
+        write_reg(32'h0E,32'h08000000); #1000 must(!adc_rst_n && dac_rst_n,"ignored MCU reset");
+        write_reg(32'h0E,32'h18000000); #1000 must(adc_rst_n && dac_rst_n,"delay repeated on second release");
         $display("OK DL32 B PLL8 board: boot, version, reset, first preamp message, SPI ownership, RUN and clock-loss mute, recovery and both outputs quiet");
         $finish;
     end
     task requested_resets;
         begin
-            asked_adc=1; write_reg(32'h0E,32'h10000000); #1000 must(adc_rst_n && !dac_rst_n,"ADC reset");
-            asked_dac=1; write_reg(32'h0E,32'h18000000); #1000 must(adc_rst_n && dac_rst_n,"DAC reset");
+            asked_adc=1; write_reg(32'h0E,32'h10000000); #1000 must(!adc_rst_n && !dac_rst_n && dut.unit.r0e[28],"ADC must wait for PLL");
+            asked_dac=1; write_reg(32'h0E,32'h18000000); #1000 must(!adc_rst_n && dac_rst_n,"DAC must follow controller");
         end
     endtask
 endmodule

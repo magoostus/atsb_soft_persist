@@ -63,9 +63,11 @@ compare-audio: arguments kind
 
 # The program and the frames of `make test-top` of the AoIP firmware (sim/board.c): two flows each way, without a network around it. With the start file of the firmware: that of the test
 # spreads the program over all of its memory, and an image whose program needs less has no block RAM for the last part.
+# DL32 PLL8 holds reset for 20 ms after speed qualifies. Keep both streams
+# running past release so the comparison still exercises the audio pins.
 program-aoip:
 	$(MAKE) -C $(SD16)/aoip/fw BOX=$(BOX) BOARD_FWDEFS="$(LOCKS)" B=$(AUDIO) SRC=../sim/board.c REUSED=
-	cd $(SD16)/aoip/sim && BOX=$(BOX) BOARD_FWDEFS="$(LOCKS)" $(PYTHON) -c "import test_top as t; t.play('$(AUDIO)/frames.hex', t.rows(False))"
+	cd $(SD16)/aoip/sim && BOX=$(BOX) BOARD_FWDEFS="$(LOCKS)" $(PYTHON) -c "import test_top as t; t.play('$(AUDIO)/frames.hex', t.rows(False, $(if $(filter -DDL32_PLL8,$(LOCKS)),1536,150)))"
 # The firmware itself with the short waits of its own test of the whole box, and the frames of the scenario `as-built`.
 program-soundgrid:
 	$(MAKE) -C $(SD16)/soundgrid/fw BOX=$(BOX) BOARD_FWDEFS="$(LOCKS)" B=$(AUDIO) NET=1 FWDEFS="$$($(ASK) -C $(SD16)/soundgrid print-TOP_FWDEFS BOX=$(BOX) BOARD_FWDEFS="$(LOCKS)") -DNET_SECOND_MS=2"

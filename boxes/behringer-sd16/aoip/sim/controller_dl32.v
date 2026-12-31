@@ -40,8 +40,17 @@
             if (seen_pll != 48 || pll_bits != 48'h9E0181A5C30F) begin $display("CONTROLLER: the PLL got %0d bits, %h", seen_pll, pll_bits); $finish; end
 `endif
             if (adc_rst_n !== 0 || dac_rst_n !== 0) begin $display("CONTROLLER: a converter is not in reset at the start"); $finish; end
+`ifdef DL32_PLL8
+            // Both MCU commands precede the 20 ms ADC guard. Check the
+            // independent DAC and request now and the ADC output later.
+            write_reg(32'h0E, DL32_0E & ~32'h08000000); #1000
+            if (!dut.unit.r0e[28] || adc_rst_n !== 0 || dac_rst_n !== 0) begin $display("CONTROLLER: early ADC release"); $stop; end
+            write_reg(32'h0E, DL32_0E); #1000
+            if (adc_rst_n !== 0 || dac_rst_n !== 1) begin $display("CONTROLLER: DAC did not follow controller"); $stop; end
+`else
             write_reg(32'h0E, DL32_0E & ~32'h08000000); #1000 if (adc_rst_n !== 1 || dac_rst_n !== 0) begin $display("CONTROLLER: bit 28 is not the reset of the inputs"); $finish; end
             write_reg(32'h0E, DL32_0E); #1000 if (adc_rst_n !== 1 || dac_rst_n !== 1) begin $display("CONTROLLER: bit 27 is not the reset of the outputs"); $finish; end
+`endif
             read_value(32'h20098); if (value !== 0) begin $display("CONTROLLER: a rate in the register of AES50"); $finish; end
         end
     endtask

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read a DL32's ATSB AoIP status. Use python3 dl32_status.py or pass the box's IPv4 address.
-Use --adc <IPv4 address> for only the 0.3.5.13 ADC monitor (GET /e).
+Use --adc <IPv4 address> for only the 0.3.5.13 or 0.3.5.14 ADC monitor (GET /e).
 Reads the same three status pages as the web UI. No settings changes, no discovery,
 no files saved. Device names, addresses and subscription labels are omitted.
 """
@@ -108,12 +108,24 @@ def flows(e, rate):
 def adc_summary(e):
     a = e.get("adc13")
     if not isinstance(a, list) or len(a) != 24 or any(type(x) is not int or not 0 <= x <= 65535 for x in a):
-        raise ValueError("ADC diagnostics unavailable. Check that 0.3.5.13 is running.")
+        raise ValueError("ADC diagnostics unavailable. Expected 0.3.5.13 or 0.3.5.14.")
     flags = a[0]
     def when(x):
         return "never" if x == 65535 else "65534+" if x == 65534 else str(x)
 
-    print("\nDL32 B PLL8 ADC 0.3.5.13 | ms from FPGA startup")
+    req = e.get("req_ms")
+    if req is not None and (type(req) is not int or not 0 <= req <= 65535):
+        raise ValueError("Invalid MCU request timestamp")
+    print("\nDL32 B PLL8 ADC 0.3.5.%d | ms from FPGA startup" % (14 if req is not None else 13))
+    if req is not None:
+        if a[2] == 65535:
+            delta = "held" if flags & 8192 else "waiting for request"
+        elif a[2] == 65534 or req >= 65534 or req > a[2]:
+            delta = "unavailable"
+        else:
+            delta = "%d ms" % (a[2] - req)
+        print("MCU request %s | actual release %s | request delay %s | startup guard 20 ms" %
+              (when(req), when(a[2]), delta))
     print("First PLL speed %s | ADC released %s%s | RUN %s | first frame %s" %
           (when(a[1]), when(a[2]), " (before PLL speed)" if flags & 4096 else "", when(a[3]), when(a[4])))
     print("Now | PLL %s | ADC %s | RUN %s | releases %d | PLL speed drops %d" %
@@ -155,7 +167,7 @@ def run(ip):
         d = get(ip, "d")
         print("\n+%.1fs" % (time.monotonic() - start))
         if s.get("label") != "PLL8 Up 12":
-            raise ValueError("This utility expects 0.3.5.12 or 0.3.5.13")
+            raise ValueError("This utility expects 0.3.5.12 through 0.3.5.14")
         if not i:
             print("AoIP version", str(d.get("version", "?"))[:32].encode('unicode_escape').decode())
             print("Web label", str(s.get("label", "?"))[:40].encode('unicode_escape').decode())

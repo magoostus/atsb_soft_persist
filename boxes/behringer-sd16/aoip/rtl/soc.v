@@ -158,10 +158,10 @@ module soc #(parameter CLK_HZ = 16000000, parameter RXPHASE = 1)(
     always @(posedge clk) begin txn <= {txn[1:0], tx_on}; if (txn[1] && !txn[2]) {tx_ts, tx_tc} <= {st, cyc}; end
 
 `ifdef DL32_PLL8
-    // Read-only diagnostics at REG(0x100..0x15c), outside the audio registers.
+    // Read-only diagnostics at REG(0x100..0x160), outside the audio registers.
     wire read_adc = sel_reg && mem_addr[10:7] == 4'b0010 && mem_wstrb == 0;
     wire [15:0] adc_word;
-    dl32_adc monitor (.clk(clk), .ms(ms), .pll_ok(watch_ok), .released(watch_release), .run(watch_run),
+    dl32_adc monitor (.clk(clk), .ms(ms), .pll_ok(watch_ok), .requested(mcu_r0e[28]), .released(watch_release), .run(watch_run),
         .aclk(watch_clk), .pins(watch_pins), .frame(watch_frame), .adc(watch_data),
         .latch(first && read_adc && mem_addr[6:2] == 0), .index(mem_addr[6:2]), .value(adc_word));
 `endif
